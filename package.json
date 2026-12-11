@@ -1,0 +1,35 @@
+{
+  "name": "@worshipframes/engine",
+  "version": "0.1.0",
+  "description": "Deterministic procedural worship motion graphics WebGL2 engine, Loop Contract stdlib, Frame Code codec, and WebCodecs exporter.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:browser": "node tests/browser-smoke.mjs",
+    "check:boundary": "node scripts/check-boundary.mjs"
+  },
+  "dependencies": {
+    "mp4-muxer": "5.2.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

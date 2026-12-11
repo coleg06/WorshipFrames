@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Beam Networks — Worship Frames Engine
+
+/**
+ * The Worship Frames Look collection.
+ *
+ * IDs are immutable and append-only (uint16, Frame Code). Never renumber,
+ * never reuse an ID; ship visual changes as a new `version` so old Recipes
+ * can name exactly what they rendered.
+ *
+ * GLSL contract (see ../types.ts): each `fragmentSource` defines
+ *   vec3 renderLook(vec2 uv, vec2 fragNorm)
+ * using only the guaranteed uniforms and stdlib. Sources never declare
+ * uniforms, `precision`, `#version` or `main`; any look-local helper is
+ * prefixed with the Look's slug so sources can be concatenated safely.
+ */
+
+import type { LookFamily, LookManifest } from '../types.js';
+import { CURRENT_LOOKS } from './current.js';
+import { FORM_LOOKS } from './form.js';
+import { HAZE_LOOKS } from './haze.js';
+import { MATERIAL_LOOKS } from './material.js';
+import { PANE_LOOKS } from './pane.js';
+
+export { BEAM_SHADER_PROVENANCE } from './shared.js';
+
+export interface LookFamilyInfo {
+  readonly id: LookFamily;
+  readonly name: string;
+  readonly numeral: string;
+  readonly description: string;
+}
+
+/** The five families, in display order (Roman numerals are the rubric numerals). */
+export const LOOK_FAMILIES: readonly LookFamilyInfo[] = Object.freeze([
+  {
+    id: 'haze',
+    name: 'Haze',
+    numeral: 'I',
+    description: 'Light moving through atmosphere: the stage haze every church already runs.',
+  },
+  {
+    id: 'current',
+    name: 'Current',
+    numeral: 'II',
+    description: 'Slow fluid motion: fabric, deep water, smoke.',
+  },
+  {
+    id: 'pane',
+    name: 'Pane',
+    numeral: 'III',
+    description: 'Light seen through architectural glass.',
+  },
+  {
+    id: 'material',
+    name: 'Material',
+    numeral: 'IV',
+    description: 'Surfaces, print and texture: the handmade register.',
+  },
+  {
+    id: 'form',
+    name: 'Form',
+    numeral: 'V',
+    description: 'Quiet geometry: architecture, arcs, planes.',
+  },
+] satisfies LookFamilyInfo[]);
+
+/** All shipping Looks, ordered by immutable ID (1..12 are the P0 collection). */
+export const LOOKS: readonly LookManifest[] = Object.freeze(
+  [...HAZE_LOOKS, ...CURRENT_LOOKS, ...PANE_LOOKS, ...MATERIAL_LOOKS, ...FORM_LOOKS].sort((a, b) => a.id - b.id),
+);
+
+const LOOKS_BY_ID = new Map<number, LookManifest>(LOOKS.map((l) => [l.id, l]));
+const LOOKS_BY_SLUG = new Map<string, LookManifest>(LOOKS.map((l) => [l.slug, l]));
+
+export function getLookById(id: number): LookManifest | undefined {
+  return LOOKS_BY_ID.get(id);
+}
+
+export function getLookBySlug(slug: string): LookManifest | undefined {
+  return LOOKS_BY_SLUG.get(slug);
+}
+
+export function getLooksByFamily(family: LookFamily): readonly LookManifest[] {
+  return LOOKS.filter((l) => l.family === family);
+}
+
+/** The Look a fresh Studio opens on (Christmas is close: Lantern in Candlelight). */
+export const DEFAULT_LOOK_ID = 1;
+
+export { CURRENT_LOOKS, FORM_LOOKS, HAZE_LOOKS, MATERIAL_LOOKS, PANE_LOOKS };
