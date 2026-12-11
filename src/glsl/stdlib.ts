@@ -135,6 +135,7 @@ export const GRADE_FRAGMENT = FRAGMENT_PREAMBLE + GLSL_STDLIB + `
 uniform sampler2D u_tex;
 uniform vec4 u_grade; // EV, contrast, saturation, warmth
 uniform vec4 u_gradeFx; // lyric room, grain, vignette, zone
+uniform vec4 u_bgFill; // linear RGB background fill color, alpha = blend strength [0..1]
 float hybrid(float x){return x<=0.8?x:0.8+0.2*(1.0-exp(-(x-0.8)/0.2));}
 vec3 srgb(vec3 c){return mix(12.92*c,1.055*pow(max(c,vec3(0)),vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c));}
 void main(){
@@ -148,7 +149,13 @@ void main(){
  }
  c*=exp2(u_grade.x);c=(c-0.18)*u_grade.y+0.18;
  float y=luma709(c);c=mix(vec3(y),c,u_grade.z);c*=vec3(1.0+u_grade.w*0.08,1.0,1.0-u_grade.w*0.08);
- c=max(c,vec3(0)); c=vec3(hybrid(c.r),hybrid(c.g),hybrid(c.b));
+ c=max(c,vec3(0));
+ if(u_bgFill.a>0.0){
+   // Optical screen-lift fill: fills black/shadow areas with chosen background color while preserving bright foreground hues.
+   vec3 bg=u_bgFill.rgb*u_bgFill.a;
+   c=c+bg*(1.0-min(c,vec3(1.0)));
+ }
+ c=vec3(hybrid(c.r),hybrid(c.g),hybrid(c.b));
  float band=1.0;
  if(u_gradeFx.w<0.5)band=1.0-smoothstep(0.29,0.40,abs(v_fragNorm.y-0.5));
  else if(u_gradeFx.w<1.5)band=1.0-smoothstep(0.17,0.28,abs(v_fragNorm.y-0.19));

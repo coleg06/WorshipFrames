@@ -45,6 +45,8 @@ function base32(bytes: readonly number[]): string {
 }
 function validateGrade(g: GradeConfig): void {
   if (!g || GRADE_KEYS.some(k => !uint(g[k])) || !ZONES.includes(g.lyricZone) || typeof g.cameraSafe !== 'boolean') throw new Error('Invalid grade');
+  if (g.backgroundColor !== undefined && !hexValid(g.backgroundColor)) throw new Error('Invalid grade backgroundColor');
+  if (g.backgroundMix !== undefined && !uint(g.backgroundMix)) throw new Error('Invalid grade backgroundMix');
 }
 function validateDesign(d: DesignConfig, look: LookManifest, finish: FinishManifest): void {
   if (!d || d.lookId !== look.id || d.finishId !== finish.id || !uint(d.seed, 0xffffffff) || !uint(d.speed) || (d.complexity !== undefined && !uint(d.complexity))) throw new Error('Invalid design');
@@ -61,7 +63,10 @@ export function encodeFrameCode(design: DesignConfig, look: LookManifest, finish
   const defaults = createDefaultGrade();
   const gradeChanged = GRADE_KEYS.some(k => design.grade[k] !== defaults[k]) || design.grade.lyricZone !== defaults.lyricZone || design.grade.cameraSafe !== defaults.cameraSafe;
   const complexity = design.complexity ?? 128;
-  const ext = design.speed !== 128 || gradeChanged || complexity !== 128;
+  const bgMix = design.grade.backgroundMix ?? 0;
+  const bgColor = (design.grade.backgroundColor ?? '#000000').toUpperCase();
+  const hasBgFill = bgMix > 0;
+  const ext = design.speed !== 128 || gradeChanged || complexity !== 128 || hasBgFill;
   const flags = (design.paletteId === null ? 1 : 0) | (lpChanged ? 2 : 0) | (fpChanged ? 4 : 0) | (ext ? 8 : 0);
   const bytes = [0x10 | flags, design.lookId >>> 8, design.lookId & 255, design.seed >>> 24, (design.seed >>> 16) & 255, (design.seed >>> 8) & 255, design.seed & 255, design.finishId];
   if (design.paletteId === null) for (const stop of design.customStops!) { const v = parseInt(stop.slice(1), 16); bytes.push(v >>> 16, (v >>> 8) & 255, v & 255); }
@@ -71,6 +76,10 @@ export function encodeFrameCode(design: DesignConfig, look: LookManifest, finish
   if (design.speed !== 128) bytes.push(1, 1, design.speed);
   if (gradeChanged) bytes.push(2, 9, ...GRADE_KEYS.map(k => design.grade[k]), ZONES.indexOf(design.grade.lyricZone), Number(design.grade.cameraSafe));
   if (complexity !== 128) bytes.push(3, 1, complexity);
+  if (hasBgFill) {
+    const rgb = parseInt(bgColor.slice(1), 16);
+    bytes.push(4, 4, rgb >>> 16, (rgb >>> 8) & 255, rgb & 255, bgMix);
+  }
   const crc = crc16Ccitt(new Uint8Array(bytes)); bytes.push(crc >>> 8, crc & 255);
   return 'WF1-' + base32(bytes).match(/.{1,4}/g)!.join('-');
 }
@@ -122,6 +131,12 @@ export function decodeFrameCode(code: string, lookup: ManifestLookup): DecodeFra
         design.grade.lyricZone = ZONES[z]!; design.grade.cameraSafe = !!camera;
       }
       else if (tag === 3) { if (length !== 1) throw new Error('Invalid complexity extension'); design.complexity = read(); }
+      else if (tag === 4) {
+        if (length !== 4) throw new Error('Invalid background fill extension');
+        const bgHex = ('#' + (read() * 65536 + read() * 256 + read()).toString(16).padStart(6, '0').toUpperCase()) as HexColor;
+        const mix = read();
+        if (mix > 0) { design.grade.backgroundColor = bgHex; design.grade.backgroundMix = mix; }
+      }
       at = end; // Unknown TLVs are intentionally skipped.
     }
     validateDesign(design, look, finish);
@@ -203,7 +218,9 @@ function assertRecipeShareCode(code: string, d: RecipeV1['design'], lookup: Mani
       !paramsMatch(d.params, look.params, config.lookParams) || !paramsMatch(d.finish.params, finish.params, config.finishParams) ||
       d.motion.speed !== config.speed || (d.motion.complexity ?? 128) !== config.complexity ||
       GRADE_KEYS.some(key => d.grade[key] !== config.grade[key]) || d.grade.lyricZone !== config.grade.lyricZone ||
-      d.grade.cameraSafe !== config.grade.cameraSafe) {
+      d.grade.cameraSafe !== config.grade.cameraSafe ||
+      (d.grade.backgroundMix ?? 0) !== (config.grade.backgroundMix ?? 0) ||
+      ((d.grade.backgroundMix ?? 0) > 0 && (d.grade.backgroundColor ?? '#000000').toUpperCase() !== (config.grade.backgroundColor ?? '#000000').toUpperCase())) {
     throw new Error('Recipe share code does not match the design');
   }
 }

@@ -118,6 +118,10 @@ export interface LookManifest {
   readonly tags: readonly string[];
   /** Advisory catalog label only; rendering is never gated. */
   readonly tier?: 'free' | 'supporter';
+  /** Advisory curation flag: true marks visually verified showcase Looks. */
+  readonly featured?: boolean;
+  /** Advisory curation flag: true hides legacy Looks from default Studio browse while preserving Frame Code decoding. */
+  readonly archived?: boolean;
 }
 
 export interface FinishManifest {
@@ -167,6 +171,10 @@ export interface GradeConfig {
   vignette: number;
   /** Camera/LED-wall safe low-pass + highlight cap + pitch guard */
   cameraSafe: boolean;
+  /** Optional hex color used to tint/fill dark/black background regions (e.g. '#14104A') */
+  backgroundColor?: HexColor;
+  /** Optional 0..255 background fill blend strength (0 or omitted = off; 255 = full) */
+  backgroundMix?: number;
 }
 
 /**

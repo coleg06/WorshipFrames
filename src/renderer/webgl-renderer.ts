@@ -178,6 +178,10 @@ export class WorshipFramesRenderer {
       gl.uniform4fv(this.loc(p, 'u_p'), mapped(this.look.params, d.lookParams)); gl.uniform4fv(this.loc(p, 'u_fp'), mapped(this.finish.params, d.finishParams, true));
       gl.uniform4f(this.loc(p, 'u_grade'), (d.grade.exposure - 128) / 128 * 1.5, 2 ** ((d.grade.contrast - 128) / 128), d.grade.saturation / 128, (d.grade.warmth - 128) / 128);
       gl.uniform4f(this.loc(p, 'u_gradeFx'), d.grade.lyricRoom / 255, d.grade.grain / 255, d.grade.vignette / 255, ['center', 'lower-third', 'whole'].indexOf(d.grade.lyricZone));
+      const bgMix = Math.max(0, Math.min(255, d.grade.backgroundMix ?? 0)) / 255;
+      const bgHex = d.grade.backgroundColor && /^#[0-9a-f]{6}$/i.test(d.grade.backgroundColor) ? d.grade.backgroundColor : '#000000';
+      const bgLin = [1, 3, 5].map(i => { const c = parseInt(bgHex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      gl.uniform4f(this.loc(p, 'u_bgFill'), bgLin[0]!, bgLin[1]!, bgLin[2]!, bgMix);
       f('u_fallbackDither', this.supportsFloatFbo ? 0 : 1);
     }
     if (source) this.bindTexture(p, 'u_tex', source, 0);

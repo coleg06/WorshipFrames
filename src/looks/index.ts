@@ -39,6 +39,14 @@ import { WAVE_SEASONAL_KINETIC_LOOKS } from './wave-seasonal-kinetic-240.js';
 import { WAVE_STAGE_PRISM_LOOKS } from './wave-stage-prism-260.js';
 import { WAVE_SIGNATURE_280_LOOKS } from './wave-signature-280.js';
 import { WAVE_MILESTONE_300_LOOKS } from './wave-milestone-300.js';
+import { WAVE_BLURRY_MESH_GRADIENTS } from './wave-blurry-mesh-gradients.js';
+import { WAVE_NEON_OPTICAL_GLASS } from './wave-neon-optical-glass.js';
+import { WAVE_NEON_FLUID_SILK } from './wave-neon-fluid-silk.js';
+import { WAVE_NEON_MODERN_STAGE } from './wave-neon-modern-stage.js';
+import { WAVE_REBUILD_STAINED_GLASS_LOOKS } from './wave-rebuild-stained-glass.js';
+import { WAVE_REBUILD_CHRISTMAS_LOOKS } from './wave-rebuild-christmas.js';
+import { WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS } from './wave-rebuild-nature-mountains.js';
+import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 
 export { BEAM_SHADER_PROVENANCE } from './shared.js';
 
@@ -83,6 +91,32 @@ export const LOOK_FAMILIES: readonly LookFamilyInfo[] = Object.freeze([
   },
 ] satisfies LookFamilyInfo[]);
 
+/** Visually verified B-grade classics retained in default Studio curation. */
+const VISUAL_QC_KEEP_IDS = new Set<number>([
+  2, 4, 5, 19, 26, 34, 37, 40, 53, 69, 87, 92, 95, 97,
+  103, 107, 109, 113, 116, 125, 128, 129, 162, 170, 193, 218, 220, 235, 244,
+]);
+
+/** Visually verified v2 ground-up shader rebuilds (preserving immutable IDs and slugs). */
+const REBUILT_LOOKS_BY_ID = new Map<number, LookManifest>(
+  [
+    ...WAVE_REBUILD_STAINED_GLASS_LOOKS,
+    ...WAVE_REBUILD_CHRISTMAS_LOOKS,
+    ...WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS,
+    ...WAVE_REBUILD_MILESTONE_F_LOOKS,
+  ].map((look): [number, LookManifest] => [
+    look.id,
+    Object.freeze({ ...look, version: 2, featured: true, archived: false }),
+  ]),
+);
+
+const NEW_SHOWCASE_LOOKS: readonly LookManifest[] = [
+  ...WAVE_BLURRY_MESH_GRADIENTS,
+  ...WAVE_NEON_OPTICAL_GLASS,
+  ...WAVE_NEON_FLUID_SILK,
+  ...WAVE_NEON_MODERN_STAGE,
+].map((look): LookManifest => Object.freeze({ ...look, featured: true, archived: false }));
+
 /** All shipping Looks, ordered by immutable ID (1..12 are the P0 collection). */
 export const LOOKS: readonly LookManifest[] = Object.freeze(
   [
@@ -97,8 +131,33 @@ export const LOOKS: readonly LookManifest[] = Object.freeze(
     ...WAVE_STAGE_PRISM_LOOKS, ...WAVE_SIGNATURE_280_LOOKS,
     ...WAVE_MILESTONE_300_LOOKS,
   ]
-    .map((look): LookManifest => ({ ...look, tier: look.id <= 12 ? 'free' : 'supporter' }))
+    .map((look): LookManifest => {
+      const rebuilt = REBUILT_LOOKS_BY_ID.get(look.id);
+      if (rebuilt) {
+        return { ...rebuilt, tier: rebuilt.id <= 12 ? 'free' : 'supporter' };
+      }
+      return {
+        ...look,
+        tier: look.id <= 12 ? 'free' : 'supporter',
+        featured: false,
+        archived: !VISUAL_QC_KEEP_IDS.has(look.id),
+      };
+    })
+    .concat(
+      NEW_SHOWCASE_LOOKS.map((look): LookManifest => ({
+        ...look,
+        tier: look.id <= 12 ? 'free' : 'supporter',
+      })),
+    )
     .sort((a, b) => a.id - b.id),
+);
+
+/** Visually audited, non-archived Looks for default Studio browsing (featured first). */
+export const CURATED_LOOKS: readonly LookManifest[] = Object.freeze(
+  LOOKS.filter((l) => !l.archived).sort((a, b) => {
+    if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1;
+    return b.id - a.id;
+  }),
 );
 
 const LOOKS_BY_ID = new Map<number, LookManifest>(LOOKS.map((l) => [l.id, l]));
@@ -130,4 +189,8 @@ export {
   WAVE_MODERN_STAGE_LOOKS, WAVE_SEASONAL_KINETIC_LOOKS,
   WAVE_STAGE_PRISM_LOOKS, WAVE_SIGNATURE_280_LOOKS,
   WAVE_MILESTONE_300_LOOKS,
+  WAVE_BLURRY_MESH_GRADIENTS, WAVE_NEON_OPTICAL_GLASS,
+  WAVE_NEON_FLUID_SILK, WAVE_NEON_MODERN_STAGE,
+  WAVE_REBUILD_STAINED_GLASS_LOOKS, WAVE_REBUILD_CHRISTMAS_LOOKS,
+  WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS, WAVE_REBUILD_MILESTONE_F_LOOKS,
 };

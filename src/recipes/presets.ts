@@ -27,7 +27,7 @@ export interface CuratedPreset {
 // Revision 1 component values are pinned; manifest default edits cannot alter recipes.
 const LOOK_PARAMS: Readonly<Record<number, readonly number[]>> = {
   "1":[140,102,128,85],"2":[112,73,153,128],"3":[96,112,153,159],"4":[102,153,109,166],"5":[128,139,96],"6":[124,104,159,102],"7":[128,106,74,128],"8":[153,55,204,79],"9":[102,128,0,71],"10":[64,128,68,153],"11":[128,85,128,128],"12":[102,85,128,128],"13":[104,137,170],"14":[91,102,139],"15":[78,159,127],"16":[102,142],"17":[149,127,116],"18":[164,106,170],"19":[105,159,119,92],"20":[127,112,96],"21":[102,143,109],"22":[104,159,106],"23":[128,143,102],"24":[109,109,170],"25":[127,166,102],"26":[93,109,115],"27":[96,113,51,170],"28":[64,105,153],"29":[92,118,128],"30":[85,96,170],"31":[83,146,0],"32":[117,77,207],"33":[107,137,164],"34":[109,118,128],"35":[90,128,143],"36":[71,127,102],
-  38: [164, 112, 128],
+  38: [128, 128, 128, 128],
   45: [146, 140, 91],
   101: [154, 110, 138, 112],
   102: [143, 87, 173, 162],
@@ -91,10 +91,32 @@ const LOOK_PARAMS: Readonly<Record<number, readonly number[]>> = {
   276: [121, 132, 135, 130],
   292: [149, 112, 136, 151],
   300: [122, 122, 147, 151],
+  301: [128, 128, 128, 144],
+  302: [128, 128, 128, 144],
+  303: [128, 128, 128, 144],
+  305: [128, 128, 128, 144],
+  307: [128, 128, 128, 144],
+  308: [128, 128, 128, 144],
+  309: [128, 128, 128, 144],
+  310: [128, 128, 128, 144],
+  313: [128, 128, 128, 128],
+  314: [128, 128, 128, 128],
+  316: [128, 128, 128, 128],
+  318: [128, 128, 128, 128],
+  322: [128, 128, 128, 128],
+  327: [128, 128, 128, 128],
+  329: [128, 128, 128, 128],
+  332: [128, 128, 128, 128],
 };
 const FINISH_PARAMS: Readonly<Record<number, readonly number[]>> = {"0":[],"1":[75,137,106],"2":[85,128],"3":[94,136],"4":[128,77,48],"5":[51,217,64],"6":[102,92,89],"7":[102,57,128],"8":[117],"9":[64,128]};
 
-const LOOK_VERSIONS: Readonly<Record<number, number>> = { 3: 2, 6: 2, 7: 2, 10: 2 };
+const LOOK_VERSIONS: Readonly<Record<number, number>> = {
+  3: 2, 6: 2, 7: 2, 10: 2,
+  38: 2, 111: 2, 114: 2, 117: 2, 118: 2, 119: 2,
+  141: 2, 142: 2, 144: 2, 148: 2, 151: 2,
+  186: 2, 188: 2, 189: 2, 190: 2, 196: 2, 197: 2, 198: 2, 200: 2,
+  215: 2, 223: 2, 224: 2, 253: 2, 300: 2,
+};
 
 // Authored Sunday combinations, not a Cartesian product. IDs and revisions persist.
 const themes: readonly (readonly [string, string, ThemeCategory, number, number, number, number, number, string])[] = [
@@ -198,6 +220,22 @@ const themes: readonly (readonly [string, string, ThemeCategory, number, number,
   ['prayer-beneath-the-peaks', 'Prayer Beneath the Peaks', 'prayer-communion', 276, 78, 0, 64, 88, 'mountains,starlight,prayer'],
   ['rings-at-the-table', 'Rings at the Table', 'prayer-communion', 292, 18, 0, 64, 80, 'communion,chalice,quiet'],
   ['tricentennial-crown', 'Tricentennial Crown', 'worship', 300, 100, 0, 112, 144, 'celebration,prism,jubilee'],
+  ['royal-liquid-cloud', 'Royal Liquid Cloud', 'worship', 301, 101, 0, 96, 128, 'gradient,mesh,full-color,blurry'],
+  ['velvet-aurora-wash', 'Velvet Aurora Wash', 'worship', 302, 106, 0, 96, 128, 'gradient,aurora,full-color,blurry'],
+  ['sanctuary-coral-tide', 'Sanctuary Coral Tide', 'worship', 303, 102, 0, 88, 128, 'gradient,teal,coral,blurry'],
+  ['velvet-horizon-melt', 'Velvet Horizon Melt', 'prayer-communion', 305, 105, 0, 72, 112, 'gradient,plum,amber,blurry'],
+  ['cathedral-jewel-wash', 'Cathedral Jewel Wash', 'worship', 307, 104, 0, 88, 128, 'gradient,cathedral,sapphire,gold'],
+  ['christmas-velvet-glow', 'Christmas Velvet Glow', 'advent-christmas', 308, 107, 0, 80, 128, 'christmas,crimson,velvet,bokeh'],
+  ['easter-dawn-liquid', 'Easter Dawn Liquid', 'easter-good-friday', 309, 109, 0, 88, 128, 'easter,dawn,violet,rose'],
+  ['youth-electric-haze', 'Youth Electric Haze', 'youth-modern', 310, 103, 0, 144, 160, 'youth,neon,violet,cyan'],
+  ['chromatic-water-caustics', 'Chromatic Water Caustics', 'worship', 313, 108, 0, 96, 128, 'water,caustics,optical,cobalt'],
+  ['reeded-cathedral-light', 'Reeded Cathedral Light', 'teaching-sermon', 314, 110, 0, 72, 112, 'glass,reeded,cathedral,pine'],
+  ['anamorphic-stage-bloom', 'Anamorphic Stage Bloom', 'youth-modern', 316, 102, 0, 112, 144, 'anamorphic,bokeh,stage,teal'],
+  ['nave-sunbeam-sanctuary', 'Nave Sunbeam Sanctuary', 'prayer-communion', 318, 104, 0, 72, 112, 'sunbeams,cathedral,prayer,gold'],
+  ['macro-alcohol-ink-praise', 'Macro Alcohol Ink Praise', 'worship', 322, 111, 0, 96, 128, 'ink,fluid,berry,aqua'],
+  ['hearthside-christmas-eve', 'Hearthside Christmas Eve', 'advent-christmas', 327, 107, 0, 72, 112, 'christmas-eve,bokeh,candlelight,crimson'],
+  ['arena-haze-worship', 'Arena Haze Worship', 'youth-modern', 329, 112, 0, 128, 144, 'stage,arena,beams,prism'],
+  ['velvet-silk-topography', 'Velvet Silk Topography', 'worship', 332, 105, 0, 96, 128, 'silk,velvet,sculpted,amber'],
 ];
 
 export const CURATED_PRESETS: readonly CuratedPreset[] = Object.freeze(themes.map(([recipeId,title,category,lookId,paletteId,finishId,speed,complexity,tags]) => {

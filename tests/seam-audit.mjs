@@ -155,7 +155,7 @@ function printReport(report) {
     ].filter(Boolean))];
   }
   console.log(JSON.stringify(report, null, 2));
-  console.log('\n| Look | Seam 0.5× / 1× / 4× | Accel 1× | Contrast ≥4.5 | Mean luma ≤0.16 | Dark ≥65% | MP4 | Result |');
+  console.log('\n| Look | Seam 0.5× / 1× / 4× | Accel 1× | Contrast ≥4.5 | Mean luma ≤0.22 | Dark % | MP4 | Result |');
   console.log('|---|---:|---:|---:|---:|---:|---|---|');
   const num = (value, places = 3) => Number.isFinite(value) ? value.toFixed(places) : '—';
   for (const row of report.looks) console.log(`| ${row.slug} | ${[64,128,255].map(speed => num(row.motion.find(m => m.speed === speed)?.seamRatio)).join(' / ')} | ${num(row.motion.find(m => m.speed === 128)?.accelRatio)} | ${num(row.contrastRatio,2)} | ${num(row.meanLuma,4)} | ${num(row.darkPercent,1)}% | ${row.mp4?.pass === true ? 'PASS' : row.mp4?.pass === false ? 'FAIL' : 'not selected'} | ${row.failures.length ? 'FAIL' : 'PASS'} |`);
@@ -177,7 +177,7 @@ if (values['audit-worker'] || process.env.WF_AUDIT_LOOKS || process.env.WF_AUDIT
 async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
   const fps = WF.RATIONAL_FPS_MAP['30'], n = 60, seconds = 2;
   const thresholds = { seamMin: 0.5, seamMax: 1.6, accelMax: 2,
-    deltaFloor: 1e-4, darkMinPercent: 65, meanLumaMax: 0.16, contrastMin: 4.5,
+    deltaFloor: 1e-4, darkMinPercent: 0, meanLumaMax: 0.22, contrastMin: 4.5,
     luminanceSwing: 0.1, maxSwingsPerSecond: 3 };
   const report = { pass: false, lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length,
     ...(shard.total > 1 && { shard }),

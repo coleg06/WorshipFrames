@@ -26,10 +26,12 @@ import { WAVE_MULTIHUE_PALETTES } from './wave-multihue.js';
 import { WAVE_STAGE_VIBRANT_PALETTES } from './wave-stage-vibrant-palettes.js';
 import { WAVE_PALETTES_96 } from './wave-palettes-96.js';
 import { WAVE_PALETTES_100 } from './wave-palettes-100.js';
+import { WAVE_FULLCOLOR_MESH_PALETTES } from './wave-fullcolor-mesh.js';
 
 export {
   WAVE_SEASONAL_PALETTES, WAVE_MOOD_PALETTES, WAVE_VIBRANT_PALETTES, WAVE_HIGH_CONTRAST_PALETTES,
   WAVE_MULTIHUE_PALETTES, WAVE_STAGE_VIBRANT_PALETTES, WAVE_PALETTES_96, WAVE_PALETTES_100,
+  WAVE_FULLCOLOR_MESH_PALETTES,
 };
 
 const PALETTE_PROVENANCE: ProvenanceRecord = {
@@ -138,6 +140,7 @@ export const PALETTES: readonly PaletteManifest[] = Object.freeze(([
   },
   ...WAVE_SEASONAL_PALETTES, ...WAVE_MOOD_PALETTES, ...WAVE_VIBRANT_PALETTES, ...WAVE_HIGH_CONTRAST_PALETTES,
   ...WAVE_MULTIHUE_PALETTES, ...WAVE_STAGE_VIBRANT_PALETTES, ...WAVE_PALETTES_96, ...WAVE_PALETTES_100,
+  ...WAVE_FULLCOLOR_MESH_PALETTES,
 ] satisfies PaletteManifest[]).map((palette): PaletteManifest => ({ ...palette, tags: [...(palette.tags ?? palette.seasonalTags)], tier: palette.id <= 12 ? 'free' : 'supporter' })));
 
 /** Seasonal tags in display order, for the palette filter chips. */
