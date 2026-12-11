@@ -2,6 +2,11 @@
 import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
+import {
+  ENGINE_VERSION, WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS,
+  WAVE_ELEMENTS_NATURE_LOOKS, WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
+  WAVE_HIGH_CONTRAST_PALETTES,
+} from '../src/index.js';
 import type { FinishManifest, LookManifest, OutputSpec, PaletteManifest } from '../src/types.js';
 import { CURATED_PRESETS } from '../src/recipes/presets.js';
 import { LOOKS } from '../src/looks/index.js';
@@ -94,16 +99,16 @@ describe('Frame Code and canonical recipes',()=>{
       expect(decodeFrameCode(encodeFrameCode(changed,look,finish),registry)).toEqual({ok:true,design:changed});
     }
   });
-  it('resolves all 48 palette IDs and round-trips the vibrant stage wave with dark grounds', () => {
+  it('resolves and round-trips all 60 palette IDs, including the stage waves with dark grounds', () => {
     const registry = { looks: LOOKS, finishes: FINISHES, palettes: PALETTES };
     const look = LOOKS[0]!, finish = FINISHES.find(f => f.id === look.defaultFinishId)!;
     const d = createDefaultDesign(look);
     d.finishParams = finish.params.map(p => p.defaultQuant);
-    for (const palette of PALETTES.slice(36)) {
+    for (const palette of PALETTES) {
       d.paletteId = palette.id;
       expect(getPaletteById(palette.id)).toBe(palette);
       expect(resolvePaletteStops(palette.id)).toEqual(palette.stops);
-      expect(hexToOklch(palette.stops[0]).l).toBeLessThanOrEqual(0.14);
+      if (palette.id >= 37) expect(hexToOklch(palette.stops[0]).l).toBeLessThanOrEqual(0.14);
       expect(decodeFrameCode(encodeFrameCode(d, look, finish), registry)).toEqual({ ok: true, design: d });
       expect(parseRecipeWithLookup(canonicalRecipeJson(buildRecipeV1({ design: d, output, look, finish, palette }))).design.palette.id).toBe(palette.id);
     }
@@ -205,19 +210,28 @@ describe('explicit BT.709 limited-range I420 conversion',()=>{
   it('rejects odd or incomplete rasters',()=>{expect(()=>rgbaToBt709I420(new Uint8Array(12),3,1)).toThrow();expect(()=>rgbaToBt709I420(new Uint8Array(12),2,2)).toThrow();});
 });
 
-describe('v0.2 catalog and portable complexity', () => {
+describe('v0.3 catalog and portable complexity', () => {
   it('ships stable complete IDs and advisory catalog tiers without rendering gates', () => {
-    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:36},(_,i)=>i+1));
-    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:48},(_,i)=>i+1));
+    expect(ENGINE_VERSION).toBe('0.3.0');
+    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:120},(_,i)=>i+1));
+    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:60},(_,i)=>i+1));
     expect(FINISHES.map(f => f.id)).toEqual(Array.from({length:10},(_,i)=>i));
     for (const collection of [LOOKS, PALETTES, FINISHES]) expect(new Set(collection.map(x=>x.slug)).size).toBe(collection.length);
     for (const l of LOOKS) expect(l.tier).toBe(l.id <= 12 ? 'free' : 'supporter');
     for (const p of PALETTES) { expect(p.tags?.length).toBeGreaterThan(0); expect(p.tier).toBe(p.id <= 12 ? 'free' : 'supporter'); }
   });
-  it('ships 36 distinct authored Sunday recipes with all references and share codes valid', () => {
-    expect(CURATED_PRESETS).toHaveLength(36);
-    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(36);
+  it('exports all six waves from the package entry point', () => {
+    const waves = [WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
+      WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS];
+    expect(waves.map(wave => wave.length)).toEqual([16, 16, 16, 16, 20]);
+    expect(waves.flat().map(look => look.id)).toEqual(LOOKS.slice(36).map(look => look.id));
+    expect(WAVE_HIGH_CONTRAST_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(48).map(palette => palette.id));
+  });
+  it('ships 48 distinct authored Sunday recipes with all references and share codes valid', () => {
+    expect(CURATED_PRESETS).toHaveLength(48);
+    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(48);
     expect(new Set(CURATED_PRESETS.map(p=>p.category)).size).toBe(7);
+    expect(CURATED_PRESETS.slice(36).map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(48).map(p => p.id));
     for (const p of CURATED_PRESETS) {
       const l=LOOKS.find(l=>l.id===p.lookId)!, f=FINISHES.find(f=>f.id===p.finishId)!;
       expect(l.version).toBe(p.lookVersion); expect(f.version).toBe(p.finishVersion);

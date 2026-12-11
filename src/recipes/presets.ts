@@ -25,7 +25,21 @@ export interface CuratedPreset {
 }
 
 // Revision 1 component values are pinned; manifest default edits cannot alter recipes.
-const LOOK_PARAMS: Readonly<Record<number, readonly number[]>> = {"1":[140,102,128,85],"2":[112,73,153,128],"3":[96,112,153,159],"4":[102,153,109,166],"5":[128,139,96],"6":[124,104,159,102],"7":[128,106,74,128],"8":[153,55,204,79],"9":[102,128,0,71],"10":[64,128,68,153],"11":[128,85,128,128],"12":[102,85,128,128],"13":[104,137,170],"14":[91,102,139],"15":[78,159,127],"16":[102,142],"17":[149,127,116],"18":[164,106,170],"19":[105,159,119,92],"20":[127,112,96],"21":[102,143,109],"22":[104,159,106],"23":[128,143,102],"24":[109,109,170],"25":[127,166,102],"26":[93,109,115],"27":[96,113,51,170],"28":[64,105,153],"29":[92,118,128],"30":[85,96,170],"31":[83,146,0],"32":[117,77,207],"33":[107,137,164],"34":[109,118,128],"35":[90,128,143],"36":[71,127,102]};
+const LOOK_PARAMS: Readonly<Record<number, readonly number[]>> = {
+  "1":[140,102,128,85],"2":[112,73,153,128],"3":[96,112,153,159],"4":[102,153,109,166],"5":[128,139,96],"6":[124,104,159,102],"7":[128,106,74,128],"8":[153,55,204,79],"9":[102,128,0,71],"10":[64,128,68,153],"11":[128,85,128,128],"12":[102,85,128,128],"13":[104,137,170],"14":[91,102,139],"15":[78,159,127],"16":[102,142],"17":[149,127,116],"18":[164,106,170],"19":[105,159,119,92],"20":[127,112,96],"21":[102,143,109],"22":[104,159,106],"23":[128,143,102],"24":[109,109,170],"25":[127,166,102],"26":[93,109,115],"27":[96,113,51,170],"28":[64,105,153],"29":[92,118,128],"30":[85,96,170],"31":[83,146,0],"32":[117,77,207],"33":[107,137,164],"34":[109,118,128],"35":[90,128,143],"36":[71,127,102],
+  38: [164, 112, 128],
+  45: [146, 140, 91],
+  101: [154, 110, 138, 112],
+  102: [143, 87, 173, 162],
+  103: [168, 111, 78, 138],
+  108: [109, 85, 104, 209],
+  109: [199, 179, 101, 195],
+  111: [128, 229, 173, 186],
+  114: [89, 185, 168, 188],
+  117: [116, 161, 82, 160],
+  118: [100, 98, 166, 140],
+  119: [115, 86, 198, 150],
+};
 const FINISH_PARAMS: Readonly<Record<number, readonly number[]>> = {"0":[],"1":[75,137,106],"2":[85,128],"3":[94,136],"4":[128,77,48],"5":[51,217,64],"6":[102,92,89],"7":[102,57,128],"8":[117],"9":[64,128]};
 
 const LOOK_VERSIONS: Readonly<Record<number, number>> = { 3: 2, 6: 2, 7: 2, 10: 2 };
@@ -68,6 +82,18 @@ const themes: readonly (readonly [string, string, ThemeCategory, number, number,
   ['linen-silence', 'Linen Silence', 'minimal', 8, 36, 0, 64, 32, 'minimal,texture,quiet'],
   ['rain-and-rest', 'Rain and Rest', 'minimal', 35, 22, 0, 64, 48, 'minimal,rain,quiet'],
   ['silver-field', 'Silver Field', 'minimal', 4, 12, 0, 64, 32, 'minimal,silver,calm'],
+  ['ruby-rose-window', 'Ruby Rose Window', 'easter-good-friday', 38, 56, 7, 80, 112, 'stained-glass,easter,ruby'],
+  ['prism-of-praise', 'Prism of Praise', 'worship', 45, 59, 0, 96, 128, 'stained-glass,magenta,worship'],
+  ['monochrome-drift', 'Monochrome Drift', 'teaching-sermon', 101, 57, 0, 64, 64, 'gradient,monochrome,teaching'],
+  ['ultramarine-flow', 'Ultramarine Flow', 'youth-modern', 102, 51, 0, 144, 160, 'gradient,mesh,blue'],
+  ['violet-halo', 'Violet Halo', 'prayer-communion', 103, 53, 0, 64, 80, 'gradient,halo,prayer'],
+  ['citrine-waves', 'Citrine Waves', 'youth-modern', 108, 60, 0, 144, 160, 'gradient,waves,citrine'],
+  ['christmas-in-gold', 'Christmas in Gold', 'advent-christmas', 109, 49, 0, 96, 144, 'christmas,glitter,gold'],
+  ['bethlehem-in-crimson', 'Bethlehem in Crimson', 'advent-christmas', 111, 50, 0, 80, 112, 'christmas,star,crimson'],
+  ['christmas-frost', 'Christmas Frost', 'advent-christmas', 114, 55, 0, 80, 112, 'christmas,glitter,ice'],
+  ['emerald-ridges', 'Emerald Ridges', 'worship', 117, 52, 0, 80, 128, 'mountains,fog,emerald'],
+  ['copper-lake', 'Copper Lake', 'minimal', 118, 54, 0, 64, 80, 'mountains,lake,reflection'],
+  ['indigo-aurora', 'Indigo Aurora', 'worship', 119, 58, 0, 96, 144, 'mountains,aurora,indigo'],
 ];
 
 export const CURATED_PRESETS: readonly CuratedPreset[] = Object.freeze(themes.map(([recipeId,title,category,lookId,paletteId,finishId,speed,complexity,tags]) => {

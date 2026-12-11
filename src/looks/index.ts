@@ -23,6 +23,11 @@ import { MATERIAL_LOOKS } from './material.js';
 import { PANE_LOOKS } from './pane.js';
 import { WAVE_STAGE_LOOKS } from './wave-stage.js';
 import { WAVE_MODERN_LOOKS } from './wave-modern.js';
+import { WAVE_SACRED_LIGHT_LOOKS } from './wave-sacred-light.js';
+import { WAVE_ARCHITECTURAL_KINETIC_LOOKS } from './wave-architectural-kinetic.js';
+import { WAVE_ELEMENTS_NATURE_LOOKS } from './wave-elements-nature.js';
+import { WAVE_TACTILE_GRAPHIC_LOOKS } from './wave-tactile-graphic.js';
+import { WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS } from './wave-gradients-glitter-mountains.js';
 
 export { BEAM_SHADER_PROVENANCE } from './shared.js';
 
@@ -69,7 +74,14 @@ export const LOOK_FAMILIES: readonly LookFamilyInfo[] = Object.freeze([
 
 /** All shipping Looks, ordered by immutable ID (1..12 are the P0 collection). */
 export const LOOKS: readonly LookManifest[] = Object.freeze(
-  [...HAZE_LOOKS, ...CURRENT_LOOKS, ...PANE_LOOKS, ...MATERIAL_LOOKS, ...FORM_LOOKS, ...WAVE_STAGE_LOOKS, ...WAVE_MODERN_LOOKS].map((look): LookManifest => ({ ...look, tier: look.id <= 12 ? 'free' : 'supporter' })).sort((a, b) => a.id - b.id),
+  [
+    ...HAZE_LOOKS, ...CURRENT_LOOKS, ...PANE_LOOKS, ...MATERIAL_LOOKS, ...FORM_LOOKS,
+    ...WAVE_STAGE_LOOKS, ...WAVE_MODERN_LOOKS, ...WAVE_SACRED_LIGHT_LOOKS,
+    ...WAVE_ARCHITECTURAL_KINETIC_LOOKS, ...WAVE_ELEMENTS_NATURE_LOOKS,
+    ...WAVE_TACTILE_GRAPHIC_LOOKS, ...WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
+  ]
+    .map((look): LookManifest => ({ ...look, tier: look.id <= 12 ? 'free' : 'supporter' }))
+    .sort((a, b) => a.id - b.id),
 );
 
 const LOOKS_BY_ID = new Map<number, LookManifest>(LOOKS.map((l) => [l.id, l]));
@@ -90,4 +102,9 @@ export function getLooksByFamily(family: LookFamily): readonly LookManifest[] {
 /** The Look a fresh Studio opens on (Christmas is close: Lantern in Candlelight). */
 export const DEFAULT_LOOK_ID = 1;
 
-export { WAVE_STAGE_LOOKS, WAVE_MODERN_LOOKS, CURRENT_LOOKS, FORM_LOOKS, HAZE_LOOKS, MATERIAL_LOOKS, PANE_LOOKS };
+export {
+  CURRENT_LOOKS, FORM_LOOKS, HAZE_LOOKS, MATERIAL_LOOKS, PANE_LOOKS,
+  WAVE_STAGE_LOOKS, WAVE_MODERN_LOOKS, WAVE_SACRED_LIGHT_LOOKS,
+  WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
+  WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
+};

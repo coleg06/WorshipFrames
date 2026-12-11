@@ -32,7 +32,7 @@ function cdp(method, params = {}, sessionId) {
     waiting.set(request.id, { resolve, reject }); chrome.stdio[3].write(JSON.stringify(request) + '\0');
   });
 }
-const deadline = setTimeout(() => { console.error('Browser validation timed out'); chrome.kill('SIGTERM'); process.exitCode = 1; for (const p of waiting.values()) p.reject(new Error('Timed out')); waiting.clear(); }, 120_000);
+const deadline = setTimeout(() => { console.error('Browser validation timed out'); chrome.kill('SIGTERM'); process.exitCode = 1; for (const p of waiting.values()) p.reject(new Error('Timed out')); waiting.clear(); }, 600_000);
 try {
   const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
@@ -44,10 +44,11 @@ try {
   if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
   const findings = response.result.value;
   console.log(JSON.stringify(findings, null, 2));
-  assert.equal(findings.lookCount, 36); assert.equal(findings.finishCount, 10);
+  assert.equal(findings.lookCount, 120); assert.equal(findings.finishCount, 10);
+  assert.equal(findings.lookFinishChecks, 1200);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
-  assert.deepEqual(Object.keys(findings.speedClosure).sort(), ['current', 'form', 'haze', 'material', 'pane']);
-  for (const results of Object.values(findings.speedClosure)) assert.deepEqual(results, [true, true, true, true]);
+  assert.equal(findings.speedClosureChecks, 480);
+  assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
   assert.equal(findings.seamMax, 0); assert.equal(findings.fileOpenCancel.error, 'AbortError'); assert.equal(findings.fileOpenCancel.lateStreamAborted, true);
   assert.equal(findings.writeFailure.error, 'disk full'); assert.equal(findings.writeFailure.aborted, true);
@@ -71,7 +72,7 @@ try {
 }
 
 async function browserChecks(native1080) {
-  const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, shaderFailures: [], freezeFailures: [], anchorFailures: [], speedClosure: {}, exports: {} };
+  const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, lookFinishChecks: 0, shaderFailures: [], freezeFailures: [], anchorFailures: [], speedClosureChecks: 0, speedClosureFailures: [], exports: {} };
   const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 90;
   let lost = false, restored;
   const recovered = new Promise(resolve => { restored = resolve; });
@@ -84,14 +85,20 @@ async function browserChecks(native1080) {
     try {
       renderer.setScene(scene); renderer.render(0); const anchor = read();
       d.speed = 255; renderer.setScene(scene); renderer.render(0); if (!same(anchor, read())) findings.anchorFailures.push(look.slug);
-      findings.speedClosure[look.family] ??= [0, 64, 128, 255].map(speed => {
+      for (const speed of [0, 64, 128, 255]) {
         d.speed = speed;
         renderer.setScene(scene);
         renderer.render(WF.computeTotalFrames(scene.loopSeconds, fps));
-        return same(anchor, read());
-      });
+        if (!same(anchor, read())) findings.speedClosureFailures.push({ look: look.slug, speed });
+        findings.speedClosureChecks++;
+      }
       d.speed = 0; renderer.setScene(scene); renderer.render(0); const frozen = read(); renderer.render(17); if (!same(frozen, read())) findings.freezeFailures.push(look.slug);
-      for (const finish of WF.FINISHES) { d.finishId = finish.id; d.finishParams = finish.params.map(p => p.defaultQuant); renderer.setScene(scene); renderer.render(0); }
+      for (const finish of WF.FINISHES) {
+        d.finishId = finish.id;
+        d.finishParams = finish.params.map(p => p.defaultQuant);
+        renderer.setScene(scene); renderer.render(0);
+        findings.lookFinishChecks++;
+      }
     } catch (e) { findings.shaderFailures.push({ look: look.slug, error: e.message }); }
   }
   const d = WF.createDefaultDesign(WF.LOOKS[0]); d.grade.lyricRoom = 255; d.grade.lyricZone = 'whole'; d.grade.grain = 255; d.grade.cameraSafe = true;

@@ -21,7 +21,8 @@ import type { HexColor, PaletteManifest, ProvenanceRecord } from '../types.js';
 import { WAVE_SEASONAL_PALETTES } from './wave-seasonal.js';
 import { WAVE_MOOD_PALETTES } from './wave-moods.js';
 import { WAVE_VIBRANT_PALETTES } from './wave-vibrant.js';
-export { WAVE_SEASONAL_PALETTES, WAVE_MOOD_PALETTES, WAVE_VIBRANT_PALETTES };
+import { WAVE_HIGH_CONTRAST_PALETTES } from './wave-high-contrast.js';
+export { WAVE_SEASONAL_PALETTES, WAVE_MOOD_PALETTES, WAVE_VIBRANT_PALETTES, WAVE_HIGH_CONTRAST_PALETTES };
 
 const PALETTE_PROVENANCE: ProvenanceRecord = {
   author: 'Beam Networks',
@@ -127,7 +128,7 @@ export const PALETTES: readonly PaletteManifest[] = Object.freeze(([
     seasonalTags: ['any', 'brand-neutral'],
     provenance: PALETTE_PROVENANCE,
   },
-  ...WAVE_SEASONAL_PALETTES, ...WAVE_MOOD_PALETTES, ...WAVE_VIBRANT_PALETTES,
+  ...WAVE_SEASONAL_PALETTES, ...WAVE_MOOD_PALETTES, ...WAVE_VIBRANT_PALETTES, ...WAVE_HIGH_CONTRAST_PALETTES,
 ] satisfies PaletteManifest[]).map((palette): PaletteManifest => ({ ...palette, tags: [...palette.seasonalTags], tier: palette.id <= 12 ? 'free' : 'supporter' })));
 
 /** Seasonal tags in display order, for the palette filter chips. */
@@ -148,6 +149,7 @@ export const PALETTE_SEASONAL_TAGS: readonly string[] = Object.freeze([
   'evening',
   'quiet',
   'brand-neutral',
+  'high-contrast',
   'any',
 ]);
 
