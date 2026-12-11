@@ -51,12 +51,12 @@ try {
   if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
   const findings = response.result.value;
   console.log(JSON.stringify(findings, null, 2));
-  assert.equal(findings.lookCount, 140); assert.equal(findings.finishCount, 10);
-  assert.equal(findings.paletteCount, 72); assert.equal(findings.paletteRoundTrips, 72);
-  assert.equal(findings.presetCount, 60);
-  assert.equal(findings.lookFinishChecks, 1400);
+  assert.equal(findings.lookCount, 300); assert.equal(findings.finishCount, 10);
+  assert.equal(findings.paletteCount, 100); assert.equal(findings.paletteRoundTrips, 100);
+  assert.equal(findings.presetCount, 100);
+  assert.equal(findings.lookFinishChecks, 3000);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
-  assert.equal(findings.speedClosureChecks, 560);
+  assert.equal(findings.speedClosureChecks, 1200);
   assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
   assert.equal(findings.seamMax, 0); assert.equal(findings.fileOpenCancel.error, 'AbortError'); assert.equal(findings.fileOpenCancel.lateStreamAborted, true);

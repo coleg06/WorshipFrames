@@ -17,10 +17,10 @@ npm run test
 npm run test:browser
 ```
 
-## Version 0.4 catalog
+## Version 0.5 catalog
 
-`LOOKS`, `PALETTES`, and `FINISHES` contain 140 Looks, 72 Palettes, and 10
-Finishes. `CURATED_PRESETS` provides 60 CC0 Sunday Presets in seven
+`LOOKS`, `PALETTES`, and `FINISHES` contain 300 Looks, 100 Palettes, and 10
+Finishes. `CURATED_PRESETS` provides 100 CC0 Sunday Presets in seven
 categories. Apply `structuredClone(preset.design)` to keep an editable copy;
 the output screen, frame rate, and dimensions remain the caller's choice.
 Catalog `tier` labels are advisory metadata. Every Look renders and exports

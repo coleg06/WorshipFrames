@@ -7,6 +7,9 @@ import {
   WAVE_ELEMENTS_NATURE_LOOKS, WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
   BT709, I420FrameUnsupported, I420Readback, exportFastMp4, exportMp4WithWorker, exportRenderedMp4,
   WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS, WAVE_HIGH_CONTRAST_PALETTES, WAVE_MULTIHUE_PALETTES,
+  WAVE_STAINED_GLASS_LOOKS, WAVE_VIBRANT_GRADIENTS_LOOKS, WAVE_COMPLEX_GEOMETRY_LOOKS,
+  WAVE_NATURE_FESTIVE_LOOKS, WAVE_MODERN_STAGE_LOOKS, WAVE_SEASONAL_KINETIC_LOOKS, WAVE_STAGE_PRISM_LOOKS,
+  WAVE_SIGNATURE_280_LOOKS, WAVE_MILESTONE_300_LOOKS, WAVE_STAGE_VIBRANT_PALETTES, WAVE_PALETTES_96, WAVE_PALETTES_100,
 } from '../src/index.js';
 import type { FinishManifest, LookManifest, OutputSpec, PaletteManifest } from '../src/types.js';
 import { CURATED_PRESETS } from '../src/recipes/presets.js';
@@ -100,7 +103,7 @@ describe('Frame Code and canonical recipes',()=>{
       expect(decodeFrameCode(encodeFrameCode(changed,look,finish),registry)).toEqual({ok:true,design:changed});
     }
   });
-  it('resolves and round-trips all 72 palette IDs, including the stage waves with dark grounds', () => {
+  it('resolves and round-trips all 100 palette IDs, including the stage waves with dark grounds', () => {
     const registry = { looks: LOOKS, finishes: FINISHES, palettes: PALETTES };
     const look = LOOKS[0]!, finish = FINISHES.find(f => f.id === look.defaultFinishId)!;
     const d = createDefaultDesign(look);
@@ -273,33 +276,53 @@ describe('accelerated MP4 exports', () => {
   });
 });
 
-describe('v0.4 catalog and portable complexity', () => {
+describe('v0.5 catalog and portable complexity', () => {
   it('ships stable complete IDs and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.4.0');
-    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:140},(_,i)=>i+1));
-    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:72},(_,i)=>i+1));
+    expect(ENGINE_VERSION).toBe('0.5.0');
+    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:300},(_,i)=>i+1));
+    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:100},(_,i)=>i+1));
     expect(FINISHES.map(f => f.id)).toEqual(Array.from({length:10},(_,i)=>i));
-    for (const collection of [LOOKS, PALETTES, FINISHES]) expect(new Set(collection.map(x=>x.slug)).size).toBe(collection.length);
+    expect(new Set([...LOOKS, ...PALETTES].map(item => item.slug)).size).toBe(LOOKS.length + PALETTES.length);
+    expect(new Set(FINISHES.map(finish => finish.slug)).size).toBe(FINISHES.length);
     for (const l of LOOKS) expect(l.tier).toBe(l.id <= 12 ? 'free' : 'supporter');
     for (const p of PALETTES) { expect(p.tags?.length).toBeGreaterThan(0); expect(p.tier).toBe(p.id <= 12 ? 'free' : 'supporter'); }
   });
   it('exports the catalog waves from the package entry point', () => {
     const waves = [WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
-      WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS, WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS];
-    expect(waves.map(wave => wave.length)).toEqual([16, 16, 16, 16, 20, 10, 10]);
+      WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS, WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS,
+      WAVE_STAINED_GLASS_LOOKS, WAVE_VIBRANT_GRADIENTS_LOOKS, WAVE_COMPLEX_GEOMETRY_LOOKS, WAVE_NATURE_FESTIVE_LOOKS,
+      WAVE_MODERN_STAGE_LOOKS, WAVE_SEASONAL_KINETIC_LOOKS, WAVE_STAGE_PRISM_LOOKS, WAVE_SIGNATURE_280_LOOKS,
+      WAVE_MILESTONE_300_LOOKS];
+    expect(waves.map(wave => wave.length)).toEqual([16, 16, 16, 16, 20, 10, 10, 15, 15, 15, 15, 20, 20, 20, 20, 20]);
     expect(waves.flat().map(look => look.id)).toEqual(LOOKS.slice(36).map(look => look.id));
     expect(WAVE_HIGH_CONTRAST_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(48, 60).map(palette => palette.id));
-    expect(WAVE_MULTIHUE_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(60).map(palette => palette.id));
+    expect(WAVE_MULTIHUE_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(60, 72).map(palette => palette.id));
+    const paletteWaves = [WAVE_STAGE_VIBRANT_PALETTES, WAVE_PALETTES_96, WAVE_PALETTES_100];
+    expect(paletteWaves.map(wave => wave.length)).toEqual([12, 12, 4]);
+    expect(paletteWaves.flat().map(palette => palette.id)).toEqual(PALETTES.slice(72).map(palette => palette.id));
+    for (const palette of PALETTES.slice(72)) {
+      expect(palette.provenance.license).toBe('CC0-1.0');
+      expect(palette.tags).toEqual(expect.arrayContaining(['vibrant', 'multicolor']));
+    }
   });
-  it('ships 60 distinct authored Sunday recipes with all references and share codes valid', () => {
-    expect(CURATED_PRESETS).toHaveLength(60);
-    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(60);
+  it('ships 100 distinct authored Sunday recipes with all references and share codes valid', () => {
+    expect(CURATED_PRESETS).toHaveLength(100);
+    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(100);
     expect(new Set(CURATED_PRESETS.map(p=>p.category)).size).toBe(7);
     expect(CURATED_PRESETS.slice(36, 48).map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(48, 60).map(p => p.id));
-    const newPresets = CURATED_PRESETS.slice(48);
-    expect(newPresets.map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(60).map(p => p.id));
-    expect(new Set(newPresets.map(p => p.lookId)).size).toBe(12);
-    expect(newPresets.every(p => p.lookId >= 121 && p.lookId <= 140)).toBe(true);
+    const arcPresets = CURATED_PRESETS.slice(48, 60);
+    expect(arcPresets.map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(60, 72).map(p => p.id));
+    expect(new Set(arcPresets.map(p => p.lookId)).size).toBe(12);
+    expect(arcPresets.every(p => p.lookId >= 121 && p.lookId <= 140)).toBe(true);
+    const releasePresets = CURATED_PRESETS.slice(60);
+    expect(new Set(releasePresets.map(preset => preset.lookId)).size).toBe(40);
+    expect(releasePresets.every(preset => preset.lookId >= 141)).toBe(true);
+    expect(releasePresets.map(preset => preset.paletteId)).toEqual(expect.arrayContaining(PALETTES.slice(72).map(palette => palette.id)));
+    expect(releasePresets.find(preset => preset.recipeId === 'tricentennial-crown')).toMatchObject({
+      title: 'Tricentennial Crown', lookId: 300, paletteId: 100,
+    });
+    expect(LOOKS[299]!.name).toBe('Tricentennial Crown');
+    expect(PALETTES[99]!.name).toBe('Centennial Prism');
     for (const p of CURATED_PRESETS) {
       const l=LOOKS.find(l=>l.id===p.lookId)!, f=FINISHES.find(f=>f.id===p.finishId)!;
       expect(l.version).toBe(p.lookVersion); expect(f.version).toBe(p.finishVersion);

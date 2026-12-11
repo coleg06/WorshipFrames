@@ -23,7 +23,14 @@ import { WAVE_MOOD_PALETTES } from './wave-moods.js';
 import { WAVE_VIBRANT_PALETTES } from './wave-vibrant.js';
 import { WAVE_HIGH_CONTRAST_PALETTES } from './wave-high-contrast.js';
 import { WAVE_MULTIHUE_PALETTES } from './wave-multihue.js';
-export { WAVE_SEASONAL_PALETTES, WAVE_MOOD_PALETTES, WAVE_VIBRANT_PALETTES, WAVE_HIGH_CONTRAST_PALETTES, WAVE_MULTIHUE_PALETTES };
+import { WAVE_STAGE_VIBRANT_PALETTES } from './wave-stage-vibrant-palettes.js';
+import { WAVE_PALETTES_96 } from './wave-palettes-96.js';
+import { WAVE_PALETTES_100 } from './wave-palettes-100.js';
+
+export {
+  WAVE_SEASONAL_PALETTES, WAVE_MOOD_PALETTES, WAVE_VIBRANT_PALETTES, WAVE_HIGH_CONTRAST_PALETTES,
+  WAVE_MULTIHUE_PALETTES, WAVE_STAGE_VIBRANT_PALETTES, WAVE_PALETTES_96, WAVE_PALETTES_100,
+};
 
 const PALETTE_PROVENANCE: ProvenanceRecord = {
   author: 'Beam Networks',
@@ -130,8 +137,8 @@ export const PALETTES: readonly PaletteManifest[] = Object.freeze(([
     provenance: PALETTE_PROVENANCE,
   },
   ...WAVE_SEASONAL_PALETTES, ...WAVE_MOOD_PALETTES, ...WAVE_VIBRANT_PALETTES, ...WAVE_HIGH_CONTRAST_PALETTES,
-  ...WAVE_MULTIHUE_PALETTES,
-] satisfies PaletteManifest[]).map((palette): PaletteManifest => ({ ...palette, tags: [...palette.seasonalTags], tier: palette.id <= 12 ? 'free' : 'supporter' })));
+  ...WAVE_MULTIHUE_PALETTES, ...WAVE_STAGE_VIBRANT_PALETTES, ...WAVE_PALETTES_96, ...WAVE_PALETTES_100,
+] satisfies PaletteManifest[]).map((palette): PaletteManifest => ({ ...palette, tags: [...(palette.tags ?? palette.seasonalTags)], tier: palette.id <= 12 ? 'free' : 'supporter' })));
 
 /** Seasonal tags in display order, for the palette filter chips. */
 export const PALETTE_SEASONAL_TAGS: readonly string[] = Object.freeze([

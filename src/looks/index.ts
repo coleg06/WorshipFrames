@@ -30,6 +30,15 @@ import { WAVE_TACTILE_GRAPHIC_LOOKS } from './wave-tactile-graphic.js';
 import { WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS } from './wave-gradients-glitter-mountains.js';
 import { WAVE_BOLD_ARC_A_LOOKS } from './wave-bold-arc-forms-a.js';
 import { WAVE_BOLD_ARC_B_LOOKS } from './wave-bold-arc-forms-b.js';
+import { WAVE_STAINED_GLASS_LOOKS } from './wave-stained-glass-cathedral.js';
+import { WAVE_VIBRANT_GRADIENTS_LOOKS } from './wave-vibrant-gradients.js';
+import { WAVE_COMPLEX_GEOMETRY_LOOKS } from './wave-complex-geometry.js';
+import { WAVE_NATURE_FESTIVE_LOOKS } from './wave-nature-festive-200.js';
+import { WAVE_MODERN_STAGE_LOOKS } from './wave-modern-stage-220.js';
+import { WAVE_SEASONAL_KINETIC_LOOKS } from './wave-seasonal-kinetic-240.js';
+import { WAVE_STAGE_PRISM_LOOKS } from './wave-stage-prism-260.js';
+import { WAVE_SIGNATURE_280_LOOKS } from './wave-signature-280.js';
+import { WAVE_MILESTONE_300_LOOKS } from './wave-milestone-300.js';
 
 export { BEAM_SHADER_PROVENANCE } from './shared.js';
 
@@ -82,6 +91,11 @@ export const LOOKS: readonly LookManifest[] = Object.freeze(
     ...WAVE_ARCHITECTURAL_KINETIC_LOOKS, ...WAVE_ELEMENTS_NATURE_LOOKS,
     ...WAVE_TACTILE_GRAPHIC_LOOKS, ...WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
     ...WAVE_BOLD_ARC_A_LOOKS, ...WAVE_BOLD_ARC_B_LOOKS,
+    ...WAVE_STAINED_GLASS_LOOKS, ...WAVE_VIBRANT_GRADIENTS_LOOKS,
+    ...WAVE_COMPLEX_GEOMETRY_LOOKS, ...WAVE_NATURE_FESTIVE_LOOKS,
+    ...WAVE_MODERN_STAGE_LOOKS, ...WAVE_SEASONAL_KINETIC_LOOKS,
+    ...WAVE_STAGE_PRISM_LOOKS, ...WAVE_SIGNATURE_280_LOOKS,
+    ...WAVE_MILESTONE_300_LOOKS,
   ]
     .map((look): LookManifest => ({ ...look, tier: look.id <= 12 ? 'free' : 'supporter' }))
     .sort((a, b) => a.id - b.id),
@@ -111,4 +125,9 @@ export {
   WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
   WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
   WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS,
+  WAVE_STAINED_GLASS_LOOKS, WAVE_VIBRANT_GRADIENTS_LOOKS,
+  WAVE_COMPLEX_GEOMETRY_LOOKS, WAVE_NATURE_FESTIVE_LOOKS,
+  WAVE_MODERN_STAGE_LOOKS, WAVE_SEASONAL_KINETIC_LOOKS,
+  WAVE_STAGE_PRISM_LOOKS, WAVE_SIGNATURE_280_LOOKS,
+  WAVE_MILESTONE_300_LOOKS,
 };
