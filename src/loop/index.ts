@@ -28,6 +28,7 @@ export function assertOutputLimits(spec: {
     throw new RangeError(`Output pixel count (${width * height}) exceeds maximum ${MAX_OUTPUT_PIXELS}`);
   }
   if (frames !== undefined) {
+    if (fps !== undefined) validFps(fps);
     if (!Number.isSafeInteger(frames) || frames < 1 || frames > MAX_OUTPUT_FRAMES) {
       throw new RangeError(`Frame count must be between 1 and ${MAX_OUTPUT_FRAMES}`);
     }
@@ -70,7 +71,10 @@ export function seedToVec4(seed: number): [number, number, number, number] {
 export function computeLoopMetrics(look: LookManifest, speedQuant: number, loopSeconds: number, fps: RationalFps): LoopMetrics {
   const totalFrames = computeTotalFrames(loopSeconds, fps);
   const exactDurationSec = computeExactDuration(totalFrames, fps);
-  const speedMul = Math.max(0, Math.min(255, Math.round(speedQuant))) / 128;
+  const speed = Math.max(0, Math.min(255, Math.round(speedQuant)));
+  const upperProgress = Math.max(0, speed - 128) / 127;
+  // Add a quadratic above nominal to keep the response slope continuous at 1×.
+  const speedMul = speed / 128 + (4 - 255 / 128) * upperProgress ** 2;
   const torusRadius = speedMul * look.nativeRate * exactDurationSec / (2 * Math.PI);
   const winding =
     speedMul === 0 || !look.channels.includes('W') || look.nativeWinding === 0
@@ -85,7 +89,7 @@ export function createDefaultGrade(): GradeConfig {
   return { exposure: 128, contrast: 128, saturation: 128, warmth: 128, lyricRoom: 0, lyricZone: 'center', grain: 0, vignette: 0, cameraSafe: false };
 }
 export function createDefaultDesign(look: LookManifest): DesignConfig {
-  return { lookId: look.id, seed: 3141592653, paletteId: look.defaultPaletteId, lookParams: look.params.map(p => p.defaultQuant), finishId: look.defaultFinishId, finishParams: [], speed: 128, grade: createDefaultGrade() };
+  return { lookId: look.id, seed: 3141592653, paletteId: look.defaultPaletteId, lookParams: look.params.map(p => p.defaultQuant), finishId: look.defaultFinishId, finishParams: [], speed: 128, complexity: 128, grade: createDefaultGrade() };
 }
 export function recommendedBitrate(width: number, height: number, fps: RationalFps, bitrateBoost = 1, quality: 'standard' | 'high' = 'standard'): number {
   validFps(fps);

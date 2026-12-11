@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { OutputSpec } from '../types.js';
-import { computeTotalFrames } from '../loop/index.js';
+import { assertOutputLimits, computeTotalFrames } from '../loop/index.js';
 export interface TestCardSpec extends OutputSpec {
   frameIndex?: number;
   codec?: string;
@@ -10,7 +10,7 @@ export interface TestCardSpec extends OutputSpec {
 /** Original calibration artwork. Coordinates and grid lines lie on exact device pixels. */
 export function renderTestCardToCanvas(canvas: HTMLCanvasElement | OffscreenCanvas, spec: TestCardSpec): void {
   const { width: w, height: h } = spec;
-  if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w < 1 || h < 1) throw new RangeError('Invalid test card dimensions');
+  assertOutputLimits(spec);
   if (canvas.width !== w) canvas.width = w; if (canvas.height !== h) canvas.height = h;
   const ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!ctx) throw new Error('Canvas 2D is unavailable');

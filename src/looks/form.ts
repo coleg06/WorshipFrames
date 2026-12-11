@@ -20,8 +20,12 @@ const ARC_SOURCE = glsl`
   // so every ring closes exactly while sweeping about the same arc length.
   // u_p.x arc count (3..5)  u_p.y thickness  u_p.z haze  u_p.w glow
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float rings = floor(u_p.x + 0.5);
+    float rings = clamp(floor(u_p.x * wfDensity() + 0.5),1.0,5.0);
     float thick = u_p.y;
     float hazeAmt = u_p.z;
     float glowAmt = u_p.w;
@@ -72,7 +76,7 @@ const ARC_SOURCE = glsl`
     float t = 0.02 + 0.05 * hazeAmt * h + 0.92 * light * (0.75 + 0.25 * h);
     t = clamp(t, 0.0, 1.0);
     t = t * (1.0 - 0.15 * t);
-    return samplePalette(t);
+    return (samplePalette(t)) * wfLayer;
   }
 `;
 
@@ -86,8 +90,12 @@ const NAVE_SOURCE = glsl`
   // not wider ones. The sweep is a W-channel Gaussian wrap (exact closure).
   // u_p.x column spacing  u_p.y sweep width  u_p.z haze  u_p.w back light
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float spacing = u_p.x;
+    float spacing = u_p.x / wfDensity();
     float sweepW = u_p.y;
     float hazeAmt = u_p.z;
     float backAmt = u_p.w;
@@ -136,7 +144,7 @@ const NAVE_SOURCE = glsl`
     float t = mix(backT, colT, inCol);
     t = clamp(t, 0.0, 1.0);
     t = t * (1.0 - 0.15 * t);
-    return samplePalette(t);
+    return (samplePalette(t)) * wfLayer;
   }
 `;
 

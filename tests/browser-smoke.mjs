@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Run from the repository root: node packages/engine/tests/browser-smoke.mjs
+// Run from the repository root: node tests/browser-smoke.mjs
 // Uses Chrome's private debugging pipe. No server, network requests, or fixtures.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
-const bundle = await build({ absWorkingDir: fileURLToPath(new URL('../../../', import.meta.url)), entryPoints: ['packages/engine/src/index.ts'], bundle: true, format: 'iife', globalName: 'WF', write: false, platform: 'browser' });
+const bundle = await build({ absWorkingDir: fileURLToPath(new URL('../', import.meta.url)), entryPoints: ['src/index.ts'], bundle: true, format: 'iife', globalName: 'WF', write: false, platform: 'browser' });
 const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
 chrome.stderr.resume();
+let pageLoadResolve;
+const pageLoaded = new Promise(resolve => { pageLoadResolve = resolve; });
 let buffer = '', nextId = 0;
 const waiting = new Map();
 chrome.on('error', error => { for (const p of waiting.values()) p.reject(error); waiting.clear(); });
@@ -18,7 +20,9 @@ chrome.stdio[4].on('data', chunk => {
   while ((end = buffer.indexOf('\0')) >= 0) {
     const raw = buffer.slice(0, end); buffer = buffer.slice(end + 1);
     if (!raw) continue;
-    const message = JSON.parse(raw), pending = waiting.get(message.id);
+    const message = JSON.parse(raw);
+    if (message.method === 'Page.loadEventFired') pageLoadResolve();
+    const pending = waiting.get(message.id);
     if (pending) { waiting.delete(message.id); message.error ? pending.reject(new Error(JSON.stringify(message.error))) : pending.resolve(message.result); }
   }
 });
@@ -30,15 +34,21 @@ function cdp(method, params = {}, sessionId) {
 }
 const deadline = setTimeout(() => { console.error('Browser validation timed out'); chrome.kill('SIGTERM'); process.exitCode = 1; for (const p of waiting.values()) p.reject(new Error('Timed out')); waiting.clear(); }, 120_000);
 try {
-  const { targetId } = await cdp('Target.createTarget', { url: 'file:///dev/null' });
+  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+  await cdp('Page.enable', {}, sessionId);
+  await cdp('Page.navigate', { url: 'file:///dev/null' }, sessionId);
+  await pageLoaded;
   const expression = bundle.outputFiles[0].text + `;(${browserChecks.toString()})(${process.env.WF_SMOKE_NATIVE1080 === '1'})`;
   const response = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
   if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
   const findings = response.result.value;
   console.log(JSON.stringify(findings, null, 2));
-  assert.equal(findings.lookCount, 12); assert.equal(findings.finishCount, 6);
+  assert.equal(findings.lookCount, 36); assert.equal(findings.finishCount, 10);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
+  assert.deepEqual(Object.keys(findings.speedClosure).sort(), ['current', 'form', 'haze', 'material', 'pane']);
+  for (const results of Object.values(findings.speedClosure)) assert.deepEqual(results, [true, true, true, true]);
+  assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
   assert.equal(findings.seamMax, 0); assert.equal(findings.fileOpenCancel.error, 'AbortError'); assert.equal(findings.fileOpenCancel.lateStreamAborted, true);
   assert.equal(findings.writeFailure.error, 'disk full'); assert.equal(findings.writeFailure.aborted, true);
   assert.equal(findings.loupeDifferentComponents, 0); assert.equal(findings.glError, 0);
@@ -61,7 +71,7 @@ try {
 }
 
 async function browserChecks(native1080) {
-  const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, shaderFailures: [], freezeFailures: [], anchorFailures: [], exports: {} };
+  const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, shaderFailures: [], freezeFailures: [], anchorFailures: [], speedClosure: {}, exports: {} };
   const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 90;
   let lost = false, restored;
   const recovered = new Promise(resolve => { restored = resolve; });
@@ -74,6 +84,12 @@ async function browserChecks(native1080) {
     try {
       renderer.setScene(scene); renderer.render(0); const anchor = read();
       d.speed = 255; renderer.setScene(scene); renderer.render(0); if (!same(anchor, read())) findings.anchorFailures.push(look.slug);
+      findings.speedClosure[look.family] ??= [0, 64, 128, 255].map(speed => {
+        d.speed = speed;
+        renderer.setScene(scene);
+        renderer.render(WF.computeTotalFrames(scene.loopSeconds, fps));
+        return same(anchor, read());
+      });
       d.speed = 0; renderer.setScene(scene); renderer.render(0); const frozen = read(); renderer.render(17); if (!same(frozen, read())) findings.freezeFailures.push(look.slug);
       for (const finish of WF.FINISHES) { d.finishId = finish.id; d.finishParams = finish.params.map(p => p.defaultQuant); renderer.setScene(scene); renderer.render(0); }
     } catch (e) { findings.shaderFailures.push({ look: look.slug, error: e.message }); }
@@ -111,8 +127,29 @@ async function browserChecks(native1080) {
   const pngView = new DataView(await png.blob.arrayBuffer()); findings.png = { width: pngView.getUint32(16), height: pngView.getUint32(20), bytes: png.byteLength }; findings.afterCancel = png.byteLength > 0;
   let closed = false, length = 0;
   const writable = { write: async command => { length = Math.max(length, command.position + command.data.byteLength); }, close: async () => { closed = true; }, abort: async () => {} };
-  const streamed = await WF.exportLoopMp4({ scene, output, mode: 'test-card', writable });
-  findings.stream = { closed, bytes: length, blob: streamed.blob };
+  const wakeEvents = []; let wakeRequest = 0;
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+    async request() {
+      const id = ++wakeRequest;
+      wakeEvents.push(`acquire:${id}`);
+      return { released: false, async release() { this.released = true; wakeEvents.push(`release:${id}`); } };
+    },
+  } });
+  try {
+    const streamed = await WF.exportLoopMp4({ scene, output, mode: 'test-card', writable,
+      onProgress: ({ frame }) => {
+        if (frame !== 1) return;
+        document.dispatchEvent(new Event('visibilitychange'));
+        document.dispatchEvent(new Event('visibilitychange'));
+      },
+    });
+    findings.stream = { closed, bytes: length, blob: streamed.blob };
+    findings.wakeEvents = wakeEvents;
+  } finally {
+    delete navigator.wakeLock;
+    delete document.hidden;
+  }
   const fileController=new AbortController();let lateStreamAborted=false,opened;
   const pendingOpen=new Promise(resolve=>{opened=resolve;});
   const fileHandle={createWritable:()=>{setTimeout(()=>fileController.abort(),0);return new Promise(resolve=>setTimeout(()=>resolve({abort:async()=>{lateStreamAborted=true;opened();}}),50));}};

@@ -1,22 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import type { FinishManifest, LookManifest, OutputSpec, PaletteManifest } from '../src/types.js';
+import { CURATED_PRESETS } from '../src/recipes/presets.js';
 import { LOOKS } from '../src/looks/index.js';
 import { FINISHES } from '../src/finishes/index.js';
-import { PALETTES } from '../src/palettes/index.js';
+import { PALETTES, getPaletteById, hexToOklch, resolvePaletteStops } from '../src/palettes/index.js';
 import { RATIONAL_FPS_MAP } from '../src/types.js';
 import { avcCodecString } from '../src/export/h264.js';
 import { rgbaToBt709I420 } from '../src/export/color.js';
+import { probeH264 } from '../src/export/index.js';
+import { renderTestCardToCanvas } from '../src/renderer/test-card.js';
 import { computeTotalFrames, computeExactDuration, frameTimestampUs, seedToVec4, createDefaultDesign, computeLoopMetrics } from '../src/loop/index.js';
-import { buildRecipeV1, parseRecipeV1, canonicalRecipeJson, buildRightsReceiptText, crc16Ccitt, encodeFrameCode, decodeFrameCode } from '../src/code/index.js';
+import { buildRecipeV1, parseRecipeV1 as parseRecipeWithLookup, canonicalRecipeJson, buildRightsReceiptText, crc16Ccitt, encodeFrameCode, decodeFrameCode } from '../src/code/index.js';
 const provenance={author:'Beam Networks',license:'Apache-2.0',origin:'original'} as const;
 const look:LookManifest={id:1,slug:'test',name:'Test',family:'haze',version:1,composition:'field',channels:['E','W','O'],nativeRate:0.2,nativeWinding:1,nativeOsc:1,breatheThreshold:0.5,boilThreshold:4,bitrateBoost:1.2,defaultPaletteId:1,defaultFinishId:0,params:[{key:'scale',label:'Scale',min:0,max:1,defaultQuant:128,primary:true}],fragmentSource:'vec3 renderLook(vec2 uv,vec2 fragNorm){return samplePalette(0.5);}',provenance,tags:[]};
 const finish:FinishManifest={id:0,slug:'none',name:'None',version:1,usesBloom:false,params:[{key:'strength',label:'Strength',min:0,max:1,defaultQuant:100,primary:true}],fragmentSource:'vec3 applyFinish(sampler2D tex,vec2 fragNorm,vec2 uv){return texture(tex,fragNorm).rgb;}',provenance};
 const palette:PaletteManifest={id:1,slug:'test',name:'Test',stops:['#001122','#334455','#667788','#99AABB'],seasonalTags:[],provenance};
 const lookup={looks:[look],finishes:[finish],palettes:[palette]};
+const parseRecipeV1 = (input: unknown) => parseRecipeWithLookup(input, lookup);
 function design(){const d=createDefaultDesign(look);d.finishParams=[100];return d;}
 const output:OutputSpec={width:1920,height:1080,loopSeconds:20,fps:RATIONAL_FPS_MAP['30'],bitrate:16_000_000,format:'mp4'};
+describe('canvas output limits', () => {
+  const oversized = { ...output, width: 16384, height: 16384 };
+
+  it('rejects oversized test cards before touching the canvas', () => {
+    const canvas = new Proxy({} as HTMLCanvasElement, {
+      get() { throw new Error('Test card accessed the canvas before validation'); },
+      set() { throw new Error('Test card resized the canvas before validation'); },
+    });
+    expect(() => renderTestCardToCanvas(canvas, oversized)).toThrow(/pixel count.*exceeds maximum/);
+  });
+
+  it('rejects oversized H.264 trials before touching the canvas or rendering', async () => {
+    const result = await probeH264(oversized, {
+      get canvas(): HTMLCanvasElement { throw new Error('Trial accessed the canvas before validation'); },
+      render() { throw new Error('Trial rendered before validation'); },
+    });
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/pixel count.*exceeds maximum/), tried: [] });
+  });
+});
 describe('portable H.264 levels',()=>{
   it.each([
     [1920,1080,30,16_000_000,'28'],[1920,1080,60,24_000_000,'2a'],[1920,1080,30,26_000_000,'29'],
@@ -32,7 +56,28 @@ describe('Loop Contract',()=>{
     for(const k of [0,1,2,599,180000,1_000_000])expect(frameTimestampUs(k,fps)).toBe(Math.round(k*1e6*fps.den/fps.num));
   });
   it('has no accumulated NTSC drift',()=>{for(const label of ['29.97','59.94'] as const){const fps=RATIONAL_FPS_MAP[label];let sum=0;for(let k=0;k<100000;k++)sum+=frameTimestampUs(k+1,fps)-frameTimestampUs(k,fps);expect(sum).toBe(frameTimestampUs(100000,fps));}expect(computeExactDuration(600,RATIONAL_FPS_MAP['29.97'])).toBe(20.02);});
-  it('derives deterministic bounded float32 seed vectors',()=>{for(let s=0;s<10000;s++){const v=seedToVec4(s);expect(v).toEqual(seedToVec4(s));for(const n of v){expect(n).toBeGreaterThanOrEqual(0);expect(n).toBeLessThan(64);expect(Math.fround(n)).toBe(n);}}expect(seedToVec4(0)).not.toEqual(seedToVec4(1));expect(seedToVec4(-1)).toEqual(seedToVec4(0xffffffff));});
+  it('derives deterministic bounded float32 seed vectors', () => {
+    for (let seed = 0; seed < 10_000; seed++) {
+      const vector = seedToVec4(seed);
+      assert.deepEqual(vector, seedToVec4(seed), `Seed ${seed} must be deterministic`);
+      for (const value of vector) {
+        assert.ok(value >= 0 && value < 64 && Math.fround(value) === value, `Seed ${seed} produced ${value}`);
+      }
+    }
+    expect(seedToVec4(0)).not.toEqual(seedToVec4(1));
+    expect(seedToVec4(-1)).toEqual(seedToVec4(0xffffffff));
+  });
+  it('maps the full speed range smoothly from freeze to exactly four times nominal', () => {
+    const metrics = Array.from({ length: 256 }, (_, speed) => computeLoopMetrics(look, speed, 20, output.fps));
+    expect([0, 64, 128, 255].map(speed => metrics[speed]!.speedMul)).toEqual([0, 0.5, 1, 4]);
+    expect([metrics[255]!.winding, metrics[255]!.oscHarmonic]).toEqual([4, 4]);
+    expect(metrics[129]!.speedMul - metrics[128]!.speedMul).toBeCloseTo(1 / 128, 3);
+    for (let speed = 1; speed < metrics.length; speed++) {
+      const { speedMul, winding, oscHarmonic } = metrics[speed]!;
+      expect(speedMul).toBeGreaterThan(metrics[speed - 1]!.speedMul);
+      expect(Number.isInteger(winding) && Number.isInteger(oscHarmonic)).toBe(true);
+    }
+  });
   it('computes radius, integer winding, snap, hints and exact freeze',()=>{
     const m=computeLoopMetrics(look,128,20,RATIONAL_FPS_MAP['29.97']);expect(m.torusRadius).toBeCloseTo(0.2*20.02/(2*Math.PI));expect(m.winding).toBe(1);expect(m.oscHarmonic).toBe(1);expect(m.snappedSpeedMul).toBeCloseTo(20/20.02);
     const frozen=computeLoopMetrics(look,0,20,output.fps);expect([frozen.torusRadius,frozen.winding,frozen.oscHarmonic]).toEqual([0,0,0]);expect(frozen.hint).toBe('none');
@@ -47,6 +92,20 @@ describe('Frame Code and canonical recipes',()=>{
       const code=encodeFrameCode(d,look,finish);expect(decodeFrameCode(code,registry)).toEqual({ok:true,design:d});
       const changed={...d,lookParams:d.lookParams.map(q=>(q+17)%256),finishParams:d.finishParams.map(q=>(q+31)%256)};
       expect(decodeFrameCode(encodeFrameCode(changed,look,finish),registry)).toEqual({ok:true,design:changed});
+    }
+  });
+  it('resolves all 48 palette IDs and round-trips the vibrant stage wave with dark grounds', () => {
+    const registry = { looks: LOOKS, finishes: FINISHES, palettes: PALETTES };
+    const look = LOOKS[0]!, finish = FINISHES.find(f => f.id === look.defaultFinishId)!;
+    const d = createDefaultDesign(look);
+    d.finishParams = finish.params.map(p => p.defaultQuant);
+    for (const palette of PALETTES.slice(36)) {
+      d.paletteId = palette.id;
+      expect(getPaletteById(palette.id)).toBe(palette);
+      expect(resolvePaletteStops(palette.id)).toEqual(palette.stops);
+      expect(hexToOklch(palette.stops[0]).l).toBeLessThanOrEqual(0.14);
+      expect(decodeFrameCode(encodeFrameCode(d, look, finish), registry)).toEqual({ ok: true, design: d });
+      expect(parseRecipeWithLookup(canonicalRecipeJson(buildRecipeV1({ design: d, output, look, finish, palette }))).design.palette.id).toBe(palette.id);
     }
   });
   it('checks CRC-16/CCITT-FALSE known vector',()=>expect(crc16Ccitt(new TextEncoder().encode('123456789'))).toBe(0x29b1));
@@ -67,7 +126,47 @@ describe('Frame Code and canonical recipes',()=>{
   });
   it('keeps screen settings out of Frame Code',()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette});const different=buildRecipeV1({design:design(),output:{...output,width:5760,fps:RATIONAL_FPS_MAP['59.94'],loopSeconds:60},look,finish,palette});expect(recipe.shareCode).toBe(different.shareCode);});
   it('round-trips RecipeV1 and rejects broken metadata',()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette,createdAt:'2026-12-10T23:41:07Z',engineCommit:'abcdef1'});expect(parseRecipeV1(canonicalRecipeJson(recipe))).toEqual(recipe);expect(()=>parseRecipeV1({...recipe,recipeVersion:2})).toThrow();expect(()=>parseRecipeV1({...recipe,output:{...recipe.output,exactDurationSec:22}})).toThrow();expect(canonicalRecipeJson(recipe)).toBe(canonicalRecipeJson(JSON.parse(JSON.stringify(recipe))));});
-  it('hashes exactly the downloaded recipe bytes and states persistent output rights',async()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette,createdAt:'2026-12-10T23:41:07Z'}),json=canonicalRecipeJson(recipe);const text=await buildRightsReceiptText(recipe,'test.mp4',json);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json))),b=>b.toString(16).padStart(2,'0')).join('');for(const expected of ['WORSHIP FRAMES RIGHTS RECEIPT','Apache-2.0','CC0-1.0','worshipframes-output-grant-1.0','locally in your browser. Nothing was uploaded.','No credit required.',`sha256:${digest}`,'600 frames','test.recipe.json'])expect(text).toContain(expected);});
+  it('validates a recipe share code against the decoded design and manifest defaults', () => {
+    const recipe = buildRecipeV1({ design: design(), output, look, finish, palette });
+    const { shareCode, ...withoutCode } = recipe;
+    expect(parseRecipeV1(withoutCode)).toEqual(withoutCode);
+    const d = recipe.design;
+    for (const tampered of [
+      { ...d, seed: 42 },
+      { ...d, look: { ...d.look, version: 2 } },
+      { ...d, finish: { ...d.finish, params: { strength: 101 } } },
+      { ...d, params: { scale: 129 } },
+      { ...d, palette: { ...d.palette, stops: ['#000000', ...d.palette.stops.slice(1)] } },
+      { ...d, motion: { ...d.motion, speed: 255 } },
+      { ...d, motion: { ...d.motion, complexity: 0 } },
+      { ...d, grade: { ...d.grade, cameraSafe: true } },
+    ]) expect(() => parseRecipeV1({ ...recipe, design: tampered })).toThrow(/share code does not match/);
+    const wrongCode = encodeFrameCode({ ...design(), seed: 42 }, look, finish);
+    expect(() => parseRecipeV1({ ...recipe, shareCode: wrongCode })).toThrow(/share code does not match/);
+    const last = shareCode.endsWith('0') ? '4' : '0';
+    expect(() => parseRecipeV1({ ...recipe, shareCode: shareCode.slice(0, -1) + last })).toThrow(/Invalid recipe share code/);
+    const custom = buildRecipeV1({ design: { ...design(), paletteId: null, customStops: ['#005a00', '#112233', '#abcdaa', '#ffffff'] }, output, look, finish, palette });
+    expect(parseRecipeV1(canonicalRecipeJson(custom))).toEqual(custom);
+  });
+  it('hashes exactly the downloaded recipe bytes and states persistent output rights',async()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette,createdAt:'2026-12-10T23:41:07Z'}),json=canonicalRecipeJson(recipe);const text=await buildRightsReceiptText(recipe,'test.mp4',json);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json))),b=>b.toString(16).padStart(2,'0')).join('');for(const expected of ['WORSHIP FRAMES RIGHTS RECEIPT','Apache-2.0','CC0-1.0','worshipframes-output-grant-1.0','locally in your browser. Nothing was uploaded.','No credit required.','Worship Frames Output Grant v1.0','non-exclusive, no-charge, royalty-free, irrevocable license','sublicense, and distribute your rendered output','Future revisions never narrow rights already granted.',`sha256:${digest}`,'600 frames','test.recipe.json'])expect(text).toContain(expected);});
+  it('strips Unicode line breaks, bidi controls, and ASCII controls from receipt fields', async () => {
+    const controls = '\u0000\u000a\u000d\u001f\u007f\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
+    const recipe = buildRecipeV1({ design: design(), output, look, finish, palette,
+      codec: 'avc\u202e1', engineCommit: `build${controls}123` });
+    const text = await buildRightsReceiptText(recipe, `export${controls}file.mp4`, undefined, `On device${controls}only.`);
+    expect(text).toContain('\nFile         export file.mp4\n');
+    expect(text).toContain('On device only.\n');
+    expect(text).toContain(' · avc1 · MP4\n');
+    expect(text).toContain('(build 123)');
+    expect(text).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f\u0085\u2028\u2029\p{Bidi_Control}]/u);
+  });
+
+  it.each(['prores', 'hap'])('builds and parses MOV recipes for %s', async codec => {
+    const recipe = buildRecipeV1({ design: design(), output: { ...output, format: 'mov' }, look, finish, palette, codec });
+    expect(recipe.output.container).toBe('mov');
+    expect(parseRecipeV1(canonicalRecipeJson(recipe))).toEqual(recipe);
+    expect(await buildRightsReceiptText(recipe, 'export.mov')).toContain(` · ${codec} · MOV\n`);
+  });
 });
 // Minimal synthetic AVC payload: these tests validate mux container atoms, not bitstream decode.
 function muxSynthetic(fps:typeof output.fps,n:number){
@@ -104,4 +203,66 @@ describe('explicit BT.709 limited-range I420 conversion',()=>{
     expect(gray).toBe(115);expect(gray).not.toBe(Math.round(16+219*128/255));
   });
   it('rejects odd or incomplete rasters',()=>{expect(()=>rgbaToBt709I420(new Uint8Array(12),3,1)).toThrow();expect(()=>rgbaToBt709I420(new Uint8Array(12),2,2)).toThrow();});
+});
+
+describe('v0.2 catalog and portable complexity', () => {
+  it('ships stable complete IDs and advisory catalog tiers without rendering gates', () => {
+    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:36},(_,i)=>i+1));
+    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:48},(_,i)=>i+1));
+    expect(FINISHES.map(f => f.id)).toEqual(Array.from({length:10},(_,i)=>i));
+    for (const collection of [LOOKS, PALETTES, FINISHES]) expect(new Set(collection.map(x=>x.slug)).size).toBe(collection.length);
+    for (const l of LOOKS) expect(l.tier).toBe(l.id <= 12 ? 'free' : 'supporter');
+    for (const p of PALETTES) { expect(p.tags?.length).toBeGreaterThan(0); expect(p.tier).toBe(p.id <= 12 ? 'free' : 'supporter'); }
+  });
+  it('ships 36 distinct authored Sunday recipes with all references and share codes valid', () => {
+    expect(CURATED_PRESETS).toHaveLength(36);
+    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(36);
+    expect(new Set(CURATED_PRESETS.map(p=>p.category)).size).toBe(7);
+    for (const p of CURATED_PRESETS) {
+      const l=LOOKS.find(l=>l.id===p.lookId)!, f=FINISHES.find(f=>f.id===p.finishId)!;
+      expect(l.version).toBe(p.lookVersion); expect(f.version).toBe(p.finishVersion);
+      expect(PALETTES.some(v=>v.id===p.paletteId)).toBe(true);
+      const decoded=decodeFrameCode(encodeFrameCode(structuredClone(p.design),l,f),{looks:LOOKS,finishes:FINISHES,palettes:PALETTES});
+      expect(decoded).toEqual({ok:true,design:p.design});
+    }
+  });
+  it('decodes a pre-v0.2 default Lantern code unchanged', () => {
+    const result=decodeFrameCode('WF1-2000-3ET0-WS6G-009P-4M',{looks:LOOKS,finishes:FINISHES,palettes:PALETTES});
+    expect(result).toEqual({ok:true,design:createDefaultDesign(LOOKS[0]!)});
+    expect(encodeFrameCode(createDefaultDesign(LOOKS[0]!),LOOKS[0]!,FINISHES[0]!)).toBe('WF1-2000-3ET0-WS6G-009P-4M');
+  });
+  it('keeps baseline bytes unchanged when complexity is omitted and round-trips all 256 exact values', () => {
+    const d=design(), legacy={...d}; delete legacy.complexity;
+    const baseline=encodeFrameCode(d,look,finish);
+    expect(encodeFrameCode(legacy,look,finish)).toBe(baseline);
+    expect(decodeFrameCode(baseline,lookup)).toEqual({ok:true,design:d});
+    for(let complexity=0;complexity<256;complexity++) {
+      const state={...d,complexity};
+      expect(decodeFrameCode(encodeFrameCode(state,look,finish),lookup)).toEqual({ok:true,design:state});
+    }
+    for(const complexity of [-1,256,NaN,Infinity,1.5]) expect(()=>encodeFrameCode({...d,complexity},look,finish)).toThrow(/design/);
+  });
+  it('preserves complexity in RecipeV1 and defaults omitted legacy motion complexity without mutating input', () => {
+    for(const complexity of [0,128,255]) {
+      const recipe=buildRecipeV1({design:{...design(),complexity},output,look,finish,palette});
+      expect(parseRecipeV1(canonicalRecipeJson(recipe)).design.motion.complexity).toBe(complexity);
+    }
+    const recipe=buildRecipeV1({design:design(),output,look,finish,palette});
+    const legacy={...recipe,design:{...recipe.design,motion:{speed:128}}};
+    expect(parseRecipeV1(legacy).design.motion.complexity).toBe(128);
+    expect(legacy.design.motion).toEqual({speed:128});
+  });
+  it.each([undefined,NaN,Infinity,-Infinity,null,'20',0,-1])('rejects malformed exactDurationSec %s', exactDurationSec => {
+    const recipe=buildRecipeV1({design:design(),output,look,finish,palette});
+    expect(()=>parseRecipeV1({...recipe,output:{...recipe.output,exactDurationSec}})).toThrow(/duration/);
+  });
+  it('rejects missing and invalid numeric output and design fields', () => {
+    const recipe=buildRecipeV1({design:design(),output,look,finish,palette});
+    for(const field of ['width','height','frames','bitrate']) for(const value of [undefined,NaN,Infinity,-1,'10',null]) {
+      expect(()=>parseRecipeV1({...recipe,output:{...recipe.output,[field]:value}})).toThrow();
+    }
+    for(const complexity of [NaN,Infinity,-1,256,0.1,null,'128']) {
+      expect(()=>parseRecipeV1({...recipe,design:{...recipe.design,motion:{speed:128,complexity}}})).toThrow(/complexity/);
+    }
+  });
 });

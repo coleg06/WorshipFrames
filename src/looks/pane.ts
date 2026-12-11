@@ -35,10 +35,14 @@ const REEDED_SOURCE = glsl`
   }
 
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float uvPerOutPx = 1.0 / (u_pxScale * min(u_resolution.x, u_resolution.y));
     float minPx = mix(24.0, 32.0, step(0.5, u_cameraSafe));
-    float fluteOutPx = max(u_p.x * min(u_outputRes.x, u_outputRes.y), minPx);
+    float fluteOutPx = max(u_p.x / wfDensity() * min(u_outputRes.x, u_outputRes.y), minPx);
     float flute = fluteOutPx * uvPerOutPx;
     float k = u_p.y;
     float bright = u_p.z;
@@ -61,7 +65,7 @@ const REEDED_SOURCE = glsl`
                      reeded_pools(vec2(sx + disp, uv.y), view));
     vec3 lit = pool * (0.45 + 0.55 * h);
     lit = lit * (1.25 - 0.25 * min(lit, vec3(1.0)));
-    vec3 t = clamp(lit * 0.64 * bright + 0.04 * h, 0.0, 1.0);
+    vec3 t = clamp(lit * 0.54 * bright + 0.04 * h, 0.0, 1.0);
     t = t * (1.0 - 0.16 * t);
     vec3 col = vec3(samplePalette(t.r).r, samplePalette(t.g).g, samplePalette(t.b).b);
 
@@ -76,7 +80,7 @@ const REEDED_SOURCE = glsl`
     float sheen = sheenAmt * exp(-sd * sd);
     vec3 lightStop = samplePalette(0.9);
     col = col * edgeShade + sheen * lightStop * (0.025 + 0.35 * t.g);
-    return col;
+    return (col) * wfLayer;
   }
 `;
 
@@ -89,6 +93,10 @@ const FROSTED_SOURCE = glsl`
   // u_p.x frost (blur radius, short-side units)  u_p.y shape size
   // u_p.z brightness  u_p.w etch
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float radius = u_p.x;
     float size = u_p.y;
@@ -96,7 +104,7 @@ const FROSTED_SOURCE = glsl`
     float etch = u_p.w;
 
     // Shapes: ultrawide gets more shapes at the same size.
-    float n = clamp(floor(view.x * 1.5 + 0.5), 3.0, 10.0);
+    float n = clamp(floor(view.x * 1.5 * wfDensity() + 0.5), 1.0, 10.0);
     vec2 centre[10];
     vec2 radii[10];
     vec2 axis[10];
@@ -147,12 +155,12 @@ const FROSTED_SOURCE = glsl`
       acc += tap * w;
       wsum += w;
     }
-    vec3 col = u_pal[0] + acc / wsum;
+    vec3 col = u_pal[0] + 0.58 * acc / wsum;
 
     // Faint acid-etch texture (static), softened in camera-safe mode.
     float grain = hash12(px + u_seed.xy) - 0.5;
     col *= 1.0 + etch * 0.05 * grain * (1.0 - 0.6 * step(0.5, u_cameraSafe));
-    return col;
+    return (col) * wfLayer;
   }
 `;
 
@@ -162,7 +170,7 @@ export const PANE_LOOKS: readonly LookManifest[] = [
     slug: 'reeded',
     name: 'Reeded',
     family: 'pane',
-    version: 1,
+    version: 2,
     composition: 'columns',
     channels: ['E', 'O'],
     nativeRate: 0.14,
@@ -188,7 +196,7 @@ export const PANE_LOOKS: readonly LookManifest[] = [
     slug: 'frosted',
     name: 'Frosted',
     family: 'pane',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['W', 'O'],
     nativeRate: 0,

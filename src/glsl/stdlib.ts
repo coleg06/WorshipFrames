@@ -19,6 +19,7 @@ uniform float u_phase;
 uniform float u_theta;
 uniform float u_loopSec;
 uniform float u_speed;
+uniform float u_complexity;
 uniform float u_R;
 uniform float u_wind;
 uniform float u_osc;
@@ -63,13 +64,17 @@ float snoise4(vec4 v) {
 float pnoise(vec2 p, float theta, float R, vec2 center) {
   return snoise4(vec4(p, center + R * vec2(cos(theta)-1.0, sin(theta))));
 }
+// Spatial complexity never changes the torus, winding, phase or pixel pitch.
+float wfDensity() { return u_complexity <= 0.5 ? mix(0.55,1.0,u_complexity*2.0) : mix(1.0,1.8,(u_complexity-0.5)*2.0); }
 float pfbm(vec2 p, float theta, float R, int octaves, float beta, vec2 seed) {
-  float a=0.5, f=1.0, sum=0.0, r=R;
+  float a=0.5, f=wfDensity(), sum=0.0, r=R;
   for(int i=0; i<6; i++) {
-    if(i>=octaves) break;
+    if(i>=min(octaves+1,6)) break;
+    float detailWeight = i < octaves ? 1.0 : max(0.0,(u_complexity-0.5)*2.0);
+    if (detailWeight == 0.0) break;
     vec2 center = mod(seed + hash22(vec2(float(i),17.0))*48.0, 64.0);
-    sum += a*pnoise(p*f,theta,r,center);
-    f*=2.0; a*=0.5; r*=clamp(beta,1.0,1.4);
+    sum += detailWeight*a*pnoise(p*f,theta,r,center);
+    f*=2.0; a*=mix(0.12,0.5,min(u_complexity*2.0,1.0)); r*=clamp(beta,1.0,1.4);
   }
   return sum;
 }

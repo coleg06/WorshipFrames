@@ -21,6 +21,8 @@ import { FORM_LOOKS } from './form.js';
 import { HAZE_LOOKS } from './haze.js';
 import { MATERIAL_LOOKS } from './material.js';
 import { PANE_LOOKS } from './pane.js';
+import { WAVE_STAGE_LOOKS } from './wave-stage.js';
+import { WAVE_MODERN_LOOKS } from './wave-modern.js';
 
 export { BEAM_SHADER_PROVENANCE } from './shared.js';
 
@@ -67,7 +69,7 @@ export const LOOK_FAMILIES: readonly LookFamilyInfo[] = Object.freeze([
 
 /** All shipping Looks, ordered by immutable ID (1..12 are the P0 collection). */
 export const LOOKS: readonly LookManifest[] = Object.freeze(
-  [...HAZE_LOOKS, ...CURRENT_LOOKS, ...PANE_LOOKS, ...MATERIAL_LOOKS, ...FORM_LOOKS].sort((a, b) => a.id - b.id),
+  [...HAZE_LOOKS, ...CURRENT_LOOKS, ...PANE_LOOKS, ...MATERIAL_LOOKS, ...FORM_LOOKS, ...WAVE_STAGE_LOOKS, ...WAVE_MODERN_LOOKS].map((look): LookManifest => ({ ...look, tier: look.id <= 12 ? 'free' : 'supporter' })).sort((a, b) => a.id - b.id),
 );
 
 const LOOKS_BY_ID = new Map<number, LookManifest>(LOOKS.map((l) => [l.id, l]));
@@ -88,4 +90,4 @@ export function getLooksByFamily(family: LookFamily): readonly LookManifest[] {
 /** The Look a fresh Studio opens on (Christmas is close: Lantern in Candlelight). */
 export const DEFAULT_LOOK_ID = 1;
 
-export { CURRENT_LOOKS, FORM_LOOKS, HAZE_LOOKS, MATERIAL_LOOKS, PANE_LOOKS };
+export { WAVE_STAGE_LOOKS, WAVE_MODERN_LOOKS, CURRENT_LOOKS, FORM_LOOKS, HAZE_LOOKS, MATERIAL_LOOKS, PANE_LOOKS };

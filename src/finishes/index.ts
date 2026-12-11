@@ -17,6 +17,8 @@
  * is `1.0 / u_pxScale` render pixels.
  */
 
+import { WAVE_EXTRA_FINISHES } from './wave-extra.js';
+export { WAVE_EXTRA_FINISHES };
 import type { FinishManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from '../looks/shared.js';
 
@@ -272,6 +274,7 @@ export const FINISHES: readonly FinishManifest[] = Object.freeze([
     fragmentSource: PRINT_SCREEN_SOURCE,
     provenance: BEAM_SHADER_PROVENANCE,
   },
+  ...WAVE_EXTRA_FINISHES,
 ] satisfies FinishManifest[]);
 
 const FINISHES_BY_ID = new Map<number, FinishManifest>(FINISHES.map((f) => [f.id, f]));

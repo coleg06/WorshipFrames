@@ -20,11 +20,15 @@ const LINEN_SOURCE = glsl`
   // u_p.x light path (O-channel amplitude)  u_p.y weave pitch (fraction of short side)
   // u_p.z weave strength  u_p.w light size
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float path = u_p.x;
     float minPitch = mix(8.0, 12.0, step(0.5, u_cameraSafe));
-    float pitchOut = max(u_p.y * min(u_outputRes.x, u_outputRes.y), minPitch);
-    float weaveAmt = u_p.z;
+    float pitchOut = max(u_p.y / wfDensity() * min(u_outputRes.x, u_outputRes.y), minPitch);
+    float weaveAmt = u_p.z * min(1.8,wfDensity());
     float lightSize = u_p.w;
 
     // Weave in output pixels (L10). Threads wander slightly (static noise).
@@ -75,7 +79,7 @@ const LINEN_SOURCE = glsl`
     float t = (0.026 + 0.41 * light) * drape;
     t = clamp(t, 0.0, 1.0);
     vec3 col = samplePalette(t);
-    return col * (1.0 + tex);
+    return (col * (1.0 + tex)) * wfLayer;
   }
 `;
 
@@ -100,6 +104,10 @@ const RISO_SOURCE = glsl`
   }
 
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float scale = u_p.x;
     float misPx = u_p.y;
@@ -163,7 +171,7 @@ const RISO_SOURCE = glsl`
              + inkA * cA * (1.0 - cB)
              + inkB * cB * (1.0 - cA)
              + both * cA * cB;
-    return col;
+    return (col) * wfLayer;
   }
 `;
 
@@ -182,11 +190,15 @@ const PLASTER_SOURCE = glsl`
   }
 
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float rake = u_p.x;
     float mottle = u_p.y;
     float width = u_p.z;
-    float relief = u_p.w;
+    float relief = u_p.w * wfDensity();
 
     // Mottled limewash albedo, about +-5% (static).
     float m = 0.6 * pnoise(uv * 1.4, 0.0, 0.0, u_seed.yx) + 0.4 * pnoise(uv * 3.3, 0.0, 0.0, u_seed.wz);
@@ -204,9 +216,13 @@ const PLASTER_SOURCE = glsl`
     // each image of the wrap summed so the seam is smooth (closes exactly).
     float nL = max(1.0, floor(view.x / 2.0 + 0.5));
     float P = (view.x + 1.3) / nL;
-    float lx0 = -0.5 * view.x - 0.65 + fract(u_wind * u_phase + u_seed.x / 64.0) * P;
+    // A constant-speed closed light orbit has no truncated wrap images or
+    // one-dimensional turning-point speed change at the cut.
+    float orbit = 0.22 * min(P, view.y);
+    float angle = TAU * u_wind * u_phase + 0.7;
+    float lx0 = -0.5 * view.x - 0.65 + 0.5 * P + orbit * cos(angle);
     float elev = mix(0.1, 0.75, rake);
-    float lightY = 0.18 * view.y;
+    float lightY = 0.18 * view.y + orbit * sin(angle);
     float illum = 0.0;
     for (int k = -1; k < 5; k++) {
       float fk = float(k);
@@ -222,10 +238,10 @@ const PLASTER_SOURCE = glsl`
       illum += g * (0.55 + 0.45 * lam / max(lam0, 0.35));
     }
 
-    float t = (0.028 + 0.29 * illum) * albedo;
+    float t = (0.028 + 0.25 * illum) * albedo;
     t = clamp(t, 0.0, 1.0);
     t = t * (1.0 - 0.15 * t);
-    return samplePalette(t);
+    return (samplePalette(t)) * wfLayer;
   }
 `;
 
@@ -287,7 +303,7 @@ export const MATERIAL_LOOKS: readonly LookManifest[] = [
     slug: 'plaster',
     name: 'Plaster',
     family: 'material',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['W'],
     nativeRate: 0,

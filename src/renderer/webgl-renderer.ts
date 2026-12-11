@@ -78,6 +78,7 @@ export class WorshipFramesRenderer {
   setScene(scene: SceneConfig): void {
     if (this.disposed) throw new Error('Renderer is disposed');
     assertOutputLimits({ width: scene.outputWidth, height: scene.outputHeight, fps: scene.fps, loopSeconds: scene.loopSeconds });
+    if (scene.design.complexity !== undefined && (!Number.isInteger(scene.design.complexity) || scene.design.complexity < 0 || scene.design.complexity > 255)) throw new Error('Invalid complexity: expected integer 0..255');
     // Copy quantized state: recovery must not depend on subsequent caller mutations.
     this.scene = structuredClone(scene);
     this.look = this.lookup.looks.find(l => l.id === scene.design.lookId) ?? null;
@@ -157,6 +158,8 @@ export class WorshipFramesRenderer {
       const f = (name: string, v: number): void => gl.uniform1f(this.loc(p, name), v);
       gl.uniform2f(this.loc(p, 'u_outputRes'), s.outputWidth, s.outputHeight);
       f('u_pxScale', s.outputHeight / height); f('u_phase', k / m.totalFrames); f('u_theta', 2 * Math.PI * k / m.totalFrames);
+      const complexity = d.complexity ?? 128;
+      f('u_complexity', complexity <= 128 ? complexity / 256 : 0.5 + (complexity - 128) / 254);
       f('u_loopSec', m.exactDurationSec); f('u_speed', m.speedMul); f('u_R', m.torusRadius); f('u_wind', m.winding); f('u_osc', m.oscHarmonic); f('u_frameIndex', k);
       f('u_cameraSafe', Number(d.grade.cameraSafe)); f('u_composition', ['field', 'horizon', 'columns'].indexOf(this.look.composition));
       gl.uniform4fv(this.loc(p, 'u_seed'), seedToVec4(d.seed));

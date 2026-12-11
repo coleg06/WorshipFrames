@@ -23,6 +23,10 @@ const SILK_SOURCE = glsl`
   }
 
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     float scale = u_p.x;
     float sheenAmt = u_p.y;
     float depth = u_p.z;
@@ -56,7 +60,7 @@ const SILK_SOURCE = glsl`
     float t = 0.04 + 0.2 * diffuse * cavity + 0.7 * sheenAmt * sheen * cavity;
     t = clamp(t, 0.0, 1.0);
     t = t * (1.0 - 0.16 * t);
-    return samplePalette(t);
+    return (samplePalette(t)) * wfLayer;
   }
 `;
 
@@ -69,6 +73,10 @@ const UNDERTOW_SOURCE = glsl`
   // u_p.x depth (darker when higher)  u_p.y swirl (warp amplitude <= 1.5)
   // u_p.z feature scale
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     float depth = u_p.x;
     float swirl = u_p.y;
     float scale = u_p.z;
@@ -89,7 +97,7 @@ const UNDERTOW_SOURCE = glsl`
     float t = 0.035 + lightDepth * body * body * (0.5 + 0.7 * lr) + 0.22 * crest * lr + 0.04 * clamp(q.x + 0.5, 0.0, 1.0);
     t = clamp(t, 0.0, 1.0);
     t = t * (1.0 - 0.15 * t);
-    return samplePalette(t);
+    return (samplePalette(t)) * wfLayer;
   }
 `;
 

@@ -11,6 +11,7 @@
  *   uniform float u_phase;         // exact discrete phase k / N in [0, 1)
  *   uniform float u_theta;         // 2.0 * PI * u_phase
  *   uniform float u_loopSec;       // loop duration D in seconds
+ *   uniform float u_complexity;   // 0..1; 0.5 balanced
  *   uniform float u_speed;         // user speed multiplier in [0, 2] (0.0 = exact freeze)
  *   uniform float u_R;             // E-channel anchored torus radius = s * rho0 * D / (2*PI)
  *   uniform float u_wind;          // W-channel integer winding count per loop
@@ -115,6 +116,8 @@ export interface LookManifest {
   readonly fragmentSource: string;
   readonly provenance: ProvenanceRecord;
   readonly tags: readonly string[];
+  /** Advisory catalog label only; rendering is never gated. */
+  readonly tier?: 'free' | 'supporter';
 }
 
 export interface FinishManifest {
@@ -140,6 +143,9 @@ export interface PaletteManifest {
   /** [ground, mid, accent, light] sRGB hex stops */
   readonly stops: readonly [HexColor, HexColor, HexColor, HexColor];
   readonly seasonalTags: readonly string[];
+  readonly tags?: readonly string[];
+  /** Advisory catalog label only; rendering is never gated. */
+  readonly tier?: 'free' | 'supporter';
   readonly provenance: ProvenanceRecord;
 }
 
@@ -181,6 +187,8 @@ export interface DesignConfig {
   finishParams: number[];
   /** uint8: 0 = Freeze, 128 = 1.00x, 255 = ~2.00x */
   speed: number;
+  /** Quantized busyness 0..255; omitted means balanced (128). */
+  complexity?: number;
   grade: GradeConfig;
 }
 
@@ -269,7 +277,7 @@ export interface ExportResult {
   readonly path: 'hw' | 'sw' | 'still';
   readonly totalFrames: number;
   readonly exactDurationSec: number;
-  readonly recipe: RecipeV1;
+  readonly recipe: RecipeV1 & { readonly shareCode: string };
   readonly recipeJson: string;
   readonly rightsReceiptText: string;
   readonly shareCode: string;
@@ -298,7 +306,7 @@ export interface RecipeV1 {
       readonly version: number;
       readonly params: Record<string, number>;
     };
-    readonly motion: { readonly speed: number };
+    readonly motion: { readonly speed: number; readonly complexity?: number };
     readonly grade: GradeConfig;
   };
   readonly output: {
@@ -309,9 +317,9 @@ export interface RecipeV1 {
     readonly exactDurationSec: number;
     readonly codec: string;
     readonly bitrate: number;
-    readonly container: 'mp4' | 'png';
+    readonly container: 'mp4' | 'png' | 'mov';
   };
-  readonly shareCode: string;
+  readonly shareCode?: string;
   readonly createdAt: string;
   readonly rights: {
     readonly engine: 'Apache-2.0';

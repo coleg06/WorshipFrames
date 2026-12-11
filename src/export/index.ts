@@ -6,6 +6,7 @@ import { buildRecipeV1, canonicalRecipeJson, buildRightsReceiptText, encodeFrame
 import { assertOutputLimits, computeTotalFrames, computeExactDuration, frameTimestampUs } from '../loop/index.js';
 import { WorshipFramesRenderer, DEFAULT_LOOKUP } from '../renderer/webgl-renderer.js';
 import { renderTestCardToCanvas } from '../renderer/test-card.js';
+import { ENGINE_VERSION } from '../version.js';
 
 import { avcCodecString } from './h264.js';
 import { rgbaToBt709I420 } from './color.js';
@@ -63,6 +64,20 @@ function captureVideoFrame(renderer:ExportFrameRenderer,out:OutputSpec,k:number,
     timestamp:frameTimestampUs(k,out.fps),duration:frameTimestampUs(k+1,out.fps)-frameTimestampUs(k,out.fps),
     colorSpace:{primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false}});
 }
+const AVC_WARMUP_FRAMES = 30;
+async function warmAvcEncoder(encoder: VideoEncoder, renderer: ExportFrameRenderer, out: OutputSpec, failed: Promise<never>, signal?: AbortSignal): Promise<void> {
+  renderer.render(0);
+  const anchor = captureVideoFrame(renderer,out,0);
+  try {
+    for(let k=0;k<AVC_WARMUP_FRAMES;k++) {
+      checkAbort(signal);
+      const frame = new VideoFrame(anchor,{timestamp:frameTimestampUs(k,out.fps),duration:frameTimestampUs(k+1,out.fps)-frameTimestampUs(k,out.fps)});
+      try { encoder.encode(frame,{keyFrame:true}); } finally { frame.close(); }
+      if(k%8===7) await bounded(Promise.race([encoder.flush(),failed]),30000,signal);
+    }
+    await bounded(Promise.race([encoder.flush(),failed]),30000,signal);
+  } finally { anchor.close(); }
+}
 function bt709Metadata(meta?:EncodedVideoChunkMetadata):EncodedVideoChunkMetadata|undefined {
   if(!meta?.decoderConfig)return meta;
   const color=meta.decoderConfig.colorSpace;
@@ -83,40 +98,61 @@ export async function probeH264(out: OutputSpec, renderer: ExportFrameRenderer, 
     checkAbort(signal);
     const codec=avcCodecString(out.width,out.height,out.fps.num,out.fps.den,out.bitrate,profile);
     if(!codec){tried.push({codec:'—',hardwareAcceleration:hw,reason:'Exceeds portable H.264 Level 5.2 limits'});continue;}
-    // realtime prevents B-frame reordering; export uses the exact probed configuration.
+    // All-intra samples avoid I/P reconstruction changes at the cut. Pre-roll
+    // repeated anchor frames to settle rate control before retaining any sample;
+    // restarting for every frame instead repeats the coarse startup quantizer.
+    // The discarded pre-roll never changes source phase or presentation timing.
     const config: VideoEncoderConfig={codec,width:out.width,height:out.height,bitrate:out.bitrate,bitrateMode:'variable',framerate:out.fps.num/out.fps.den,hardwareAcceleration:hw,latencyMode:'realtime',avc:{format:'avc'},alpha:'discard'};
     let encoder: VideoEncoder | undefined;
     let expired = false;
     try {
       const start=performance.now();
-      const trial = async (): Promise<VideoEncoderConfig> => {
+      const trial = async () => {
         const supported=await VideoEncoder.isConfigSupported(config);
         if (expired) throw new Error('Trial expired');
         if(!supported.supported||!supported.config)throw new Error('isConfigSupported=false');
         checkAbort(signal);
-        let chunks=0,firstKey=false,description=false;
+        let chunks=0,firstKey=false,description=false,warming=true;
         let rejectError!: (reason:unknown)=>void;
         const errorPromise=new Promise<never>((_,reject)=>{rejectError=reject;});
         void errorPromise.catch(()=>{});
-        encoder=new VideoEncoder({output:(chunk,meta)=>{try{bt709Metadata(meta);if(chunks===0)firstKey=chunk.type==='key';chunks++;if(meta?.decoderConfig?.description && meta.decoderConfig.description.byteLength>0)description=true;}catch(e){rejectError(e);}},error:rejectError});
+        encoder=new VideoEncoder({output:(chunk,meta)=>{try{
+          bt709Metadata(meta);
+          if(chunk.type!=='key')throw new Error('Independent AVC trial sample is not a keyframe');
+          if(meta?.decoderConfig?.description && meta.decoderConfig.description.byteLength>0)description=true;
+          if(warming)return;
+          if(chunks===0)firstKey=chunk.type==='key'; chunks++;
+        }catch(e){rejectError(e);}},error:rejectError});
         encoder.configure(supported.config);
+        await warmAvcEncoder(encoder,renderer,out,errorPromise,signal); warming=false;
+        const sampleStart = performance.now();
         for(let k=0;k<3;k++){
           checkAbort(signal); renderer.render(k);
-          const frame=captureVideoFrame(renderer,out,k);
-          try{encoder.encode(frame,{keyFrame:k===0});}finally{frame.close();}
+          const frame=captureVideoFrame(renderer,out,AVC_WARMUP_FRAMES+k);
+          try{encoder.encode(frame,{keyFrame:true});}finally{frame.close();}
+          await Promise.race([encoder.flush(),errorPromise]);
         }
-        await Promise.race([encoder.flush(),errorPromise]);
         if(chunks!==3||!firstKey||!description)throw new Error(`Trial incomplete: ${chunks}/3 chunks, keyframe=${firstKey}, avcC=${description}`);
-        return supported.config;
+        return { config: supported.config, setupMs: sampleStart - start, sampleMs: performance.now() - sampleStart };
       };
-      const supportedConfig=await bounded(trial(),8000,signal);
-      if(performance.now()-start>8000)throw new Error('Three-frame trial exceeded 8 seconds');
-      const msPerFrame=(performance.now()-start)/3,n=computeTotalFrames(out.loopSeconds,out.fps);
-      return {ok:true,codec,config:supportedConfig,path:hw==='prefer-hardware'?'hw':'sw',msPerFrame,estimatedSeconds:msPerFrame*n/1000,estimatedBytes:Math.ceil(out.bitrate*computeExactDuration(n,out.fps)/8*1.02),tried};
+      // Shader compilation and encoder pre-roll are one-time setup costs.
+      const { config: supportedConfig, setupMs, sampleMs } = await bounded(trial(), 30_000, signal);
+      const msPerFrame = sampleMs / 3;
+      const totalFrames = computeTotalFrames(out.loopSeconds, out.fps);
+      return {
+        ok: true,
+        codec,
+        config: supportedConfig,
+        path: hw === 'prefer-hardware' ? 'hw' : 'sw',
+        msPerFrame,
+        estimatedSeconds: (setupMs + msPerFrame * totalFrames) / 1000,
+        estimatedBytes: Math.ceil(out.bitrate * computeExactDuration(totalFrames, out.fps) / 8 * 1.02),
+        tried,
+      };
     }catch(e){checkAbort(signal);tried.push({codec,hardwareAcceleration:hw,reason:message(e)});}
     finally{expired = true;if(encoder&&encoder.state!=='closed')encoder.close();}
   }
-  return {ok:false,reason:'No encoder passed a real three-frame trial at this exact size, rate and bitrate. Try a smaller canvas or PNG.',tried};
+  return {ok:false,reason:'No encoder passed a real three-frame trial at this exact size, rate and bitrate. '+tried.map(t=>t.reason).join('; '),tried};
 }
 
 export interface ExportOptions {
@@ -180,15 +216,27 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
   if(typeof document==='undefined')throw new Error('Browser canvas export is unavailable');
   const canvas=document.createElement('canvas');canvas.width=o.output.width;canvas.height=o.output.height;
   let glRenderer: WorshipFramesRenderer|null=null,encoder:VideoEncoder|undefined,writable=o.writable;
-  let wake:WakeLockSentinel|undefined,tabHidden=document.hidden,error:unknown=null;
+  let wake:WakeLockSentinel|undefined,wakeRefresh:Promise<void>|undefined;
+  let wakeClosed=false,tabHidden=document.hidden,error:unknown=null;
+  const refreshWake=():Promise<void>=>{
+    wakeRefresh??=(async()=>{
+      const previous=wake;wake=undefined;
+      await releaseWakeLock(previous);
+      if(wakeClosed||tabHidden||o.signal?.aborted)return;
+      const acquired=await acquireWakeLock(o.signal);
+      if(wakeClosed||tabHidden||o.signal?.aborted)await releaseWakeLock(acquired);
+      else wake=acquired;
+    })().catch(()=>{/* Optional feature. */}).finally(()=>{wakeRefresh=undefined;});
+    return wakeRefresh;
+  };
   const visibility=():void=>{
     tabHidden=document.hidden;
-    if(!tabHidden&&!o.signal?.aborted){void acquireWakeLock(o.signal).then(w=>{if(w)wake=w;}).catch(()=>{});}
+    if(!tabHidden&&!o.signal?.aborted)void refreshWake();
   };
   const onAbort=():void=>{if(encoder&&encoder.state!=='closed')encoder.close();};
   document.addEventListener('visibilitychange',visibility);o.signal?.addEventListener('abort',onAbort,{once:true});
   try{
-    try{wake=await acquireWakeLock(o.signal);}catch{checkAbort(o.signal);/* Optional feature. */}
+    await refreshWake();checkAbort(o.signal);
     if(!writable&&o.fileHandle)writable=await acquireWritable(o.fileHandle,o.signal);
     const built=makeRenderer(o,canvas,'mp4');glRenderer=built.glRenderer;const renderer=built.renderer;
     const probe=o.probe?.ok&&sameProbe(o.probe,o.output)?o.probe:await probeH264(o.output,renderer,o.signal);
@@ -207,41 +255,46 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
     const encoderFailed=new Promise<never>((_,reject)=>{rejectEncoder=reject;});
     // A rejection can precede a flush/backpressure await; attach a handler immediately.
     void encoderFailed.catch(()=>{});
+    let decoderConfig: VideoDecoderConfig | undefined;
     encoder=new VideoEncoder({output:(chunk,meta)=>{
       try{
-        const k=Math.round(chunk.timestamp*o.output.fps.num/(1_000_000*o.output.fps.den));
-        if(k!==chunks)throw new Error('Encoder reordered or dropped a frame; export stopped to preserve exact timing.');
-        if(chunks===0&&chunk.type!=='key')throw new Error('Encoder did not emit a first keyframe');
-        if(meta?.decoderConfig?.description)descriptionSeen=true;
-        const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);
         const metadata=bt709Metadata(meta);
+        if(metadata?.decoderConfig)decoderConfig=metadata.decoderConfig;
+        const sourceK=Math.round(chunk.timestamp*o.output.fps.num/(1_000_000*o.output.fps.den));
+        if(sourceK<AVC_WARMUP_FRAMES)return;
+        const k=sourceK-AVC_WARMUP_FRAMES;
+        if(k!==chunks)throw new Error('Encoder reordered or dropped a frame; export stopped to preserve exact timing.');
+        if(chunk.type!=='key')throw new Error('Independent AVC sample is not a keyframe');
+        if(decoderConfig?.description)descriptionSeen=true;
+        const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);
         // Exact fractional microseconds are permitted by addVideoChunkRaw. Encoder
         // integer-us timestamps identify k; muxer gets exact rational sample times.
-        muxer.addVideoChunkRaw(data,chunk.type,k*1_000_000*o.output.fps.den/o.output.fps.num,1_000_000*o.output.fps.den/o.output.fps.num,metadata);
+        muxer.addVideoChunkRaw(data,chunk.type,k*1_000_000*o.output.fps.den/o.output.fps.num,1_000_000*o.output.fps.den/o.output.fps.num,chunks===0?{...metadata,decoderConfig}:metadata);
         chunks++;
       }catch(e){error=e;rejectEncoder(e);}
     },error:e=>{error=e;rejectEncoder(e);}});
     encoder.configure(probe.config);
-    const cap=Math.max(2,Math.min(8,Math.floor(128_000_000/(o.output.width*o.output.height*4))));
+    await warmAvcEncoder(encoder,renderer,o.output,encoderFailed,o.signal);
     const recent: {time:number;frame:number}[]=[];const start=performance.now();
     const pixels=o.output.width*o.output.height;
     const rgbaBuf=new Uint8Array(pixels*4),i420Buf=new Uint8Array(pixels+(pixels>>1));
     for(let k=0;k<n;k++){
       checkAbort(o.signal);if(error)throw error;if(writeError)throw writeError;
-      while(encoder.encodeQueueSize>=cap)await waitDequeue(encoder,o.signal,encoderFailed);
       if(glRenderer?.contextLost)throw new Error('Graphics context was reset during export. Please retry.');
       renderer.render(k);
-      const frame=captureVideoFrame(renderer,o.output,k,rgbaBuf,i420Buf);
-      try{encoder.encode(frame,{keyFrame:k===0||k%Math.max(1,Math.round(o.output.fps.num/o.output.fps.den)*2)===0});}finally{frame.close();}
+      const frame=captureVideoFrame(renderer,o.output,AVC_WARMUP_FRAMES+k,rgbaBuf,i420Buf);
+      try{encoder.encode(frame,{keyFrame:true});}finally{frame.close();}
+      await bounded(Promise.race([encoder.flush(),encoderFailed]),30000,o.signal);
+      if(chunks!==k+1)throw new Error('Independent AVC encoder dropped or duplicated a sample');
       const now=performance.now();recent.push({time:now,frame:k+1});while(recent.length>1&&recent[1]!.time<now-5000)recent.shift();
       const first=recent[0]!,elapsed=(now-first.time)/1000;
       const fps=elapsed>0?(k+1-first.frame)/elapsed:(k+1)/Math.max(0.001,(now-start)/1000);
       o.onProgress?.({frame:k+1,totalFrames:n,percent:(k+1)/n*100,fps,etaSeconds:(n-k-1)/Math.max(fps,0.001),tabHidden});
-      // Yield to cancellation/UI every frame; decoder dequeue events provide queue backpressure.
+      // Yield to cancellation/UI every frame; each flushed sample bounds memory.
       await bounded(writes,30000,o.signal);
       if(k%4===0)await yieldToHost(o.signal);
     }
-    await bounded(Promise.race([encoder.flush(),encoderFailed]),30000,o.signal);
+    // Each retained sample has already been flushed; pre-roll is never muxed.
     checkAbort(o.signal);if(error)throw error;
     if(chunks!==n||!descriptionSeen)throw new Error('Encoder output is incomplete or missing its AVC decoder configuration');
     muxer.finalize();await bounded(writes,30000,o.signal);if(writeError)throw writeError;checkAbort(o.signal);
@@ -254,9 +307,10 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
     return exported;
   }catch(e){if(writable){try{await writable.abort(e);}catch{/* preserve original error */}writable=undefined;}checkAbort(o.signal);throw e;}
   finally{
+    wakeClosed=true;
     document.removeEventListener('visibilitychange',visibility);o.signal?.removeEventListener('abort',onAbort);
+    await releaseWakeLock(wake);
     if(encoder&&encoder.state!=='closed')encoder.close();
-    try{await wake?.release();}catch{/* Already released by the browser. */}
     glRenderer?.dispose(true);
     // Also covers a constructor/program-build exception before renderer assignment.
     if(!glRenderer&&o.mode!=='test-card')(canvas.getContext('webgl2') as WebGL2RenderingContext|null)?.getExtension('WEBGL_lose_context')?.loseContext();
@@ -285,25 +339,11 @@ async function acquireWritable(handle:FileSystemFileHandle,signal?:AbortSignal):
 async function acquireWakeLock(signal?: AbortSignal):Promise<WakeLockSentinel|undefined>{
   if(typeof navigator==='undefined'||!navigator.wakeLock)return undefined;
   let active=true;
-  const pending=navigator.wakeLock.request('screen').then(s=>{if(!active)void s.release().catch(()=>{});return s;});
+  const pending=navigator.wakeLock.request('screen').then(s=>{if(!active)void releaseWakeLock(s);return s;});
   try{return await bounded(pending,5000,signal);}finally{active=false;}
 }
-function waitDequeue(encoder: VideoEncoder,signal:AbortSignal|undefined,failed:Promise<never>):Promise<void>{
-  return new Promise((resolve,reject)=>{
-    if(encoder.state==='closed'){reject(new Error('Encoder closed'));return;}
-    let timer:ReturnType<typeof setTimeout>|undefined;
-    const cleanup=():void=>{encoder.removeEventListener('dequeue',done);signal?.removeEventListener('abort',abort);if(timer)clearTimeout(timer);};
-    const done=():void=>{cleanup();resolve();};
-    const fail=(e:unknown):void=>{cleanup();reject(e);};
-    const abort=():void=>fail(abortError());
-    signal?.addEventListener('abort',abort,{once:true});
-    if('ondequeue' in encoder){
-      encoder.addEventListener('dequeue',done,{once:true});
-      timer=setTimeout(()=>fail(new Error('Encoder queue stalled for 30s')),30000);
-    } else timer=setTimeout(done,8);
-    void failed.catch(fail);
-    if(signal?.aborted)abort();else if(encoder.encodeQueueSize===0)done();
-  });
+async function releaseWakeLock(wake?: WakeLockSentinel):Promise<void>{
+  try{if(wake&&!wake.released)await wake.release();}catch{/* Already released by the browser. */}
 }
 export async function exportStillPng(o: ExportOptions): Promise<ExportResult> {
   validateOutput(o.output,false);checkAbort(o.signal);
@@ -317,6 +357,6 @@ export async function exportStillPng(o: ExportOptions): Promise<ExportResult> {
     const exported=await result(o,blob,blob.size,'png','still','png');checkAbort(o.signal);return exported;
   }finally{glRenderer?.dispose(true);if(!glRenderer&&o.mode!=='test-card')(canvas.getContext('webgl2') as WebGL2RenderingContext|null)?.getExtension('WEBGL_lose_context')?.loseContext();canvas.width=1;canvas.height=1;}
 }
-export function buildDiagnosticsSnapshot(renderer: WorshipFramesRenderer|null,output:OutputSpec,probe:ProbeResult|null=null,lastError:string|null=null,engineVersion='0.1.0'):DiagnosticsSnapshot {
+export function buildDiagnosticsSnapshot(renderer: WorshipFramesRenderer|null,output:OutputSpec,probe:ProbeResult|null=null,lastError:string|null=null,engineVersion:string=ENGINE_VERSION):DiagnosticsSnapshot {
   return {timestamp:new Date().toISOString(),engineVersion,userAgent:typeof navigator==='undefined'?'unavailable':navigator.userAgent,webgl2:!!renderer,gpuRenderer:renderer?.gpuRenderer??'unavailable',maxTextureSize:renderer?.maxTextureSize??0,maxRenderbufferSize:renderer?.maxRenderbufferSize??0,supportsFloatFbo:renderer?.supportsFloatFbo??false,supportsWebCodecs:typeof VideoEncoder!=='undefined',output:structuredClone(output),probe,lastError};
 }

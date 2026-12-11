@@ -9,3 +9,6 @@ playwright-report/
 test-results/
 coverage/
 .DS_Store
+
+.npmrc
+seam-audit-report.txt

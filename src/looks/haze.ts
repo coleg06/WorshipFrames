@@ -20,6 +20,10 @@ const LANTERN_SOURCE = glsl`
   // u_p.x warmth of air  u_p.y pool height (fraction of frame height from centre)
   // u_p.z haze density   u_p.w pool spread (short-side units)
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float warmth = u_p.x;
     float poolY = u_p.y * view.y;
@@ -61,7 +65,7 @@ const LANTERN_SOURCE = glsl`
     float t = clamp(lit * reach + ambient, 0.0, 1.0);
     // Soft shoulder in palette space keeps the pool core below the light stop.
     t = t * (1.0 - 0.18 * t);
-    return samplePalette(t);
+    return (samplePalette(t)) * wfLayer;
   }
 `;
 
@@ -79,6 +83,10 @@ const VESPER_VEIL_SOURCE = glsl`
   }
 
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float horizon = u_p.x * view.y;
     float soft = u_p.y;
@@ -110,7 +118,7 @@ const VESPER_VEIL_SOURCE = glsl`
 
     float t = clamp(v * 0.6, 0.0, 1.0);
     t = t * (1.0 - 0.15 * t);
-    return samplePalette(t);
+    return (samplePalette(t)) * wfLayer;
   }
 `;
 
@@ -123,6 +131,10 @@ const DAWN_LINE_SOURCE = glsl`
   // u_p.x horizon height (fraction of frame height from centre)  u_p.y glow
   // u_p.z haze  u_p.w breath (O-channel amplitude, <= 8%)
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
+    // Broad secondary illumination: less layering at 0, exact baseline at 128.
+    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
+    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
+      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
     vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
     float hy = u_p.x * view.y;
     float glow = u_p.y;
@@ -157,7 +169,7 @@ const DAWN_LINE_SOURCE = glsl`
 
     float t = 0.8 * core * lineI + 0.42 * wide * lineI + 0.22 * glow * sky * region + 0.2 * haze;
     t = clamp(t, 0.0, 1.0);
-    return samplePalette(t);
+    return (samplePalette(t * 0.82)) * wfLayer;
   }
 `;
 
@@ -219,7 +231,7 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
     slug: 'dawn-line',
     name: 'Dawn Line',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'horizon',
     channels: ['E', 'O'],
     nativeRate: 0.12,
