@@ -28,6 +28,8 @@ import { WAVE_ARCHITECTURAL_KINETIC_LOOKS } from './wave-architectural-kinetic.j
 import { WAVE_ELEMENTS_NATURE_LOOKS } from './wave-elements-nature.js';
 import { WAVE_TACTILE_GRAPHIC_LOOKS } from './wave-tactile-graphic.js';
 import { WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS } from './wave-gradients-glitter-mountains.js';
+import { WAVE_BOLD_ARC_A_LOOKS } from './wave-bold-arc-forms-a.js';
+import { WAVE_BOLD_ARC_B_LOOKS } from './wave-bold-arc-forms-b.js';
 
 export { BEAM_SHADER_PROVENANCE } from './shared.js';
 
@@ -79,6 +81,7 @@ export const LOOKS: readonly LookManifest[] = Object.freeze(
     ...WAVE_STAGE_LOOKS, ...WAVE_MODERN_LOOKS, ...WAVE_SACRED_LIGHT_LOOKS,
     ...WAVE_ARCHITECTURAL_KINETIC_LOOKS, ...WAVE_ELEMENTS_NATURE_LOOKS,
     ...WAVE_TACTILE_GRAPHIC_LOOKS, ...WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
+    ...WAVE_BOLD_ARC_A_LOOKS, ...WAVE_BOLD_ARC_B_LOOKS,
   ]
     .map((look): LookManifest => ({ ...look, tier: look.id <= 12 ? 'free' : 'supporter' }))
     .sort((a, b) => a.id - b.id),
@@ -107,4 +110,5 @@ export {
   WAVE_STAGE_LOOKS, WAVE_MODERN_LOOKS, WAVE_SACRED_LIGHT_LOOKS,
   WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
   WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
+  WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS,
 };

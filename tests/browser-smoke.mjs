@@ -6,7 +6,11 @@ import { spawn } from 'node:child_process';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
-const bundle = await build({ absWorkingDir: fileURLToPath(new URL('../', import.meta.url)), entryPoints: ['src/index.ts'], bundle: true, format: 'iife', globalName: 'WF', write: false, platform: 'browser' });
+const bundleOptions = { absWorkingDir: fileURLToPath(new URL('../', import.meta.url)), bundle: true, format: 'iife', write: false, platform: 'browser' };
+const [bundle, workerBundle] = await Promise.all([
+  build({ ...bundleOptions, entryPoints: ['src/index.ts'], globalName: 'WF' }),
+  build({ ...bundleOptions, entryPoints: ['src/export/export-worker.ts'] }),
+]);
 const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
 chrome.stderr.resume();
 let pageLoadResolve;
@@ -39,15 +43,20 @@ try {
   await cdp('Page.enable', {}, sessionId);
   await cdp('Page.navigate', { url: 'file:///dev/null' }, sessionId);
   await pageLoaded;
-  const expression = bundle.outputFiles[0].text + `;(${browserChecks.toString()})(${process.env.WF_SMOKE_NATIVE1080 === '1'})`;
+  const expression = bundle.outputFiles[0].text + `;(async () => {
+    await (${acceleratedChecks.toString()})(${JSON.stringify(workerBundle.outputFiles[0].text)});
+    return (${browserChecks.toString()})(${process.env.WF_SMOKE_NATIVE1080 === '1'});
+  })()`;
   const response = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
   if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
   const findings = response.result.value;
   console.log(JSON.stringify(findings, null, 2));
-  assert.equal(findings.lookCount, 120); assert.equal(findings.finishCount, 10);
-  assert.equal(findings.lookFinishChecks, 1200);
+  assert.equal(findings.lookCount, 140); assert.equal(findings.finishCount, 10);
+  assert.equal(findings.paletteCount, 72); assert.equal(findings.paletteRoundTrips, 72);
+  assert.equal(findings.presetCount, 60);
+  assert.equal(findings.lookFinishChecks, 1400);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
-  assert.equal(findings.speedClosureChecks, 480);
+  assert.equal(findings.speedClosureChecks, 560);
   assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
   assert.equal(findings.seamMax, 0); assert.equal(findings.fileOpenCancel.error, 'AbortError'); assert.equal(findings.fileOpenCancel.lateStreamAborted, true);
@@ -73,6 +82,15 @@ try {
 
 async function browserChecks(native1080) {
   const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, lookFinishChecks: 0, shaderFailures: [], freezeFailures: [], anchorFailures: [], speedClosureChecks: 0, speedClosureFailures: [], exports: {} };
+  findings.paletteCount = WF.PALETTES.length;
+  findings.presetCount = WF.CURATED_PRESETS.length;
+  const firstLook = WF.LOOKS[0], firstFinish = WF.FINISHES[0];
+  const paletteDesign = WF.createDefaultDesign(firstLook);
+  findings.paletteRoundTrips = WF.PALETTES.filter(({ id }) => {
+    paletteDesign.paletteId = id;
+    const decoded = WF.decodeFrameCode(WF.encodeFrameCode(paletteDesign, firstLook, firstFinish), WF.DEFAULT_LOOKUP);
+    return decoded.ok && decoded.design.paletteId === id;
+  }).length;
   const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 90;
   let lost = false, restored;
   const recovered = new Promise(resolve => { restored = resolve; });
@@ -178,4 +196,103 @@ async function browserChecks(native1080) {
     }
   }
   return findings;
+}
+
+async function acceleratedChecks(workerSource) {
+  const width = 258, height = 6;
+  for (const usePbo of [true, false]) {
+    const canvas = new OffscreenCanvas(width, height);
+    const gl = canvas.getContext('webgl2', { alpha: false, preserveDrawingBuffer: true });
+    gl.disable(gl.DITHER);
+    gl.clearColor(0.2, 0.42, 0.89, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(5, 0, 189, 3);
+    gl.clearColor(0.92, 0.2, 0.51, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.SCISSOR_TEST);
+    const rgba = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    const expected = WF.rgbaToBt709I420(rgba, width, height, true);
+    let reads = 0;
+    const getBufferSubData = gl.getBufferSubData.bind(gl);
+    gl.getBufferSubData = (...args) => { reads++; getBufferSubData(...args); };
+    if (!usePbo) gl.createBuffer = () => null;
+    const capture = new WF.I420Readback(gl, width, height);
+    try {
+      const slots = [capture.submit(), capture.submit()];
+      if (slots[0] === slots[1]) throw new Error('I420 capture reused a busy slot');
+      for (const slot of slots) {
+        const frame = await capture.frame(slot, { timestamp: 0, duration: 33367 });
+        try {
+          const actual = new Uint8Array(frame.allocationSize());
+          await frame.copyTo(actual);
+          if (actual.length !== expected.length || actual.some((byte, i) => byte !== expected[i]))
+            throw new Error('GPU I420 planes differ from the CPU reference');
+          for (const key of ['primaries', 'transfer', 'matrix', 'fullRange']) {
+            if (frame.colorSpace[key] !== WF.BT709[key]) throw new Error('Wrong I420 color metadata: ' + key);
+          }
+        } finally { frame.close(); }
+      }
+      if (reads !== (usePbo ? 2 : 0)) throw new Error('Unexpected PBO reads: ' + reads);
+    } finally {
+      capture.dispose();
+      gl.getExtension('WEBGL_lose_context').loseContext();
+    }
+  }
+
+  const fps = WF.RATIONAL_FPS_MAP['29.97'];
+  const scene = { design: WF.createDefaultDesign(WF.LOOKS[130]), loopSeconds: 0.1, fps, outputWidth: 320, outputHeight: 180 };
+  const output = { width: 320, height: 180, fps, loopSeconds: 0.1, bitrate: 2_000_000, format: 'mp4' };
+  const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+  let workerCompleted = false;
+  const workerEvents = [];
+  const createWorker = () => {
+    const worker = new Worker(workerUrl);
+    worker.addEventListener('message', ({ data }) => {
+      workerCompleted ||= data.type === 'done';
+      workerEvents.push(data.type === 'ready' ? { type: data.type, supported: data.supported } : data.type);
+    });
+    worker.addEventListener('error', ({ message }) => workerEvents.push(message));
+    return worker;
+  };
+  try {
+    let completed = false;
+    const result = await WF.exportMp4WithWorker({ scene, output, onProgress: p => { completed ||= p.frame === 3; } }, createWorker);
+    const bytes = new Uint8Array(await result.blob.arrayBuffer());
+    const atom = type => {
+      for (let i = 4; i < bytes.length - 4; i++)
+        if (String.fromCharCode(...bytes.slice(i, i + 4)) === type) return i - 4;
+      throw new Error('Missing ' + type);
+    };
+    const view = new DataView(bytes.buffer);
+    const stts = atom('stts'), colr = atom('colr');
+    if (!workerCompleted || !completed || result.totalFrames !== 3 || result.shareCode !== result.recipe.shareCode ||
+        !result.recipeJson.includes(result.shareCode) || !result.rightsReceiptText.includes('WORSHIP FRAMES RIGHTS RECEIPT'))
+      throw new Error('Worker MP4 result or sidecars are incomplete ' + JSON.stringify({
+        workerEvents, completed, frames: result.totalFrames, shareCode: result.shareCode,
+        recipeCode: result.recipe.shareCode, jsonCode: result.recipeJson.includes(result.shareCode),
+        receipt: result.rightsReceiptText.includes('WORSHIP FRAMES RIGHTS RECEIPT'),
+      }));
+    if (view.getUint32(stts + 12) !== 1 || view.getUint32(stts + 16) !== 3 || view.getUint32(stts + 20) !== 1001 ||
+        view.getUint16(colr + 12) !== 1 || view.getUint16(colr + 14) !== 1 || view.getUint16(colr + 16) !== 1 || view.getUint8(colr + 18) !== 0)
+      throw new Error('Worker MP4 timing or limited BT.709 metadata changed');
+  } finally { URL.revokeObjectURL(workerUrl); }
+
+  // Simulate a browser that supports canvas-backed frames but rejects I420.
+  const nativeFrame = globalThis.VideoFrame;
+  let rejectedI420 = false;
+  globalThis.VideoFrame = class extends nativeFrame {
+    constructor(source, options) {
+      if (options?.format === 'I420') {
+        rejectedI420 = true;
+        throw new TypeError('Buffer-backed I420 unavailable');
+      }
+      super(source, options);
+    }
+  };
+  try {
+    const result = await WF.exportFastMp4({ scene, output });
+    if (!rejectedI420 || result.totalFrames !== 3 || !result.blob?.size) throw new Error('Canvas MP4 fallback did not complete');
+  } finally { globalThis.VideoFrame = nativeFrame; }
 }

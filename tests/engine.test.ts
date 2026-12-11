@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import {
   ENGINE_VERSION, WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS,
   WAVE_ELEMENTS_NATURE_LOOKS, WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
-  WAVE_HIGH_CONTRAST_PALETTES,
+  BT709, I420FrameUnsupported, I420Readback, exportFastMp4, exportMp4WithWorker, exportRenderedMp4,
+  WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS, WAVE_HIGH_CONTRAST_PALETTES, WAVE_MULTIHUE_PALETTES,
 } from '../src/index.js';
 import type { FinishManifest, LookManifest, OutputSpec, PaletteManifest } from '../src/types.js';
 import { CURATED_PRESETS } from '../src/recipes/presets.js';
@@ -14,7 +15,7 @@ import { FINISHES } from '../src/finishes/index.js';
 import { PALETTES, getPaletteById, hexToOklch, resolvePaletteStops } from '../src/palettes/index.js';
 import { RATIONAL_FPS_MAP } from '../src/types.js';
 import { avcCodecString } from '../src/export/h264.js';
-import { rgbaToBt709I420 } from '../src/export/color.js';
+import { BT709_CHROMA_DIVISORS, BT709_LUMA, rgbaToBt709I420 } from '../src/export/color.js';
 import { probeH264 } from '../src/export/index.js';
 import { renderTestCardToCanvas } from '../src/renderer/test-card.js';
 import { computeTotalFrames, computeExactDuration, frameTimestampUs, seedToVec4, createDefaultDesign, computeLoopMetrics } from '../src/loop/index.js';
@@ -99,7 +100,7 @@ describe('Frame Code and canonical recipes',()=>{
       expect(decodeFrameCode(encodeFrameCode(changed,look,finish),registry)).toEqual({ok:true,design:changed});
     }
   });
-  it('resolves and round-trips all 60 palette IDs, including the stage waves with dark grounds', () => {
+  it('resolves and round-trips all 72 palette IDs, including the stage waves with dark grounds', () => {
     const registry = { looks: LOOKS, finishes: FINISHES, palettes: PALETTES };
     const look = LOOKS[0]!, finish = FINISHES.find(f => f.id === look.defaultFinishId)!;
     const d = createDefaultDesign(look);
@@ -210,28 +211,95 @@ describe('explicit BT.709 limited-range I420 conversion',()=>{
   it('rejects odd or incomplete rasters',()=>{expect(()=>rgbaToBt709I420(new Uint8Array(12),3,1)).toThrow();expect(()=>rgbaToBt709I420(new Uint8Array(12),2,2)).toThrow();});
 });
 
-describe('v0.3 catalog and portable complexity', () => {
+describe('accelerated MP4 exports', () => {
+  const oddOutput = { ...output, width: 257, height: 180 };
+  const scene = { design: createDefaultDesign(LOOKS[0]!), loopSeconds: output.loopSeconds,
+    fps: output.fps, outputWidth: output.width, outputHeight: output.height };
+
+  it('exports the readback and encoders with the limited-range BT.709 constants', () => {
+    for (const api of [I420Readback, I420FrameUnsupported, exportFastMp4, exportRenderedMp4, exportMp4WithWorker]) {
+      expect(api).toBeTypeOf('function');
+    }
+    expect(BT709).toEqual({ primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false });
+    expect(Object.isFrozen(BT709)).toBe(true);
+    expect(BT709_LUMA).toEqual([0.2126, 0.7152, 0.0722]);
+    expect(BT709_CHROMA_DIVISORS).toEqual([1.8556, 1.5748]);
+  });
+
+  it.each([[0, 6], [258, 3], [257, 6], [258, 6.5]])('rejects %ix%i I420 before allocation', (width, height) => {
+    const gl = new Proxy({} as WebGL2RenderingContext, {
+      get() { throw new Error('Invalid dimensions reached WebGL allocation'); },
+    });
+    expect(() => new I420Readback(gl, width, height)).toThrow(/positive even dimensions/);
+  });
+
+  it('rejects odd dimensions for both accelerated entry points', async () => {
+    await expect(exportFastMp4({ scene, output: oddOutput })).rejects.toThrow(/even dimensions/);
+    const renderer = { get canvas(): OffscreenCanvas { throw new Error('Invalid dimensions reached canvas'); },
+      render() {}, gl: {} as WebGL2RenderingContext, contextLost: false };
+    await expect(exportRenderedMp4(renderer, { fps: output.fps, totalFrames: 2, config: {
+      codec: 'avc1.64001e', width: oddOutput.width, height: oddOutput.height, bitrate: output.bitrate,
+      framerate: 30, avc: { format: 'avc' },
+    } })).rejects.toThrow(/even-sized AVC/);
+  });
+
+  it('falls back to the window and terminates an unsupported worker', async () => {
+    const worker = { terminate: vi.fn(), postMessage: vi.fn(), onmessage: null as Worker['onmessage'] };
+    const createWorker = vi.fn(() => {
+      queueMicrotask(() => {
+        Reflect.apply(worker.onmessage!, worker, [{ data: { type: 'ready', supported: false } }]);
+      });
+      return worker as unknown as Worker;
+    });
+    vi.stubGlobal('Worker', function Worker() {});
+    try {
+      await expect(exportMp4WithWorker({ scene, output: oddOutput }, createWorker)).rejects.toThrow(/even dimensions/);
+      expect(createWorker).toHaveBeenCalledOnce();
+      expect(worker.postMessage).not.toHaveBeenCalled();
+      expect(worker.terminate).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('falls back when worker construction throws and honors pre-aborted jobs', async () => {
+    const createWorker = vi.fn(() => { throw new Error('Worker blocked'); });
+    vi.stubGlobal('Worker', function Worker() {});
+    try {
+      await expect(exportMp4WithWorker({ scene, output: oddOutput }, createWorker)).rejects.toThrow(/even dimensions/);
+      expect(createWorker).toHaveBeenCalledOnce();
+      const signal = AbortSignal.abort();
+      await expect(exportMp4WithWorker({ scene, output, signal }, createWorker)).rejects.toBe(signal.reason);
+      expect(createWorker).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('v0.4 catalog and portable complexity', () => {
   it('ships stable complete IDs and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.3.0');
-    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:120},(_,i)=>i+1));
-    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:60},(_,i)=>i+1));
+    expect(ENGINE_VERSION).toBe('0.4.0');
+    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:140},(_,i)=>i+1));
+    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:72},(_,i)=>i+1));
     expect(FINISHES.map(f => f.id)).toEqual(Array.from({length:10},(_,i)=>i));
     for (const collection of [LOOKS, PALETTES, FINISHES]) expect(new Set(collection.map(x=>x.slug)).size).toBe(collection.length);
     for (const l of LOOKS) expect(l.tier).toBe(l.id <= 12 ? 'free' : 'supporter');
     for (const p of PALETTES) { expect(p.tags?.length).toBeGreaterThan(0); expect(p.tier).toBe(p.id <= 12 ? 'free' : 'supporter'); }
   });
-  it('exports all six waves from the package entry point', () => {
+  it('exports the catalog waves from the package entry point', () => {
     const waves = [WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
-      WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS];
-    expect(waves.map(wave => wave.length)).toEqual([16, 16, 16, 16, 20]);
+      WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS, WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS];
+    expect(waves.map(wave => wave.length)).toEqual([16, 16, 16, 16, 20, 10, 10]);
     expect(waves.flat().map(look => look.id)).toEqual(LOOKS.slice(36).map(look => look.id));
-    expect(WAVE_HIGH_CONTRAST_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(48).map(palette => palette.id));
+    expect(WAVE_HIGH_CONTRAST_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(48, 60).map(palette => palette.id));
+    expect(WAVE_MULTIHUE_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(60).map(palette => palette.id));
   });
-  it('ships 48 distinct authored Sunday recipes with all references and share codes valid', () => {
-    expect(CURATED_PRESETS).toHaveLength(48);
-    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(48);
+  it('ships 60 distinct authored Sunday recipes with all references and share codes valid', () => {
+    expect(CURATED_PRESETS).toHaveLength(60);
+    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(60);
     expect(new Set(CURATED_PRESETS.map(p=>p.category)).size).toBe(7);
-    expect(CURATED_PRESETS.slice(36).map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(48).map(p => p.id));
+    expect(CURATED_PRESETS.slice(36, 48).map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(48, 60).map(p => p.id));
+    const newPresets = CURATED_PRESETS.slice(48);
+    expect(newPresets.map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(60).map(p => p.id));
+    expect(new Set(newPresets.map(p => p.lookId)).size).toBe(12);
+    expect(newPresets.every(p => p.lookId >= 121 && p.lookId <= 140)).toBe(true);
     for (const p of CURATED_PRESETS) {
       const l=LOOKS.find(l=>l.id===p.lookId)!, f=FINISHES.find(f=>f.id===p.finishId)!;
       expect(l.version).toBe(p.lookVersion); expect(f.version).toBe(p.finishVersion);

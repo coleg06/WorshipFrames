@@ -22,7 +22,8 @@ import { WAVE_SEASONAL_PALETTES } from './wave-seasonal.js';
 import { WAVE_MOOD_PALETTES } from './wave-moods.js';
 import { WAVE_VIBRANT_PALETTES } from './wave-vibrant.js';
 import { WAVE_HIGH_CONTRAST_PALETTES } from './wave-high-contrast.js';
-export { WAVE_SEASONAL_PALETTES, WAVE_MOOD_PALETTES, WAVE_VIBRANT_PALETTES, WAVE_HIGH_CONTRAST_PALETTES };
+import { WAVE_MULTIHUE_PALETTES } from './wave-multihue.js';
+export { WAVE_SEASONAL_PALETTES, WAVE_MOOD_PALETTES, WAVE_VIBRANT_PALETTES, WAVE_HIGH_CONTRAST_PALETTES, WAVE_MULTIHUE_PALETTES };
 
 const PALETTE_PROVENANCE: ProvenanceRecord = {
   author: 'Beam Networks',
@@ -129,6 +130,7 @@ export const PALETTES: readonly PaletteManifest[] = Object.freeze(([
     provenance: PALETTE_PROVENANCE,
   },
   ...WAVE_SEASONAL_PALETTES, ...WAVE_MOOD_PALETTES, ...WAVE_VIBRANT_PALETTES, ...WAVE_HIGH_CONTRAST_PALETTES,
+  ...WAVE_MULTIHUE_PALETTES,
 ] satisfies PaletteManifest[]).map((palette): PaletteManifest => ({ ...palette, tags: [...palette.seasonalTags], tier: palette.id <= 12 ? 'free' : 'supporter' })));
 
 /** Seasonal tags in display order, for the palette filter chips. */

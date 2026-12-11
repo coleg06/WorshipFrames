@@ -39,6 +39,18 @@ const LOOK_PARAMS: Readonly<Record<number, readonly number[]>> = {
   117: [116, 161, 82, 160],
   118: [100, 98, 166, 140],
   119: [115, 86, 198, 150],
+  121: [85, 109, 128, 179],
+  124: [85, 99, 140, 153],
+  126: [85, 85, 128, 153],
+  128: [116, 91, 85, 179],
+  129: [128, 128, 140, 179],
+  130: [102, 113, 128, 179],
+  131: [113, 212],
+  132: [113, 212],
+  134: [113, 212],
+  136: [113, 212],
+  137: [113, 212],
+  139: [113, 212],
 };
 const FINISH_PARAMS: Readonly<Record<number, readonly number[]>> = {"0":[],"1":[75,137,106],"2":[85,128],"3":[94,136],"4":[128,77,48],"5":[51,217,64],"6":[102,92,89],"7":[102,57,128],"8":[117],"9":[64,128]};
 
@@ -94,6 +106,18 @@ const themes: readonly (readonly [string, string, ThemeCategory, number, number,
   ['emerald-ridges', 'Emerald Ridges', 'worship', 117, 52, 0, 80, 128, 'mountains,fog,emerald'],
   ['copper-lake', 'Copper Lake', 'minimal', 118, 54, 0, 64, 80, 'mountains,lake,reflection'],
   ['indigo-aurora', 'Indigo Aurora', 'worship', 119, 58, 0, 96, 144, 'mountains,aurora,indigo'],
+  ['chorus-under-the-vault', 'Chorus Under the Vault', 'worship', 121, 63, 0, 96, 112, 'architecture,ultraviolet,cyan'],
+  ['baptism-in-bloom', 'Baptism in Bloom', 'worship', 124, 71, 0, 80, 104, 'baptism,cyan,rose'],
+  ['cathedral-of-color', 'Cathedral of Color', 'worship', 126, 69, 0, 80, 112, 'stained-glass,cobalt,crimson'],
+  ['christmas-vault', 'Christmas Vault', 'advent-christmas', 128, 64, 0, 80, 112, 'christmas,crimson,gold'],
+  ['praise-in-waves', 'Praise in Waves', 'worship', 129, 62, 0, 112, 120, 'arches,teal,ember'],
+  ['amethyst-vespers', 'Amethyst Vespers', 'prayer-communion', 130, 70, 0, 64, 88, 'lattice,amethyst,copper'],
+  ['color-in-counterpoint', 'Color in Counterpoint', 'youth-modern', 131, 61, 0, 144, 144, 'ribbon,cobalt,magenta'],
+  ['risen-in-color', 'Risen in Color', 'easter-good-friday', 132, 66, 0, 112, 112, 'easter,prism,coral'],
+  ['emerald-diamonds', 'Emerald Diamonds', 'teaching-sermon', 134, 65, 0, 72, 88, 'lattice,emerald,cobalt'],
+  ['festival-curves', 'Festival Curves', 'youth-modern', 136, 72, 0, 136, 144, 'curves,teal,magenta'],
+  ['aurora-procession', 'Aurora Procession', 'advent-christmas', 137, 68, 0, 88, 112, 'winter,spiral,aurora'],
+  ['coral-wave', 'Coral Wave', 'youth-modern', 139, 67, 0, 128, 120, 'chevron,indigo,coral'],
 ];
 
 export const CURATED_PRESETS: readonly CuratedPreset[] = Object.freeze(themes.map(([recipeId,title,category,lookId,paletteId,finishId,speed,complexity,tags]) => {

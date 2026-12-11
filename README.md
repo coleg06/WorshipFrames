@@ -17,10 +17,10 @@ npm run test
 npm run test:browser
 ```
 
-## Version 0.3 catalog
+## Version 0.4 catalog
 
-`LOOKS`, `PALETTES`, and `FINISHES` contain 120 Looks, 60 palettes, and 10
-Finishes. `CURATED_PRESETS` provides 48 CC0 Sunday Theme Recipes in seven
+`LOOKS`, `PALETTES`, and `FINISHES` contain 140 Looks, 72 Palettes, and 10
+Finishes. `CURATED_PRESETS` provides 60 CC0 Sunday Presets in seven
 categories. Apply `structuredClone(preset.design)` to keep an editable copy;
 the output screen, frame rate, and dimensions remain the caller's choice.
 Catalog `tier` labels are advisory metadata. Every Look renders and exports
@@ -42,6 +42,37 @@ initialization at each frame. This prevents the opening I-frame/trailing P-frame
 reconstruction difference that can pop on quiet gradients. The requested bitrate
 remains the encoder target rather than a guaranteed file size. All samples are
 seekable; compression and encode throughput can differ from long-GOP video.
+
+## Accelerated MP4 export
+
+`exportFastMp4(options)` converts the graded framebuffer to limited-range BT.709
+I420 on the GPU and pipelines readback through two pixel buffer objects (PBOs).
+`exportMp4WithWorker(options, createWorker)` runs the same pipeline with
+OffscreenCanvas inside a dedicated worker and forwards progress and cancellation.
+Both return the usual MP4 Blob, Recipe JSON, Frame Code, and Rights Receipt.
+File targets and test cards use `exportLoopMp4`.
+
+Bundle a small worker entry that imports the package's worker subpath.
+
+```ts
+// export-worker.ts
+import '@worshipframes/engine/export-worker';
+```
+
+```ts
+import { exportMp4WithWorker } from '@worshipframes/engine';
+
+const result = await exportMp4WithWorker(
+  options,
+  () => new Worker(new URL('./export-worker.ts', import.meta.url), { type: 'module' }),
+);
+```
+
+The window pipeline handles unavailable worker capabilities. The GPU pipeline
+uses synchronous planar readback when PBOs are unavailable and canvas frames
+when GPU capture or buffer-backed I420 is unavailable. `exportRenderedMp4`
+also accepts a caller-owned WebGL2 renderer and a rational frame rate, including
+24/1 and 24000/1001, and returns the media Blob.
 
 ## Browser and seam verification
 

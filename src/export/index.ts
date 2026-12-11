@@ -2,14 +2,15 @@
 import { ArrayBufferTarget, Muxer, StreamTarget } from 'mp4-muxer';
 import type { DiagnosticsSnapshot, ExportProgress, ExportResult, OutputSpec, ProbeAttempt, ProbeResult, SceneConfig } from '../types.js';
 import type { ManifestLookup } from '../code/index.js';
-import { buildRecipeV1, canonicalRecipeJson, buildRightsReceiptText, encodeFrameCode } from '../code/index.js';
+import { encodeFrameCode } from '../code/index.js';
 import { assertOutputLimits, computeTotalFrames, computeExactDuration, frameTimestampUs } from '../loop/index.js';
-import { WorshipFramesRenderer, DEFAULT_LOOKUP } from '../renderer/webgl-renderer.js';
+import { WorshipFramesRenderer } from '../renderer/webgl-renderer.js';
 import { renderTestCardToCanvas } from '../renderer/test-card.js';
 import { ENGINE_VERSION } from '../version.js';
 
 import { avcCodecString } from './h264.js';
-import { rgbaToBt709I420 } from './color.js';
+import { BT709, rgbaToBt709I420 } from './color.js';
+import { buildExportResult, manifests } from './result.js';
 export { rgbaToBt709I420 } from './color.js';
 export { avcCodecString } from './h264.js';
 function abortError(): DOMException { return new DOMException('Export cancelled', 'AbortError'); }
@@ -62,7 +63,7 @@ function captureVideoFrame(renderer:ExportFrameRenderer,out:OutputSpec,k:number,
   return new VideoFrame(data,{format:'I420',codedWidth:width,codedHeight:height,
     layout:[{offset:0,stride:width},{offset:pixels,stride:width/2},{offset:pixels+pixels/4,stride:width/2}],
     timestamp:frameTimestampUs(k,out.fps),duration:frameTimestampUs(k+1,out.fps)-frameTimestampUs(k,out.fps),
-    colorSpace:{primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false}});
+    colorSpace:BT709});
 }
 const AVC_WARMUP_FRAMES = 30;
 async function warmAvcEncoder(encoder: VideoEncoder, renderer: ExportFrameRenderer, out: OutputSpec, failed: Promise<never>, signal?: AbortSignal): Promise<void> {
@@ -83,7 +84,7 @@ function bt709Metadata(meta?:EncodedVideoChunkMetadata):EncodedVideoChunkMetadat
   const color=meta.decoderConfig.colorSpace;
   for(const key of ['primaries','transfer','matrix'] as const)if(color?.[key]&&color[key]!=='bt709')throw new Error(`Encoder changed BT.709 ${key} to ${color[key]}; this configuration is not qualified.`);
   if(color?.fullRange===true)throw new Error('Encoder changed limited-range I420 to full range; this configuration is not qualified.');
-  return {...meta,decoderConfig:{...meta.decoderConfig,colorSpace:{primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false}}};
+  return {...meta,decoderConfig:{...meta.decoderConfig,colorSpace:BT709}};
 }
 function validateOutput(out: OutputSpec, video: boolean): void {
   assertOutputLimits({ width: out.width, height: out.height, fps: out.fps, loopSeconds: out.loopSeconds, bitrate: video ? out.bitrate : undefined });
@@ -170,12 +171,6 @@ export interface ExportOptions {
   filename?: string;
   frameIndex?: number;
 }
-function manifests(o: ExportOptions) {
-  const lookup=o.lookup??DEFAULT_LOOKUP,d=o.scene.design;
-  const look=lookup.looks.find(x=>x.id===d.lookId),finish=lookup.finishes.find(x=>x.id===d.finishId),palette=lookup.palettes.find(x=>x.id===(d.paletteId??look?.defaultPaletteId));
-  if(!look||!finish||!palette)throw new Error('Missing Look, Finish or Palette manifest');
-  return {look,finish,palette};
-}
 function makeRenderer(o: ExportOptions,canvas: HTMLCanvasElement,forcedFormat?: 'mp4'|'png'): {renderer: ExportFrameRenderer;glRenderer: WorshipFramesRenderer|null} {
   const {look,finish}=manifests(o),shareCode=encodeFrameCode(o.scene.design,look,finish);
   const fmt = forcedFormat ?? o.output.format;
@@ -187,13 +182,6 @@ function makeRenderer(o: ExportOptions,canvas: HTMLCanvasElement,forcedFormat?: 
   const glRenderer=new WorshipFramesRenderer(canvas,{preserveDrawingBuffer:true,lookup:o.lookup});
   glRenderer.setScene({...o.scene,outputWidth:o.output.width,outputHeight:o.output.height,loopSeconds:o.output.loopSeconds,fps:o.output.fps});
   return {renderer:glRenderer,glRenderer};
-}
-async function result(o: ExportOptions,blob: Blob|null,byteLength:number,codec:string,path:'hw'|'sw'|'still',format:'png'|'mp4'): Promise<ExportResult> {
-  const {look,finish,palette}=manifests(o),out={...o.output,format};
-  const recipe=buildRecipeV1({design:o.scene.design,output:out,look,finish,palette,codec,engineVersion:o.engineVersion,engineCommit:o.engineCommit});
-  const recipeJson=canonicalRecipeJson(recipe);
-  const filename=o.filename??`worshipframes_${o.mode==='test-card'?'test-card':look.slug}_${out.width}x${out.height}_${out.fps.label}p_${recipe.output.frames}f.${format}`;
-  return {blob,streamedToDisk:blob===null,byteLength,filename,mimeType:format==='png'?'image/png':'video/mp4',codec,path,totalFrames:recipe.output.frames,exactDurationSec:recipe.output.exactDurationSec,recipe,recipeJson,rightsReceiptText:await buildRightsReceiptText(recipe,filename,recipeJson),shareCode:recipe.shareCode};
 }
 /**
  * Verified against pinned mp4-muxer 5.2.2 build/mp4-muxer.mjs:
@@ -301,7 +289,7 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
     const blob=target instanceof ArrayBufferTarget?new Blob([target.buffer],{type:'video/mp4'}):null;
     if(blob)byteLength=blob.size;
     // Build/hash sidecars before closing the stream so failures can still abort it.
-    const exported=await result(o,blob,byteLength,probe.codec,probe.path,'mp4');checkAbort(o.signal);
+    const exported=await buildExportResult(o,blob,byteLength,probe.codec,probe.path,'mp4');checkAbort(o.signal);
     if(writable){await bounded(writable.close(),30000,o.signal);writable=undefined;}
     checkAbort(o.signal);
     return exported;
@@ -354,7 +342,7 @@ export async function exportStillPng(o: ExportOptions): Promise<ExportResult> {
     const built=makeRenderer({...o,output:{...o.output,format:'png'}},canvas);glRenderer=built.glRenderer;built.renderer.render(o.frameIndex??0);
     const blob=await bounded(new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png')),30000,o.signal);
     if(glRenderer?.contextLost)throw new Error('Graphics context was reset during PNG export');
-    const exported=await result(o,blob,blob.size,'png','still','png');checkAbort(o.signal);return exported;
+    const exported=await buildExportResult(o,blob,blob.size,'png','still','png');checkAbort(o.signal);return exported;
   }finally{glRenderer?.dispose(true);if(!glRenderer&&o.mode!=='test-card')(canvas.getContext('webgl2') as WebGL2RenderingContext|null)?.getExtension('WEBGL_lose_context')?.loseContext();canvas.width=1;canvas.height=1;}
 }
 export function buildDiagnosticsSnapshot(renderer: WorshipFramesRenderer|null,output:OutputSpec,probe:ProbeResult|null=null,lastError:string|null=null,engineVersion:string=ENGINE_VERSION):DiagnosticsSnapshot {
