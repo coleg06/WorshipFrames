@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { ATMOSPHERE } from './atmosphere.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -433,26 +434,58 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
       return lamps;
     }`),
 
-  look(235,'kinetic-louvers','Kinetic Louvers','pane','columns',67,
-    ['Louver angle','Sweep depth','Mirror width','Grazing light'],['pane','stage','kinetic'],glsl`
-    vec3 seasonalLight(vec2 uv, vec2 fn, float t, float c) {
-      float count = 8.0+floor(7.0*c);
-      float x = fn.x+uv.y*(0.046+0.19*u_p.x);
-      float tile = floor(x*count);
-      float face = fract(x*count)-0.5;
-      float a = t-tile*0.91+4.3*uv.y;
-      float width = 0.029+0.13*u_p.z;
-      float turn = 0.21*sin(a)*(0.32+0.68*u_p.y);
-      float d = face-turn;
-      float spec = skBell(d/width);
-      float bevel = skBell((d+width*0.73)/(0.015+0.012*u_p.w));
-      float aperture = (1.0-smoothstep(0.35,0.49,abs(face)))*
-        (1.0-smoothstep(0.25,0.56,abs(uv.y)));
-      int gel = int(mod(tile,3.0));
-      vec3 lamps = skGel(gel)*spec*(0.12+0.18*pow(max(0.0,cos(a-0.37)),3.0));
-      lamps += skGel((gel+1)%3)*bevel*(0.044+0.20*u_p.w);
-      return lamps*aperture;
-    }`),
+  {
+    id: 235, slug: 'kinetic-louvers', name: 'Kinetic Louvers',
+    family: 'pane', composition: 'columns', defaultPaletteId: 67,
+    version: 2, defaultFinishId: 0, channels: ['W'],
+    nativeRate: 0, nativeOsc: 0, nativeWinding: 1,
+    breatheThreshold: 0, boilThreshold: 0, bitrateBoost: 1.15, tier: 'supporter',
+    provenance: BEAM_SHADER_PROVENANCE, tags: ['pane','stage','kinetic'],
+    params: [
+      param('louver-angle', 'Louver angle', 0, 1, 0.5, true),
+      param('sweep-depth', 'Sweep depth', 0, 1, 0.5, true),
+      param('mirror-width', 'Mirror width', 0, 1, 0.5, false),
+      param('grazing-light', 'Grazing light', 0, 1, 0.5, false),
+    ],
+    fragmentSource: ATMOSPHERE + glsl`
+      vec3 renderLook(vec2 uv, vec2 fn) {
+        vec2 p = airFrame(fn);
+        float t = u_theta*u_wind;
+        vec4 seed = u_seed/64.0;
+        float tilt = 0.07 + 0.55*u_p.x + 0.24*(seed.y-0.5);
+        vec2 q = mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*p;
+        float pitch = (0.36+0.15*seed.z)/(0.85+1.58*u_complexity);
+        float x = q.x/pitch+seed.w;
+        float blade = floor(x);
+        float side = fract(x)-0.5;
+        vec2 h = hash22(vec2(blade,u_seed.z));
+        // Foreshorten each slat as it turns on its own fixed pivot.
+        float yaw = 0.52+0.15*h.x + (0.16+0.48*u_p.y)*sin(t+0.78*blade+u_seed.x);
+        float width = (0.32+0.166*u_p.z)*cos(yaw);
+        float dist = width-abs(side);
+        float aa = min(0.09,0.85/(pitch*u_resolution.y));
+        float mask = smoothstep(-aa,aa,dist);
+        float rim = exp(-abs(dist)/max(aa,0.011));
+        vec3 cool = airTint(u_pal[1]);
+        vec3 amber = airTint(u_pal[3]);
+        vec3 plum = airTint(u_pal[2]);
+        float key = 0.43*sin(t+u_seed.y)+0.29*(seed.x-0.5);
+        float haze = airCloud(p*vec2(1.9,3.8)+u_seed.xy+airWind(t)*0.52);
+        float hot = exp(-4.5*pow(abs(p.x-0.44*p.y-key),2.0));
+        vec3 air = (cool*0.042+mix(plum,amber,hot)*hot*0.27)*exp2(3.7*haze);
+        // Each face mirrors the same broad source, shifted by twice its yaw.
+        float delta = 2.0*yaw-1.30+0.40*q.y+0.27*side+0.4*key;
+        float reflection = exp(-7.0*delta*delta);
+        float spec = exp(-119.0*delta*delta);
+        vec3 metal = cool*(0.016+0.053*reflection)+mix(plum,amber,h.y)*0.014;
+        metal += mix(plum,amber,0.69)*(0.11*reflection+0.15*spec)*(0.42+hot);
+        metal *= 0.59+0.41*smoothstep(0.0,0.28,dist);
+        vec3 col = u_pal[0]*0.65+mix(air,metal,mask);
+        col += amber*u_p.w*rim*(0.055+0.71*hot)*smoothstep(-0.5,0.45,side);
+        return airExpose(col,fn);
+      }
+    `,
+  },
 
   look(236,'floating-monolith-rims','Floating Monolith Rims','form','field',63,
     ['Monolith height','Orbit span','Bevel depth','Rim intensity'],['form','minimal','architectural'],glsl`

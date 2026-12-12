@@ -4,6 +4,7 @@ import { assertOutputLimits, createDefaultGrade, computeTotalFrames, computeExac
 import { LOOKS } from '../looks/index.js';
 import { FINISHES } from '../finishes/index.js';
 import { PALETTES } from '../palettes/index.js';
+import { assertOverlay, type OverlayConfig } from '../overlays.js';
 import { ENGINE_VERSION } from '../version.js';
 
 const SAFE_SLUG_RE = /^[a-z0-9._-]{1,64}$/i;
@@ -45,6 +46,7 @@ function base32(bytes: readonly number[]): string {
 }
 function validateGrade(g: GradeConfig): void {
   if (!g || GRADE_KEYS.some(k => !uint(g[k])) || !ZONES.includes(g.lyricZone) || typeof g.cameraSafe !== 'boolean') throw new Error('Invalid grade');
+  if (g.overlay !== undefined) assertOverlay(g.overlay);
   if (g.backgroundColor !== undefined && !hexValid(g.backgroundColor)) throw new Error('Invalid grade backgroundColor');
   if (g.backgroundMix !== undefined && !uint(g.backgroundMix)) throw new Error('Invalid grade backgroundMix');
 }
@@ -66,7 +68,8 @@ export function encodeFrameCode(design: DesignConfig, look: LookManifest, finish
   const bgMix = design.grade.backgroundMix ?? 0;
   const bgColor = (design.grade.backgroundColor ?? '#000000').toUpperCase();
   const hasBgFill = bgMix > 0;
-  const ext = design.speed !== 128 || gradeChanged || complexity !== 128 || hasBgFill;
+  const overlay = design.grade.overlay;
+  const ext = !!overlay || design.speed !== 128 || gradeChanged || complexity !== 128 || hasBgFill;
   const flags = (design.paletteId === null ? 1 : 0) | (lpChanged ? 2 : 0) | (fpChanged ? 4 : 0) | (ext ? 8 : 0);
   const bytes = [0x10 | flags, design.lookId >>> 8, design.lookId & 255, design.seed >>> 24, (design.seed >>> 16) & 255, (design.seed >>> 8) & 255, design.seed & 255, design.finishId];
   if (design.paletteId === null) for (const stop of design.customStops!) { const v = parseInt(stop.slice(1), 16); bytes.push(v >>> 16, (v >>> 8) & 255, v & 255); }
@@ -80,6 +83,7 @@ export function encodeFrameCode(design: DesignConfig, look: LookManifest, finish
     const rgb = parseInt(bgColor.slice(1), 16);
     bytes.push(4, 4, rgb >>> 16, (rgb >>> 8) & 255, rgb & 255, bgMix);
   }
+  if (overlay) bytes.push(6, 5, overlay.id, overlay.amount, overlay.scale, overlay.edges, overlay.motion);
   const crc = crc16Ccitt(new Uint8Array(bytes)); bytes.push(crc >>> 8, crc & 255);
   return 'WF1-' + base32(bytes).match(/.{1,4}/g)!.join('-');
 }
@@ -137,6 +141,10 @@ export function decodeFrameCode(code: string, lookup: ManifestLookup): DecodeFra
         const mix = read();
         if (mix > 0) { design.grade.backgroundColor = bgHex; design.grade.backgroundMix = mix; }
       }
+      else if (tag === 6) {
+        if (length !== 5) throw new Error('Invalid overlay extension');
+        design.grade.overlay = { id: read() as OverlayConfig['id'], amount: read(), scale: read(), edges: read(), motion: read() };
+      }
       at = end; // Unknown TLVs are intentionally skipped.
     }
     validateDesign(design, look, finish);
@@ -166,7 +174,7 @@ export function buildRecipeV1(o: RecipeOptions): RecipeV1 & { readonly shareCode
       palette: { id: d.paletteId, slug: d.paletteId === null ? null : palette.slug, stops: [...(d.paletteId === null ? d.customStops! : palette.stops)] },
       params: Object.fromEntries(look.params.map((p, i) => [p.key, d.lookParams[i]!])),
       finish: { id: finish.id, slug: finish.slug, version: finish.version, params: Object.fromEntries(finish.params.map((p, i) => [p.key, d.finishParams[i] ?? p.defaultQuant])) },
-      motion: { speed: d.speed, complexity: d.complexity ?? 128 }, grade: { ...d.grade } },
+      motion: { speed: d.speed, complexity: d.complexity ?? 128 }, grade: structuredClone(d.grade) },
     output: { width: out.width, height: out.height, fps: { ...out.fps }, frames, exactDurationSec: computeExactDuration(frames, out.fps), codec: o.codec ?? (out.format === 'png' ? 'png' : 'unknown'), bitrate: out.bitrate, container: out.format },
     shareCode: encodeFrameCode(d, look, finish), createdAt: o.createdAt ?? new Date().toISOString(),
     rights: { engine: 'Apache-2.0', presets: 'CC0-1.0', outputs: 'worshipframes-output-grant-1.0' } };
@@ -219,6 +227,7 @@ function assertRecipeShareCode(code: string, d: RecipeV1['design'], lookup: Mani
       d.motion.speed !== config.speed || (d.motion.complexity ?? 128) !== config.complexity ||
       GRADE_KEYS.some(key => d.grade[key] !== config.grade[key]) || d.grade.lyricZone !== config.grade.lyricZone ||
       d.grade.cameraSafe !== config.grade.cameraSafe ||
+      (['id', 'amount', 'scale', 'edges', 'motion'] as const).some(k => d.grade.overlay?.[k] !== config.grade.overlay?.[k]) ||
       (d.grade.backgroundMix ?? 0) !== (config.grade.backgroundMix ?? 0) ||
       ((d.grade.backgroundMix ?? 0) > 0 && (d.grade.backgroundColor ?? '#000000').toUpperCase() !== (config.grade.backgroundColor ?? '#000000').toUpperCase())) {
     throw new Error('Recipe share code does not match the design');

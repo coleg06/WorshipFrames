@@ -97,7 +97,7 @@ const VISUAL_QC_KEEP_IDS = new Set<number>([
   103, 107, 109, 113, 116, 125, 128, 129, 162, 170, 193, 218, 220, 235, 244,
 ]);
 
-/** Visually verified v2 ground-up shader rebuilds (preserving immutable IDs and slugs). */
+/** Visually verified shader rebuilds (preserving immutable IDs and slugs). */
 const REBUILT_LOOKS_BY_ID = new Map<number, LookManifest>(
   [
     ...WAVE_REBUILD_STAINED_GLASS_LOOKS,
@@ -106,7 +106,7 @@ const REBUILT_LOOKS_BY_ID = new Map<number, LookManifest>(
     ...WAVE_REBUILD_MILESTONE_F_LOOKS,
   ].map((look): [number, LookManifest] => [
     look.id,
-    Object.freeze({ ...look, version: 2, featured: true, archived: false }),
+    Object.freeze({ ...look, version: Math.max(2, look.version), featured: true, archived: false }),
   ]),
 );
 

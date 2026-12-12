@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { ALPINE_LAKE, MISTY_RIDGES, MOUNTAIN_LAKE } from './skies.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -373,192 +374,6 @@ const NAT_LIB = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 117 — Misty Mountain Ridges
-// ---------------------------------------------------------------------------
-const MISTY_MOUNTAIN_RIDGES = glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float peakH = u_p.x;
-    float fogDens = u_p.y;
-    float ridgeScale = u_p.z;
-    float skyGlow = u_p.w;
-
-    vec3 cZenith = natLiftStop(natMixLab(u_pal[0], u_pal[1], 0.34), 0.19, 1.08);
-    vec3 cMidSky = natLiftStop(u_pal[1], 0.34, 1.14);
-    vec3 cHorizon = natLiftStop(u_pal[2], 0.47, 1.14);
-    vec3 cGlow = natLiftStop(u_pal[3], 0.64, 1.06);
-
-    vec2 sunPos = vec2(0.16 * sin(u_seed.z * 0.5) + 0.14, 0.30);
-    float skyY = clamp((fragNorm.y - 0.16) / 0.84, 0.0, 1.0);
-    vec3 col = natTwilightSky(uv, skyY, sunPos, skyGlow, 0.90, cZenith, cMidSky, cHorizon, cGlow, 0);
-
-    float stars = natStars(uv, 0.52, u_theta * u_wind);
-    col += cGlow * stars * smoothstep(0.56, 0.94, fragNorm.y) * 0.28;
-
-    float px = max(1.5 / u_resolution.y, 0.0022);
-    vec3 valleyMistBase = natMixLab(cMidSky, cHorizon, 0.54);
-    vec3 valleyMistWarm = natMixLab(cHorizon, cGlow, 0.52);
-    float sunAlign = exp(-pow((uv.x - sunPos.x) * 1.35, 2.0));
-
-    // 6 receding dramatic alpine mountain ranges wrapped in volumetric valley mist
-    for (int i = 0; i < 6; i++) {
-      float fi = float(i);
-      float depth = 1.0 - fi / 5.0;
-      float freq = ridgeScale * mix(0.26, 0.58, depth);
-      float x = uv.x * freq + u_seed.x * 0.35 + fi * 4.73;
-
-      vec2 rd = natAlpineRidgeD(x, u_complexity, 701 + i * 53);
-      // Grand framing: soaring left & right alpine massifs with a misty central valley pass
-      float wings = smoothstep(0.14, 0.94, abs(uv.x - sunPos.x * 0.5)) * (0.12 - 0.05 * depth);
-      float valleyPass = 0.08 * depth * sunAlign;
-      float baseLine = mix(0.05, 0.36, depth) + wings - valleyPass;
-      float ridgeY = baseLine + peakH * mix(0.48, 1.04, depth) * (rd.x - 0.12);
-
-      vec3 mistCol = mix(valleyMistBase, valleyMistWarm, 0.32 + 0.58 * sunAlign * depth);
-
-      float distCrest = abs(fragNorm.y - (ridgeY + 0.018));
-      if (distCrest < 0.20 && fogDens > 0.005) {
-        vec2 mp = vec2(uv.x * (1.2 + 0.55 * depth), fragNorm.y * 4.2) + vec2(fi * 2.3, u_seed.y * 0.3);
-        float mistN = 0.5 + 0.5 * natTileFbm(mp, ivec2(4, 4), vec2(1.0, 0.0), 2, 911 + i * 37);
-        float mistCloud = exp(-distCrest * mix(14.0, 24.0, 1.0 - depth)) * (0.42 + 0.58 * mistN) * fogDens;
-        col += mistCol * mistCloud * (0.14 + 0.16 * depth) * (0.65 + 0.35 * skyGlow);
-      }
-
-      if (fragNorm.y < ridgeY + px) {
-        float mask = 1.0 - smoothstep(ridgeY - px, ridgeY + px, fragNorm.y);
-        float below = max(ridgeY - fragNorm.y, 0.0);
-
-        vec2 flankP = vec2(uv.x * (4.5 + 3.5 * u_complexity) + below * 3.8 + fi * 3.1, fragNorm.y * 9.5);
-        float flank = 0.5 + 0.5 * natFbm(flankP, 3, 1201 + i * 19);
-        float shoulder = exp(-below * 34.0) * clamp(0.5 + rd.y * 0.55, 0.0, 1.0);
-
-        vec3 nearRock = natMixLab(u_pal[0], cZenith, 0.24 + 0.22 * flank);
-        vec3 midRock = natMixLab(cZenith, cMidSky, 0.30 + 0.34 * flank);
-        vec3 rockCol = mix(nearRock, midRock, smoothstep(0.0, 0.85, depth));
-        rockCol = natMixLab(rockCol, cHorizon, shoulder * 0.30 * (0.4 + 0.6 * depth));
-
-        float aerial = clamp((1.0 - exp(-depth * (1.05 + 1.45 * fogDens))) * 0.80, 0.0, 0.85);
-        float valleyFog = exp(-below * (7.5 + 7.0 * (1.0 - depth))) * (0.24 + 0.34 * fogDens);
-        vec3 mtnCol = natMixLab(rockCol, mistCol, clamp(aerial + valleyFog * 0.42, 0.0, 0.88));
-
-        float rim = exp(-below * 135.0) * (0.35 + 0.65 * sunAlign) * (0.30 + 0.70 * depth);
-        mtnCol += cGlow * rim * 0.25 * skyGlow;
-        col = mix(col, mtnCol, mask);
-      }
-    }
-
-    if (fragNorm.y < 0.32) {
-      float lowMist = 0.5 + 0.5 * natTileFbm(vec2(uv.x * 1.4, fragNorm.y * 5.0) + u_seed.xy * 0.2, ivec2(4, 4), vec2(1.0, 0.0), 2, 1501);
-      float lowBand = exp(-fragNorm.y * 9.0) * fogDens * (0.35 + 0.65 * lowMist);
-      col = mix(col, natMixLab(cMidSky, cHorizon, 0.48) * 0.64, clamp(lowBand * 0.54, 0.0, 0.56));
-    }
-
-    return natFinish(col, 0.105, 0.174);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 118 — Mountain Lake Reflection
-// ---------------------------------------------------------------------------
-const MOUNTAIN_LAKE_REFLECTION = glsl`
-  vec3 mlrUpperScene(vec2 uv, float hNorm, vec2 sunPos, float mistAmt, vec3 cZenith, vec3 cMidSky, vec3 cHorizon, vec3 cGlow) {
-    vec3 col = natTwilightSky(uv, hNorm, sunPos, 0.95, 0.88, cZenith, cMidSky, cHorizon, cGlow, 40);
-    float px = max(1.6 / u_resolution.y, 0.0024);
-    vec3 hazeCol = natMixLab(cMidSky, cHorizon, 0.52);
-    float sunAlign = exp(-pow((uv.x - sunPos.x) * 1.45, 2.0));
-
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      float depth = 1.0 - fi / 3.0;
-      float freq = mix(0.52, 1.05, depth);
-      float x = uv.x * freq + u_seed.x * 0.29 + fi * 4.31;
-
-      vec2 rd = natAlpineRidgeD(x, u_complexity, 1601 + i * 47);
-      float passDip = 0.24 * sunAlign * (0.45 + 0.55 * (1.0 - depth));
-      float wings = smoothstep(0.15, 0.95, abs(uv.x - sunPos.x)) * (0.18 - 0.10 * depth);
-      float baseH = mix(0.0, 0.14, depth) + wings - passDip;
-      float ridgeH = max(0.0, baseH + mix(0.30, 0.52, depth) * rd.x);
-
-      if (hNorm < ridgeH + px) {
-        float mask = 1.0 - smoothstep(ridgeH - px, ridgeH + px, hNorm);
-        float below = max(ridgeH - hNorm, 0.0);
-
-        vec2 flankP = vec2(uv.x * (4.2 + 3.0 * u_complexity) - below * 3.5 + fi * 2.7, hNorm * 10.0);
-        float flank = 0.5 + 0.5 * natFbm(flankP, 2, 1801 + i * 29);
-        float shoulder = exp(-below * 30.0) * clamp(0.5 - rd.y * 0.55, 0.0, 1.0);
-
-        vec3 baseRock = natMixLab(u_pal[0], cMidSky, 0.15 + 0.20 * depth + 0.14 * flank);
-        baseRock = natMixLab(baseRock, cHorizon, shoulder * 0.34 * (0.35 + 0.65 * depth));
-
-        float fogF = clamp((1.0 - exp(-depth * (1.05 + 1.15 * mistAmt))) * 0.72, 0.0, 0.78);
-        vec3 mtnCol = natMixLab(baseRock, hazeCol, fogF);
-
-        float rim = exp(-below * 95.0) * sunAlign * (0.3 + 0.7 * depth);
-        mtnCol += cGlow * rim * 0.18;
-        col = mix(col, mtnCol, mask);
-      }
-    }
-
-    if (hNorm < 0.28) {
-      float shoreN = 0.5 + 0.5 * natTileFbm(vec2(uv.x * 1.5, hNorm * 5.5) + u_seed.xy * 0.2, ivec2(4, 4), vec2(1.0, 0.0), 2, 2111);
-      float shoreFog = exp(-hNorm * 12.0) * mistAmt * (0.45 + 0.55 * shoreN);
-      col = mix(col, natMixLab(cHorizon, cGlow, 0.42), clamp(shoreFog * 0.52, 0.0, 0.56));
-    }
-    return col;
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float waterline = u_p.x;
-    float rippleScale = u_p.y;
-    float shimmer = u_p.z;
-    float mistAmt = u_p.w;
-
-    vec3 cZenith = natLiftStop(natMixLab(u_pal[0], u_pal[1], 0.34), 0.18, 1.08);
-    vec3 cMidSky = natLiftStop(u_pal[1], 0.36, 1.14);
-    vec3 cHorizon = natLiftStop(u_pal[2], 0.47, 1.16);
-    vec3 cGlow = natLiftStop(u_pal[3], 0.66, 1.06);
-
-    vec2 sunPos = vec2(0.06 * sin(u_seed.z), 0.15);
-    float yRel = fragNorm.y - waterline;
-
-    if (yRel >= 0.0) {
-      float hNorm = clamp(yRel / max(1.0 - waterline, 0.05), 0.0, 1.0);
-      vec3 sky = mlrUpperScene(uv, hNorm, sunPos, mistAmt, cZenith, cMidSky, cHorizon, cGlow);
-      float stars = natStars(uv, 0.38, u_theta * u_wind);
-      sky += cGlow * stars * smoothstep(0.55, 0.94, hNorm) * 0.24;
-      return natFinish(sky, 0.105, 0.174);
-    }
-
-    float dist = max(-yRel / max(waterline, 0.05), 0.002);
-    float zPersp = 1.0 / (dist + 0.12);
-    vec2 wp = vec2(uv.x * zPersp * 0.48, zPersp * 0.52) * (rippleScale * 0.075);
-
-    vec3 wd = natTileFbmD(wp, ivec2(6, 6), vec2(1.0, 1.0), 3, 2201);
-    vec2 grad = wd.yz;
-
-    float rippleAmp = (0.014 + 0.042 * dist) * mix(0.65, 1.25, u_complexity);
-    vec2 reflUv = uv + vec2(grad.x * rippleAmp * 0.72, 0.0);
-    float reflH = clamp(dist * 1.06 + grad.y * rippleAmp * 0.88, 0.0, 1.0);
-    vec3 refl = mlrUpperScene(reflUv, reflH, sunPos, mistAmt, cZenith, cMidSky, cHorizon, cGlow);
-
-    float fresnel = clamp(0.36 + 0.58 * pow(1.0 - dist, 2.0), 0.24, 0.94);
-    vec3 deepWater = natMixLab(u_pal[0], cMidSky, 0.30 + 0.16 * (1.0 - dist));
-    vec3 water = mix(deepWater, refl * 0.86, fresnel);
-
-    float pathWidth = mix(0.28, 0.46, dist);
-    float sunCorridor = exp(-pow((uv.x - sunPos.x) / pathWidth, 2.0));
-    float facetTilt = smoothstep(0.08, 0.58, abs(grad.y) * 0.85 + 0.35 * wd.x);
-    float glint = pow(clamp(0.45 + 0.55 * grad.y + 0.35 * wd.x, 0.0, 1.0), mix(3.2, 5.5, u_complexity));
-    float broadGlow = sunCorridor * (0.28 + 0.72 * smoothstep(0.0, 0.18, dist));
-    water += natMixLab(cHorizon, cGlow, 0.65) * broadGlow * (0.14 + 0.32 * facetTilt + 0.46 * glint) * shimmer;
-
-    float seamMist = exp(-dist * 16.0) * (0.25 + 0.40 * mistAmt);
-    water = mix(water, natMixLab(cHorizon, cGlow, 0.36) * 0.72, seamMist * 0.45);
-
-    return natFinish(water, 0.105, 0.174);
-  }
-`;
-
-// ---------------------------------------------------------------------------
 // 119 — Aurora Over Peaks
 // ---------------------------------------------------------------------------
 const AURORA_OVER_PEAKS = glsl`
@@ -734,108 +549,6 @@ const DAWN_CANYON_HORIZON = glsl`
     }
 
     return natFinish(col, 0.105, 0.174);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 186 — Alpine Lake Mirror
-// ---------------------------------------------------------------------------
-const ALPINE_LAKE_MIRROR = glsl`
-  vec3 almUpperScene(vec2 uv, float hNorm, float relief, float mistAmt, vec3 cZenith, vec3 cCobalt, vec3 cEmerald, vec3 cMint) {
-    vec2 glowPos = vec2(0.0, 0.22);
-    vec3 col = natTwilightSky(uv, hNorm, glowPos, 0.82, 0.78, cZenith, cCobalt, cEmerald, cMint, 120);
-    float px = max(1.6 / u_resolution.y, 0.0024);
-    vec3 tarnMist = natMixLab(cCobalt, cMint, 0.48);
-    float absX = abs(uv.x);
-    float centerBell = exp(-uv.x * uv.x * 2.8);
-
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      float depth = 1.0 - fi / 3.0;
-      float x = uv.x * mix(0.65, 1.25, depth) + u_seed.x * 0.27 + fi * 3.73;
-
-      vec2 rd = natAlpineRidgeD(x, u_complexity, 4301 + i * 53);
-      float wings = smoothstep(0.14, 0.92, absX) * (0.30 - 0.18 * depth);
-      float centralMassif = centerBell * 0.26 * depth;
-      float ridgeH = max(0.0, wings + centralMassif + relief * mix(0.75, 1.38, depth) * rd.x);
-
-      if (hNorm < ridgeH + px) {
-        float mask = 1.0 - smoothstep(ridgeH - px, ridgeH + px, hNorm);
-        float below = max(ridgeH - hNorm, 0.0);
-
-        vec2 flankP = vec2(uv.x * (4.8 + 3.5 * u_complexity) + below * 4.0 + fi * 2.3, hNorm * 12.0);
-        float flank = 0.5 + 0.5 * natFbm(flankP, 2, 4507 + i * 19);
-        float snowPatch = smoothstep(0.45, 0.78, flank) * exp(-below * 10.0) * (0.4 + 0.6 * depth);
-
-        vec3 rock = natMixLab(u_pal[0], cCobalt, 0.16 + 0.22 * depth + 0.12 * flank);
-        rock = natMixLab(rock, cEmerald, 0.16 * (1.0 - depth));
-        rock += cMint * snowPatch * 0.14;
-
-        float aerial = clamp((1.0 - exp(-depth * (1.0 + 1.25 * mistAmt))) * 0.72, 0.0, 0.78);
-        vec3 mtnCol = natMixLab(rock, tarnMist, aerial);
-
-        float rim = exp(-below * 115.0) * (0.4 + 0.6 * depth);
-        mtnCol += cMint * rim * 0.22;
-        col = mix(col, mtnCol, mask);
-      }
-    }
-
-    if (hNorm < 0.28) {
-      float mN = 0.5 + 0.5 * natTileFbm(vec2(uv.x * 1.45, hNorm * 5.5) + u_seed.xy * 0.2, ivec2(4, 4), vec2(1.0, 0.0), 2, 4703);
-      float coveMist = exp(-hNorm * 12.0) * mistAmt * (0.42 + 0.58 * mN);
-      col = mix(col, tarnMist, clamp(coveMist * 0.52, 0.0, 0.55));
-    }
-    return col;
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float relief = u_p.x;
-    float reflStr = u_p.y;
-    float rippleAmt = u_p.z;
-    float mistAmt = u_p.w;
-
-    vec3 cZenith = natLiftStop(natMixLab(u_pal[0], u_pal[2], 0.34), 0.18, 1.08);
-    vec3 cCobalt = natLiftStop(u_pal[2], 0.38, 1.14);
-    vec3 cEmerald = natLiftStop(u_pal[1], 0.42, 1.14);
-    vec3 cMint = natLiftStop(u_pal[3], 0.66, 1.06);
-
-    float waterline = 0.44;
-    float yRel = fragNorm.y - waterline;
-
-    if (yRel >= 0.0) {
-      float hNorm = clamp(yRel / (1.0 - waterline), 0.0, 1.0);
-      vec3 upper = almUpperScene(uv, hNorm, relief, mistAmt, cZenith, cCobalt, cEmerald, cMint);
-      float stars = natStars(uv, 0.48, u_theta * u_wind);
-      upper += cMint * stars * smoothstep(0.46, 0.92, hNorm) * 0.26;
-      return natFinish(upper, 0.105, 0.174);
-    }
-
-    float dist = max(-yRel / waterline, 0.002);
-    float zPersp = 1.0 / (dist + 0.13);
-    vec2 wp = vec2(uv.x * zPersp * 0.45, zPersp * 0.46);
-
-    vec3 wd = natTileFbmD(wp, ivec2(6, 6), vec2(1.0, 1.0), 3, 4801);
-    vec2 grad = wd.yz;
-
-    float amp = rippleAmt * (0.018 + 0.068 * dist) * mix(0.65, 1.25, u_complexity);
-    vec2 rUv = uv + vec2(grad.x * amp * 0.85, 0.0);
-    float rH = clamp(dist * 1.05 + grad.y * amp * 1.10, 0.0, 1.0);
-    vec3 refl = almUpperScene(rUv, rH, relief, mistAmt, cZenith, cCobalt, cEmerald, cMint);
-
-    vec3 deepTarn = natMixLab(u_pal[0], cEmerald, 0.30 + 0.18 * (1.0 - dist));
-    float fresnel = clamp(reflStr * (0.46 + 0.50 * pow(1.0 - dist, 1.7)), 0.15, 0.94);
-    vec3 water = mix(deepTarn, refl * 0.88, fresnel);
-
-    float waveGlint = smoothstep(0.05, 0.55, abs(grad.y) * 0.8 + 0.3 * wd.x) * smoothstep(0.0, 0.22, dist);
-    water += natMixLab(cCobalt, cMint, 0.65) * waveGlint * rippleAmt * (0.14 + 0.18 * exp(-uv.x * uv.x * 1.8));
-
-    if (dist < 0.32) {
-      float wMistN = 0.5 + 0.5 * natTileFbm(vec2(uv.x * 1.6, dist * 4.0) + u_seed.xy * 0.15, ivec2(4, 4), vec2(1.0, 0.0), 2, 4931);
-      float shoreMist = exp(-dist * 14.0) * mistAmt * (0.4 + 0.6 * wMistN);
-      water = mix(water, natMixLab(cCobalt, cMint, 0.44) * 0.72, shoreMist * 0.46);
-    }
-
-    return natFinish(water, 0.105, 0.174);
   }
 `;
 
@@ -1350,6 +1063,8 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   {
     ...BASE_NATURE_LOOK,
     id: 117,
+    version: 3,
+    nativeWinding: 1,
     slug: 'misty-mountain-ridges',
     name: 'Misty Mountain Ridges',
     family: 'form',
@@ -1361,12 +1076,14 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('ridge-scale', 'Ridge Scale', 1.3, 5.5, 2.6, false),
       param('sky-glow', 'Sky Glow', 0.14, 1, 0.76, false),
     ],
-    fragmentSource: NAT_LIB + MISTY_MOUNTAIN_RIDGES,
+    fragmentSource: MISTY_RIDGES,
     tags: ['landscape', 'mountains', 'fog', 'stars', 'nature'],
   },
   {
     ...BASE_NATURE_LOOK,
     id: 118,
+    version: 3,
+    nativeWinding: 1,
     slug: 'mountain-lake-reflection',
     name: 'Mountain Lake Reflection',
     family: 'form',
@@ -1378,7 +1095,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('shimmer', 'Shimmer', 0, 1, 0.76, false),
       param('mist', 'Mist', 0, 1, 0.58, false),
     ],
-    fragmentSource: NAT_LIB + MOUNTAIN_LAKE_REFLECTION,
+    fragmentSource: MOUNTAIN_LAKE,
     tags: ['landscape', 'mountains', 'lake', 'reflection', 'nature'],
   },
   {
@@ -1418,6 +1135,8 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   {
     ...BASE_NATURE_LOOK,
     id: 186,
+    version: 3,
+    nativeWinding: 1,
     slug: 'alpine-lake-mirror',
     name: 'Alpine Lake Mirror',
     family: 'form',
@@ -1429,7 +1148,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('ripple', 'Surface ripple', 0.1, 1, 0.52, false),
       param('mist', 'Shore mist', 0.15, 1, 0.65, false),
     ],
-    fragmentSource: NAT_LIB + ALPINE_LAKE_MIRROR,
+    fragmentSource: ALPINE_LAKE,
     tags: ['nature', 'mountains', 'water', 'lake'],
   },
   {

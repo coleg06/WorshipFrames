@@ -112,10 +112,10 @@ const FINISH_PARAMS: Readonly<Record<number, readonly number[]>> = {"0":[],"1":[
 
 const LOOK_VERSIONS: Readonly<Record<number, number>> = {
   3: 2, 6: 2, 7: 2, 10: 2,
-  38: 2, 111: 2, 114: 2, 117: 2, 118: 2, 119: 2,
+  34: 2, 38: 2, 103: 2, 111: 2, 114: 2, 117: 3, 118: 3, 119: 2,
   141: 2, 142: 2, 144: 2, 148: 2, 151: 2,
-  186: 2, 188: 2, 189: 2, 190: 2, 196: 2, 197: 2, 198: 2, 200: 2,
-  215: 2, 223: 2, 224: 2, 253: 2, 300: 2,
+  186: 3, 188: 2, 189: 2, 190: 2, 196: 2, 197: 2, 198: 2, 200: 2,
+  215: 2, 223: 2, 224: 2, 253: 2, 300: 2, 318: 2, 327: 2, 329: 2,
 };
 
 // Authored Sunday combinations, not a Cartesian product. IDs and revisions persist.
@@ -247,7 +247,7 @@ export const CURATED_PRESETS: readonly CuratedPreset[] = Object.freeze(themes.ma
   Object.assign(design, { seed: 3141592653, paletteId, finishId, speed, complexity, lookParams: [...LOOK_PARAMS[lookId]!], finishParams: [...FINISH_PARAMS[finishId]!] });
   design.grade = { exposure:128, contrast:128, saturation:128, warmth:128, lyricRoom:192, lyricZone:'center', grain:0, vignette:0, cameraSafe:true };
   Object.freeze(design.lookParams); Object.freeze(design.finishParams); Object.freeze(design.grade);
-  return Object.freeze({ recipeId, revision: 1, title, category, tags: Object.freeze([category,...tags.split(',')]),
+  return Object.freeze({ recipeId, revision: [34, 103, 117, 118, 186, 318, 327, 329].includes(lookId) ? 2 : 1, title, category, tags: Object.freeze([category,...tags.split(',')]),
     lookId, lookVersion, paletteId, finishId, finishVersion,
     recommendedDurationSec: 20, design: Object.freeze(design),
     provenance: Object.freeze({ author: 'Beam Networks', license: 'CC0-1.0', origin: 'original' } as const) });

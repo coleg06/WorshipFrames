@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { ATMOSPHERE } from './atmosphere.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -101,19 +102,21 @@ const LIQUID_MESH = COLOR_AND_MOTION + glsl`
   }
 `;
 
-const RADIAL_HALO = COLOR_AND_MOTION + glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = TAU * waveCycle();
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    vec2 center = vec2(0.05*cos(theta + u_seed.x), (u_p.x - 0.5)*view.y);
-    vec2 p = (uv - center) / vec2(0.72 + 0.28*view.x, 1.0);
-    float radius = u_p.y * (1.0 + 0.18*u_p.w*sin(theta));
-    float r = length(p) / radius;
-    float core = exp(-pow(r, u_p.z));
-    float rim = waveBell((r - 0.83 - 0.07*cos(theta)) / 0.20);
-    float scatter = waveBell(r*0.56);
-    return wavePalette(0.06 + 0.79*core + 0.14*u_complexity*rim,
-                       0.04 + 0.58*core + 0.19*u_complexity*rim + 0.12*scatter, 0.03, frame);
+const RADIAL_HALO = ATMOSPHERE + glsl`
+  vec3 renderLook(vec2 uv, vec2 fn) {
+    float t = u_theta*u_osc;
+    vec2 center = vec2(0.5+0.21*sin(u_seed.x), u_p.x+0.055*cos(u_seed.y));
+    vec2 offset = airWind(t)*vec2(0.056,0.024);
+    vec2 p = (fn-center-offset)*vec2(u_resolution.x/u_resolution.y,1.0);
+    float radius = u_p.y*(1.0+0.16*u_p.w*sin(t+u_seed.z));
+    float air = airCloud(p*3.0+u_seed.zw+0.26*airWind(t));
+    float r = length(p)/radius;
+    float core = exp(-pow(r,u_p.z));
+    float halo = exp(-abs(r-0.88)*8.3);
+    vec3 col = u_pal[0]+u_pal[1]*exp(-0.92*r);
+    col += u_pal[2]*0.20*core*exp2(air*1.5);
+    col += u_pal[3]*(0.028+0.049*u_complexity)*halo;
+    return airExpose(col,fn);
   }
 `;
 
@@ -175,23 +178,20 @@ const HORIZON_BAND = COLOR_AND_MOTION + glsl`
   }
 `;
 
-const VELVET_VIGNETTE = COLOR_AND_MOTION + glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = TAU * waveCycle();
-    vec2 p = 2.0*(frame - 0.5);
-    float swell = 1.0 + 0.11*sin(theta + u_seed.x);
-    vec2 shape = p * vec2(1.0, 1.28) / (u_p.y*swell);
-    float center = exp(-dot(shape, shape));
-    vec2 corner = vec2(u_p.z, 0.91);
-    vec2 d = (p - corner) * vec2(1.05, 0.82);
-    vec2 e = (p + corner) * vec2(0.83, 1.1);
-    float ambient = exp(-dot(d,d)*2.2);
-    float opposite = exp(-dot(e,e)*2.7);
-    float edge = (1.0 - center) * (0.15 + 0.75*u_p.x);
-    float energy = 0.16 + 0.30*center*(1.0 - 0.65*u_p.x)
-                 + edge*(0.55*ambient + (0.24 + 0.40*u_complexity)*opposite);
-    return wavePalette(0.11 + edge*(0.63*ambient + 0.55*opposite) + 0.12*center,
-                       energy, u_p.w, frame);
+const VELVET_VIGNETTE = ATMOSPHERE + glsl`
+  vec3 renderLook(vec2 uv, vec2 fn) {
+    float t = u_theta*u_osc;
+    vec2 p = airFrame(fn);
+    vec2 shift = vec2(0.34,0.26)*sin(u_seed.zw);
+    vec2 d = (p-shift-0.09*airWind(t))/u_p.y;
+    float nap = airCloud(p*vec2(2.6,1.9)+u_seed.xy+0.35*airWind(t));
+    float key = exp(-dot(d,d)*(3.0+5.0*u_p.x)+nap*1.45);
+    vec2 corner = p-vec2(u_p.z,0.32*cos(u_seed.y));
+    float fill = exp(-dot(corner,corner)*5.4-1.2*nap);
+    vec3 velvet = mix(u_pal[1],u_pal[2],0.5+0.48*sin(t+u_seed.y));
+    vec3 col = u_pal[0]+velvet*(0.016+key*0.15);
+    col += mix(u_pal[2],u_pal[3],u_p.w)*fill*(0.038+0.052*u_complexity);
+    return airExpose(col,fn);
   }
 `;
 
@@ -650,7 +650,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 103, slug: 'radial-halo-gradient', name: 'Radial Halo Gradient',
+    id: 103, version: 2, slug: 'radial-halo-gradient', name: 'Radial Halo Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 43,
     params: [
       param('center-height', 'Center Height', 0.12, 0.88, 0.62, true),
@@ -702,7 +702,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 107, slug: 'velvet-vignette-gradient', name: 'Velvet Vignette Gradient',
+    id: 107, version: 2, slug: 'velvet-vignette-gradient', name: 'Velvet Vignette Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 39,
     params: [
       param('vignette-depth', 'Vignette Depth', 0.10, 1, 0.75, true),

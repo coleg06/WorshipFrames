@@ -17,20 +17,11 @@
  * is `1.0 / u_pxScale` render pixels.
  */
 
+import { NONE_SOURCE } from './none.js';
 import { WAVE_EXTRA_FINISHES } from './wave-extra.js';
 export { WAVE_EXTRA_FINISHES };
 import type { FinishManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from '../looks/shared.js';
-
-// ---------------------------------------------------------------------------
-// 0 · None
-// ---------------------------------------------------------------------------
-
-const NONE_SOURCE = glsl`
-  vec3 applyFinish(sampler2D u_tex, vec2 fragNorm, vec2 uv) {
-    return texture(u_tex, fragNorm).rgb;
-  }
-`;
 
 // ---------------------------------------------------------------------------
 // 1 · Reeded Glass

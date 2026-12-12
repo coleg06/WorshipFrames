@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 export { ENGINE_VERSION } from './version.js';
 export * from './types.js';
+export * from './overlays.js';
 export * from './loop/index.js';
 export * from './glsl/stdlib.js';
 export * from './renderer/webgl-renderer.js';

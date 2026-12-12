@@ -3,7 +3,7 @@
 
 /**
  * Neon Creative Studio — Wave: Optical Prism, Frosted Glass & Architectural Light
- * Placeholder IDs 321–328.
+ * Looks 313–320.
  *
  * Eight optical-physics Looks filling 100% of the canvas with rich, luminous,
  * high-chroma jewel atmospheres, OKLab perceptual color blending, chromatic
@@ -15,6 +15,7 @@
  *   - Byte-exact loop closure (phase 0 === phase 1) and exact zero-speed freeze.
  */
 
+import { ACRYLIC, BOKEH_CURTAIN, DICHROIC, NAVE } from './optics.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -118,7 +119,7 @@ const OPTICAL_KIT = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 321 · Chromatic Caustic Pool
+// 313 · Chromatic Caustic Pool
 // ---------------------------------------------------------------------------
 
 const CHROMATIC_CAUSTIC_POOL_SOURCE = glsl`
@@ -209,7 +210,7 @@ const CHROMATIC_CAUSTIC_POOL_SOURCE = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 322 · Reeded Cathedral Glass
+// 314 · Reeded Cathedral Glass
 // ---------------------------------------------------------------------------
 
 const REEDED_CATHEDRAL_GLASS_SOURCE = glsl`
@@ -304,92 +305,7 @@ const REEDED_CATHEDRAL_GLASS_SOURCE = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 323 · Dichroic Light Planes
-// ---------------------------------------------------------------------------
-
-const DICHROIC_LIGHT_PLANES_SOURCE = glsl`
-  float dlpSlabSdf(vec2 p, vec2 halfSize) {
-    vec2 q = abs(p) - halfSize;
-    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float t = u_theta * u_osc;
-    float baseTilt = u_p.x;
-    float blurBase = u_p.y;
-    float prismEdgeAmt = u_p.z;
-    float iridAmt = u_p.w;
-
-    vec3 gel1 = ogGel(u_pal[1]);
-    vec3 gel2 = ogGel(ogSplitHue(u_pal[1], u_pal[2], 1.2));
-    vec3 gel3 = ogGel(u_pal[3]);
-
-    // Deep luxurious ultraviolet-indigo velvet space (rich jewel depth!).
-    vec3 body = ogJewelGround(uv, t);
-    float ambWave = 0.5 + 0.5 * pfbm(uv * 1.35, u_theta, u_R, 3, 1.1, u_seed.xy);
-    body += ogMixLab(gel1, gel2, ambWave) * 0.025;
-
-    vec3 sparkle = vec3(0.0);
-    float overlapCount = 0.0;
-
-    // 5 to 8 giant softly defocused iridescent dichroic glass panels!
-    for (int i = 0; i < 8; i++) {
-      float fi = float(i);
-      float lw = i < 5 ? 1.0 : clamp((u_complexity * 3.0) - float(i - 5), 0.0, 1.0);
-      if (lw <= 0.001) continue;
-
-      float depth = (fi + 0.5) / 8.0;
-      float ang = baseTilt + (fi - 3.5) * 0.15 + 0.08 * sin(t + fi * 1.17);
-      vec2 drift = vec2(
-        (fi - 3.5) * 0.25 + 0.18 * cos(t + fi * 1.37),
-        0.16 * sin(t * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0) + fi * 1.91)
-      );
-
-      vec2 lp = ogRot(ang) * (uv - drift);
-      lp.x += 0.04 * sin(lp.y * 2.1 + t + fi);
-
-      vec2 halfSize = vec2(0.22 + 0.055 * sin(fi * 2.1), 0.96);
-      float d = dlpSlabSdf(lp, halfSize);
-
-      // Authentic multi-plane optical depth-of-field blur.
-      float dof = blurBase * (0.55 + 1.25 * abs(depth - 0.52));
-      float paneMask = 1.0 - smoothstep(-dof * 0.35, dof * 1.35, d);
-
-      // Sweeping Fresnel gradient across the glass sheet (dark jewel core -> glowing rim!).
-      float fresnelFace = 0.24 + 0.76 * smoothstep(-halfSize.x * 0.85, 0.02, d);
-      float sweep = 0.5 + 0.5 * sin(lp.x * 5.0 + lp.y * 1.3 + t + fi * 1.55 * iridAmt);
-      float hueT = fract(depth * 0.82 + sweep * 0.58 * iridAmt);
-
-      vec3 paneCol = hueT < 0.52
-        ? ogMixLab(gel1, gel2, hueT / 0.52)
-        : ogMixLab(gel2, gel3, (hueT - 0.52) / 0.48);
-
-      // Translucent dichroic glass face reflection.
-      body += paneCol * (paneMask * fresnelFace * (0.095 + 0.05 * overlapCount) * lw);
-
-      // Luminous twin-spectrum prism bevel edges (blazing cyan + rose-gold!).
-      float rimW = max(0.012, dof * 0.42);
-      float rimIn  = exp(-pow((d + rimW * 0.55) / rimW, 2.0));
-      float rimOut = exp(-pow((d - rimW * 0.55) / (rimW * 1.15), 2.0));
-      vec3 edgeA = mod(fi, 2.0) < 0.5 ? gel2 : gel1;
-      vec3 edgeB = mod(fi, 2.0) < 0.5 ? gel3 : ogMixLab(gel3, gel2, 0.45);
-
-      body += (edgeA * rimIn * 0.14 + edgeB * rimOut * 0.11) * (prismEdgeAmt * lw);
-      sparkle += (edgeA * rimIn * 0.18 + edgeB * rimOut * 0.22) * (prismEdgeAmt * lw * (0.6 + 0.4 * overlapCount));
-
-      overlapCount = clamp(overlapCount + paneMask * 0.35 * lw, 0.0, 1.6);
-    }
-
-    // Iridescent interference sheen where planes cross in depth.
-    float crossGlow = smoothstep(0.65, 1.45, overlapCount);
-    body += ogMixLab(gel2, gel3, 0.5 + 0.5 * sin(uv.x * 2.2 - t)) * (crossGlow * 0.065);
-
-    return ogExpose(body, sparkle, fragNorm, 0.140, 0.156);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 324 · Anamorphic Prism Bloom
+// 316 · Anamorphic Prism Bloom
 // ---------------------------------------------------------------------------
 
 const ANAMORPHIC_PRISM_BLOOM_SOURCE = glsl`
@@ -488,180 +404,7 @@ const ANAMORPHIC_PRISM_BLOOM_SOURCE = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 325 · Frosted Acrylic Lightbox
-// ---------------------------------------------------------------------------
-
-const FROSTED_ACRYLIC_LIGHTBOX_SOURCE = glsl`
-  float falSegment(vec2 p, vec2 a, vec2 b) {
-    vec2 pa = p - a, ba = b - a;
-    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
-    return length(pa - ba * h);
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float wClock = u_theta * u_wind;
-    float frostR = u_p.x;
-    float barCountF = u_p.y + mix(-1.2, 2.4, u_complexity);
-    int barCount = int(clamp(floor(barCountF + 0.5), 3.0, 10.0));
-    float tilt = u_p.z;
-    float milk = u_p.w;
-
-    vec3 gel1 = ogGel(u_pal[1]); // Electric cobalt
-    vec3 gel2 = ogGel(ogSplitHue(u_pal[1], u_pal[2], 1.2)); // Neon magenta
-    vec3 gel3 = ogGel(u_pal[3]); // Radiant warm gold
-
-    // Deep frosted smoked-acrylic base so LED bars blaze with museum-grade contrast!
-    vec3 deepAcrylic = ogJewelGround(uv, wClock);
-    vec3 body = deepAcrylic * (0.72 + 0.45 * milk);
-
-    // Subtle frosted PMMA micro-diffusion warp.
-    float frostTex = pnoise(uv * 16.0, u_theta, u_R * 0.45, u_seed.xy);
-    vec2 frostedUv = uv + vec2(frostTex, pnoise(uv * 13.0 + 7.3, u_theta, u_R * 0.45, u_seed.zw)) * (0.010 * frostR);
-    vec2 rUv = ogRot(tilt) * frostedUv;
-
-    vec3 sparkle = vec3(0.0);
-
-    for (int i = 0; i < 10; i++) {
-      if (i >= barCount) break;
-      float fi = float(i);
-      float fracI = (fi + 0.5) / float(barCount);
-
-      float laneX = mix(-0.84, 0.84, fracI) + 0.05 * sin(wClock + fi * 1.41);
-      float depthZ = 0.25 + 0.75 * fract(fi * 0.618 + 0.17);
-
-      float lenY = 0.46 + 0.24 * sin(fi * 2.13 + 0.4);
-      float shiftY = 0.09 * cos(wClock + fi * 1.73);
-      float dist = falSegment(rUv, vec2(laneX, -lenY + shiftY), vec2(laneX, lenY + shiftY));
-
-      // Authentic frosted acrylic optical PSF: luminous tube core + wide milky scatter skirt!
-      float sigma = frostR * (0.36 + 0.78 * depthZ);
-      float tubeCore = exp(-pow(dist / max(sigma * 0.34, 0.014), 2.0));
-      float innerHalo = exp(-pow(dist / max(sigma * 0.85, 0.028), 2.0));
-      float milkySkirt = 1.0 / (1.0 + pow(dist / max(sigma * 1.35, 0.045), 2.3));
-
-      // Smooth traveling luminous pulse along each LED bar.
-      float travel = 0.62 + 0.38 * sin(wClock + rUv.y * 2.4 + fi * 1.25);
-
-      // Distinct vivid 3-color LED tube cycle (cobalt, magenta, AND radiant gold!).
-      float mod3 = mod(fi, 3.0);
-      vec3 barCol = mod3 < 0.5 ? gel1 : (mod3 < 1.5 ? gel2 : gel3);
-
-      body += barCol * ((innerHalo * 0.16 + milkySkirt * (0.065 + 0.075 * milk)) * travel);
-      // Glowing diffused LED core shining cleanly through the frosted PMMA sheet!
-      vec3 coreTint = mix(barCol, vec3(1.0, 0.96, 0.92), 0.22);
-      sparkle += coreTint * (tubeCore * (0.28 - 0.09 * milk) * travel);
-    }
-
-    // Subtle frosted acrylic panel bevel refraction around frame edges (zero black lines!).
-    vec2 edgeD = abs(fragNorm - 0.5) * 2.0;
-    float bevel = smoothstep(0.84, 1.0, max(edgeD.x, edgeD.y));
-    body += ogMixLab(gel1, gel3, 0.5 + 0.5 * sin(uv.x * 2.0 + wClock)) * (bevel * 0.045 * (0.4 + milk));
-
-    // Delicate matte acrylic satin grain.
-    body *= 1.0 + frostTex * 0.035 * (0.35 + 0.65 * milk);
-
-    return ogExpose(body, sparkle, fragNorm, 0.142, 0.158);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 326 · Nave Sunbeam Caustics
-// ---------------------------------------------------------------------------
-
-const NAVE_SUNBEAM_CAUSTICS_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float t = u_theta * u_osc;
-    float sunAngle = u_p.x;
-    float mistAmt = u_p.y;
-    float dustAmt = u_p.z;
-    float softness = u_p.w;
-
-    vec3 gelSapphire = ogGel(u_pal[1]);
-    vec3 gelRuby     = ogGel(ogSplitHue(u_pal[1], u_pal[2], 1.2));
-    vec3 gelAmber    = ogGel(u_pal[3]);
-
-    // Deep cathedral twilight sapphire-ruby sanctuary air (strictly periodic in t!).
-    vec3 body = ogJewelGround(uv, t);
-    float mist1 = 0.5 + 0.5 * pfbm(uv * vec2(1.45, 1.15) + vec2(0.0, 0.3), u_theta, u_R, 4, 1.15, u_seed.xy);
-    float mist2 = 0.5 + 0.5 * pfbm(uv * vec2(2.35, 1.75) + vec2(4.2, -2.1), u_theta, u_R * 1.15, 3, 1.12, u_seed.zw);
-
-    // Subtle spatial separation of cool sapphire nave air & warm ruby clerestory glow.
-    float airSplit = smoothstep(-0.85, 0.85, uv.x * 0.7 + uv.y * 0.35);
-    vec3 airGlow = ogMixLab(gelSapphire, gelRuby, airSplit) * (mist1 * 0.048 * mistAmt);
-    body += airGlow;
-
-    // Perspective sunbeam coordinates fanning down from high unseen stained-glass lancets.
-    vec2 beamP = ogRot(sunAngle) * (uv - vec2(0.10, 0.72));
-    float depthAlong = clamp(-beamP.y, 0.0, 1.85);
-    float fanX = beamP.x / (0.66 + 0.56 * depthAlong);
-
-    vec3 sparkle = vec3(0.0);
-    float beamEnergy = 0.0;
-
-    // 7 to 11 dramatic volumetric stained-glass shafts (pure ruby, sapphire, & amber-gold!).
-    for (int i = 0; i < 11; i++) {
-      float fi = float(i);
-      float bw = i < 7 ? 1.0 : clamp((u_complexity * 4.0) - float(i - 7), 0.0, 1.0);
-      if (bw <= 0.001) continue;
-
-      float slot = mix(-1.08, 1.08, (fi + 0.5) / 11.0);
-      float sway = 0.055 * sin(t + fi * 1.27 + 0.4 * u_seed.x);
-      float dx = fanX - (slot + sway);
-
-      float width = (0.062 + 0.072 * softness) * (0.78 + 0.46 * fract(fi * 0.618));
-      float coreShaft = exp(-pow(dx / max(width * 0.65, 0.024), 2.0));
-      float softShaft = exp(-pow(dx / max(width * 1.55, 0.048), 2.0));
-
-      float falloff = smoothstep(0.0, 0.24, depthAlong) * (1.0 - 0.34 * smoothstep(0.85, 1.72, depthAlong));
-      float mistCatch = mix(0.62, 1.55, 0.55 * mist1 + 0.45 * mist2);
-
-      // Gentle refracted stained-glass caustic shimmer inside each sunbeam.
-      float caustic = 0.72 + 0.28 * sin(fanX * 15.0 + depthAlong * 4.2 + t + fi * 1.7);
-      float pulse = 0.76 + 0.24 * cos(t + fi * 1.91);
-
-      float shaft = (coreShaft * 0.72 + softShaft * 0.40) * falloff * mix(1.0, mistCatch, mistAmt) * caustic * pulse * bw;
-
-      // Cleanly grouped stained-glass color shafts (sapphire, ruby, & golden amber!).
-      float mod3 = mod(fi, 3.0);
-      vec3 shaftCol = mod3 < 0.5 ? gelSapphire : (mod3 < 1.5 ? gelRuby : gelAmber);
-
-      body += shaftCol * (shaft * 0.145);
-      sparkle += (mod3 >= 1.5 ? gelAmber : ogMixLab(shaftCol, gelAmber, 0.45)) * (coreShaft * coreShaft * falloff * mistCatch * 0.11 * bw);
-      beamEnergy += shaft;
-    }
-
-    // Glowing volumetric incense dust illuminated inside the sunbeams!
-    body += gelAmber * (mist1 * mist2 * clamp(beamEnergy, 0.0, 1.2) * mistAmt * 0.060);
-
-    // Prominent, magical softly defocused golden & ruby bokeh dust motes drifting in the nave!
-    if (dustAmt > 0.005) {
-      for (int i = 0; i < 24; i++) {
-        float fi = float(i);
-        float dw = i < 14 ? 1.0 : clamp((u_complexity * 10.0) - float(i - 14), 0.0, 1.0);
-        if (dw <= 0.001) continue;
-
-        vec2 h = hash22(vec2(fi + 11.3, 29.7) + u_seed.zw * 0.1);
-        float angle = t + fi * 1.73;
-        vec2 mPos = vec2(
-          (h.x - 0.5) * 1.76 + 0.08 * cos(angle),
-          (h.y - 0.5) * 0.96 + 0.06 * sin(angle + fi)
-        );
-        float rad = mix(0.028, 0.082, fract(h.x * 7.13 + h.y * 2.91));
-        float r = length(uv - mPos) / rad;
-        float bokeh = (1.0 - smoothstep(0.45, 1.15, r)) * 0.72 + exp(-r * r * 2.0) * 0.90;
-        float glint = (0.62 + 0.68 * clamp(beamEnergy, 0.0, 1.2)) * (0.68 + 0.32 * sin(t + fi * 2.31));
-        vec3 moteCol = mod(fi, 3.0) < 1.6 ? gelAmber : (mod(fi, 2.0) < 0.5 ? gelRuby : gelSapphire);
-        body += moteCol * (bokeh * glint * dustAmt * 0.15 * dw);
-        sparkle += gelAmber * (exp(-r * r * 3.2) * glint * dustAmt * 0.24 * dw);
-      }
-    }
-
-    return ogExpose(body, sparkle, fragNorm, 0.142, 0.158);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 327 · Opaline Silk Prism
+// 319 · Opaline Silk Prism
 // ---------------------------------------------------------------------------
 
 const OPALINE_SILK_PRISM_SOURCE = glsl`
@@ -741,126 +484,6 @@ const OPALINE_SILK_PRISM_SOURCE = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 328 · Optical Bokeh Curtain
-// ---------------------------------------------------------------------------
-
-const OPTICAL_BOKEH_CURTAIN_SOURCE = glsl`
-  // Authentic f/1.2 cinema lens bokeh kernel: creamy translucent interior,
-  // crisp spherical-aberration bright ring rim, chromatic fringe, and corner cat's-eye.
-  vec3 obcBokeh(vec2 uv, vec2 center, float radius, float softness, vec3 tint, vec3 fringeTint, out float rimPeak) {
-    rimPeak = 0.0;
-    vec2 d = uv - center;
-    float cRad = length(center);
-    if (cRad > 0.01) {
-      vec2 radialDir = center / cRad;
-      d += radialDir * (dot(d, radialDir) * 0.20 * smoothstep(0.32, 1.05, cRad));
-    }
-    float r = length(d) / max(radius, 0.01);
-    if (r > 1.35 + softness) return vec3(0.0);
-
-    float edgeLo = max(0.05, 0.86 - softness * 0.82);
-    float edgeHi = 1.0 + softness * 0.78;
-    float fill = 1.0 - smoothstep(edgeLo, edgeHi, r);
-    float ringW = max(0.08, 0.11 + softness * 0.42);
-    float ring = exp(-pow((r - 0.86) / ringW, 2.0)) * (1.0 - 0.48 * softness);
-    float fringe = exp(-pow((r - 0.96) / (ringW * 1.2), 2.0));
-    float halo = exp(-r * r * 1.45) * 0.34;
-
-    rimPeak = ring * 0.55 + fringe * 0.42;
-    return tint * (fill * 0.72 + ring * 0.36 + halo) + fringeTint * (fringe * 0.48);
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float phase = u_theta / TAU;
-    float oClock = u_theta * u_osc;
-    float sizeMul = u_p.x;
-    float softness = u_p.y;
-    float rimWarmth = u_p.z;
-    float bgGlow = u_p.w;
-
-    vec3 gelSapphire = ogGel(u_pal[1]);
-    vec3 gelRose     = ogGel(ogSplitHue(u_pal[1], u_pal[2], 1.2));
-    vec3 gelGold     = ogGel(u_pal[3]);
-
-    // Deep luxurious royal-sapphire & plum concert stage atmosphere (strictly periodic in oClock!).
-    vec3 body = ogJewelGround(uv, oClock);
-    float washA = 0.5 + 0.5 * pfbm(uv * 1.3, u_theta, u_R, 3, 1.12, u_seed.xy);
-    float washB = 0.5 + 0.5 * pfbm(uv * 1.8 + vec2(3.1, -2.4), u_theta, u_R * 1.1, 3, 1.1, u_seed.zw);
-    body += (gelSapphire * washA * 0.055 + gelRose * washB * 0.048) * (0.45 + 0.85 * bgGlow);
-
-    vec3 sparkle = vec3(0.0);
-
-    // 3 optical depth planes of toroidally-periodic rising/gliding lens bokeh!
-    float H = 1.65;
-    float drift1 = u_wind * H * phase;
-    float drift2 = u_wind * 2.0 * H * phase;
-
-    // Plane A: Far giant dreamy background bokeh disks.
-    for (int i = 0; i < 8; i++) {
-      float fi = float(i);
-      float aw = i < 5 ? 1.0 : clamp((u_complexity * 3.0) - float(i - 5), 0.0, 1.0);
-      if (aw <= 0.001) continue;
-      vec2 h = hash22(vec2(fi + 1.7, 7.3) + u_seed.xy * 0.1);
-      float bx = (h.x - 0.5) * 1.82 + 0.08 * sin(oClock + fi * 1.47);
-      float by = h.y * H;
-      float dy = mod(uv.y - (by + drift1) + 0.5 * H, H) - 0.5 * H;
-      vec2 cPos = vec2(bx, uv.y - dy);
-      float rad = mix(0.16, 0.28, fract(h.x * 3.7 + h.y * 5.1)) * sizeMul;
-      vec3 tint = mod(fi, 2.0) < 0.5 ? gelSapphire : gelRose;
-      vec3 fringe = ogMixLab(gelSapphire, gelGold, rimWarmth);
-      float rp;
-      body += obcBokeh(uv, cPos, rad, 0.34 + 0.45 * softness, tint, fringe, rp) * (0.095 * (0.55 + 0.65 * bgGlow) * aw);
-    }
-
-    // Plane B: Midground hero bokeh curtain (crisp-rimmed translucent sapphire/rose/champagne orbs!).
-    for (int i = 0; i < 16; i++) {
-      float fi = float(i);
-      float mw = i < 8 ? 1.0 : clamp((u_complexity * 8.0) - float(i - 8), 0.0, 1.0);
-      if (mw <= 0.001) continue;
-
-      vec2 h = hash22(vec2(fi + 19.3, 41.9) + u_seed.zw * 0.1);
-      float bx = (h.x - 0.5) * 1.86 + 0.07 * cos(oClock + fi * 1.63);
-      float by = h.y * H;
-      float dy = mod(uv.y - (by + drift1) + 0.5 * H, H) - 0.5 * H;
-      vec2 cPos = vec2(bx, uv.y - dy);
-
-      float rad = mix(0.068, 0.155, fract(h.x * 6.3 + h.y * 2.7)) * sizeMul;
-      float sel = mod(fi, 3.0);
-      vec3 tint = sel < 0.5 ? gelSapphire : (sel < 1.5 ? gelRose : gelGold);
-      vec3 fringe = ogMixLab(gelSapphire, gelGold, rimWarmth);
-      float breath = 0.72 + 0.28 * sin(oClock + fi * 2.11);
-      float rp;
-      vec3 bk = obcBokeh(uv, cPos, rad, 0.08 + 0.52 * softness, tint, fringe, rp);
-      body += bk * (0.125 * breath * mw);
-      sparkle += fringe * (rp * 0.11 * breath * mw);
-    }
-
-    // Plane C: Foreground sparkling bokeh motes gliding gently faster.
-    for (int i = 0; i < 12; i++) {
-      float fi = float(i);
-      float fw = i < 4 ? 1.0 : clamp((u_complexity * 8.0) - float(i - 4), 0.0, 1.0);
-      if (fw <= 0.001) continue;
-
-      vec2 h = hash22(vec2(fi + 53.1, 83.7) + u_seed.xy * 0.13);
-      float bx = (h.x - 0.5) * 1.84 + 0.09 * sin(oClock + fi * 1.91);
-      float by = h.y * H;
-      float dy = mod(uv.y - (by + drift2) + 0.5 * H, H) - 0.5 * H;
-      vec2 cPos = vec2(bx, uv.y - dy);
-
-      float rad = mix(0.032, 0.078, fract(h.x * 4.9 + h.y * 7.3)) * sizeMul;
-      vec3 tint = mod(fi, 2.0) < 0.5 ? gelGold : gelRose;
-      vec3 fringe = ogMixLab(gelRose, gelGold, rimWarmth);
-      float twinkle = 0.68 + 0.32 * cos(oClock + fi * 2.43);
-      float rp;
-      vec3 bk = obcBokeh(uv, cPos, rad, 0.10 + 0.45 * softness, tint, fringe, rp);
-      body += bk * (0.115 * twinkle * fw);
-      sparkle += tint * (rp * 0.14 * twinkle * fw);
-    }
-
-    return ogExpose(body, sparkle, fragNorm, 0.142, 0.158);
-  }
-`;
-
 export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
   {
     id: 313,
@@ -921,7 +544,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     slug: 'dichroic-light-planes',
     name: 'Dichroic Light Planes',
     family: 'pane',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'O'],
     nativeRate: 0.15,
@@ -938,7 +561,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('prismEdge', 'Prism edge', 0.15, 1.35, 0.86, false),
       param('iridescence', 'Color shift', 0.2, 1.0, 0.72, false),
     ],
-    fragmentSource: OPTICAL_KIT + DICHROIC_LIGHT_PLANES_SOURCE,
+    fragmentSource: DICHROIC,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['pane', 'prism', 'modern', 'bold'],
     tier: 'supporter',
@@ -975,7 +598,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     slug: 'frosted-acrylic-lightbox',
     name: 'Frosted Acrylic Lightbox',
     family: 'pane',
-    version: 1,
+    version: 2,
     composition: 'columns',
     channels: ['E', 'W'],
     nativeRate: 0.15,
@@ -992,7 +615,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('tilt', 'Bar angle', -0.8, 0.8, 0.28, false),
       param('milkiness', 'Milky scatter', 0.1, 0.85, 0.44, false),
     ],
-    fragmentSource: OPTICAL_KIT + FROSTED_ACRYLIC_LIGHTBOX_SOURCE,
+    fragmentSource: ACRYLIC,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['pane', 'stage', 'modern', 'gradient'],
     tier: 'supporter',
@@ -1002,12 +625,12 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     slug: 'nave-sunbeam-caustics',
     name: 'Nave Sunbeam Caustics',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'columns',
     channels: ['E', 'O'],
     nativeRate: 0.16,
     nativeWinding: 0,
-    nativeOsc: 2,
+    nativeOsc: 1,
     breatheThreshold: 0.12,
     boilThreshold: 2.2,
     bitrateBoost: 1.2,
@@ -1019,7 +642,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('dust', 'Bokeh dust', 0.0, 1.0, 0.78, false),
       param('spread', 'Beam softness', 0.2, 1.0, 0.52, false),
     ],
-    fragmentSource: OPTICAL_KIT + NAVE_SUNBEAM_CAUSTICS_SOURCE,
+    fragmentSource: NAVE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['haze', 'stained-glass', 'sacred', 'cathedral'],
     tier: 'supporter',
@@ -1056,12 +679,12 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     slug: 'optical-bokeh-curtain',
     name: 'Optical Bokeh Curtain',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'W', 'O'],
     nativeRate: 0.15,
-    nativeWinding: 2,
-    nativeOsc: 2,
+    nativeWinding: 1,
+    nativeOsc: 1,
     breatheThreshold: 0.12,
     boilThreshold: 2.2,
     bitrateBoost: 1.2,
@@ -1073,7 +696,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('fringe', 'Rim warmth', 0.0, 1.0, 0.68, false),
       param('wash', 'Stage haze', 0.2, 1.0, 0.62, false),
     ],
-    fragmentSource: OPTICAL_KIT + OPTICAL_BOKEH_CURTAIN_SOURCE,
+    fragmentSource: BOKEH_CURTAIN,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['haze', 'bokeh', 'worship', 'modern'],
     tier: 'supporter',

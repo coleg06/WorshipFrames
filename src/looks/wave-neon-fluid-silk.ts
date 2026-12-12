@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { HEARTHSIDE } from './optics.js';
+import { REEF } from './reef.js';
+import { CLOUD_SEA } from './skies.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -110,7 +113,7 @@ const nfOptics = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 329 — Velvet Cloud Gradient
+// 321 — Velvet Cloud Gradient
 // 8 ultra-blurry giant Gaussian color clouds drifting, swelling, and melting
 // seamlessly into each other across 100% of the canvas.
 // ---------------------------------------------------------------------------
@@ -204,7 +207,7 @@ const velvetCloudGradient = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 330 — Macro Alcohol Ink
+// 322 — Macro Alcohol Ink
 // Organic curl-warped multi-hue alcohol ink blooms with delicate luminous
 // warm-gold boundary veins.
 // ---------------------------------------------------------------------------
@@ -276,7 +279,7 @@ const macroAlcoholInk = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 331 — Liquid Silk Canopy
+// 323 — Liquid Silk Canopy
 // Wind-blown macro-blurred translucent silk drapes backlit by 3 rich opposing
 // stage colors (with deep jewel shadow troughs so opposing hues never turn olive).
 // ---------------------------------------------------------------------------
@@ -360,7 +363,7 @@ const liquidSilkCanopy = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 332 — Boreal Curtain Veil
+// 324 — Boreal Curtain Veil
 // Photorealistic silky vertical aurora curtains rippling smoothly across rich
 // midnight indigo, emerald & violet.
 // ---------------------------------------------------------------------------
@@ -441,262 +444,7 @@ const borealCurtainVeil = glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 333 — Twilight Cloud Sea
-// Painterly layered atmospheric evening clouds drifting in deep royal indigo,
-// vivid magenta, coral & soft gold.
-// ---------------------------------------------------------------------------
-const twilightCloudSea = glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 p = fn * 2.0 - 1.0;
-    float t = nfTime();
-    float horizonY = u_p.x;
-    float billow = u_p.y;
-    float warmAmt = u_p.z;
-    float mist = u_p.w;
-
-    vec2 s1 = u_seed.xy * 0.22 + vec2(6.5, 3.2);
-    vec2 s2 = u_seed.zw * 0.22 + vec2(15.2, 8.1);
-
-    // 4 lush twilight tones in OKLab: Deep Royal Indigo, Vivid Magenta, Coral, Soft Gold.
-    vec3 lIndigo = nfJewelLab(u_pal[1], 0.38, 1.32);
-    vec3 lCoral  = nfJewelLab(u_pal[2], 0.60, 1.30);
-    vec3 lGold   = nfJewelLab(u_pal[3], 0.78, 1.22);
-    vec3 lMagen  = nfBridgeLab(lIndigo, lCoral, 0.48, 0.04);
-
-    // Deep atmospheric evening sky gradient behind the billowing cloud sea.
-    float skyT = smoothstep(-0.92, 0.92, p.y - horizonY * 0.5);
-    vec3 skyLower = mix(lGold, lCoral, smoothstep(-0.82, -0.05, p.y - horizonY));
-    vec3 skyUpper = mix(lMagen, lIndigo, smoothstep(-0.10, 0.85, p.y - horizonY));
-    vec3 skyLab = mix(skyLower, skyUpper, skyT);
-
-    float sunX = 0.28 * sin(t);
-    float sunGlow = nfGauss(vec2(p.x - sunX, p.y - horizonY + 0.28), vec2(1.18, 0.48));
-    vec3 col = nfLin(mix(skyLab, lGold, 0.42 * sunGlow * warmAmt)) * (0.28 + 0.68 * sunGlow + 0.18 * (1.0 - skyT));
-
-    // Precompute rich shared cloud FBM turbulence outside the loop (fast 4K/60fps + cohesive clouds).
-    float basePuff1 = pfbm(vec2(p.x * (1.25 + 0.35 * u_complexity), p.y * 1.35), u_theta, u_R, 3, 1.16, s1);
-    float basePuff2 = pfbm(vec2(p.x * (2.35 + 0.75 * u_complexity) + 1.7, p.y * 2.0 - 0.9), u_theta, u_R, 3, 1.15, s2);
-
-    // 5 parallax painterly cumulus/stratus cloud decks gliding across the twilight sky.
-    for (int i = 0; i < 5; ++i) {
-      float fi = float(i);
-      float layerNorm = fi / 4.0;
-      float yBase = horizonY - 0.56 + 0.33 * fi;
-      float freqX = (1.35 + 0.42 * fi) * (0.84 + 0.48 * u_complexity);
-
-      // Smooth continuous horizontal drift using exact integer multiples of t.
-      float travel = p.x * freqX - t * (1.0 + floor(fi * 0.5)) + fi * 1.9;
-      float layerN = pnoise(vec2(p.x * (1.3 + 0.35 * fi) + fi * 1.7, p.y * 1.4 - fi), u_theta, u_R, s1 + fi * 3.1);
-      float puff1 = 0.58 * basePuff1 + 0.42 * layerN;
-      float puff2 = 0.62 * basePuff2 + 0.38 * sin(2.0 * travel + 1.8 * basePuff1);
-
-      // Painterly billow silhouette with fluffy rounded cumulus crowns.
-      float crest = yBase + billow * (0.26 * sin(travel) + 0.14 * cos(2.0 * travel + 0.7) + 0.38 * puff1 + 0.16 * puff2);
-      float dy = p.y - crest;
-
-      float thick = (0.18 + 0.11 * mist) * (1.16 - 0.10 * fi);
-      float body = nfBell(dy, thick) * (0.58 + 0.42 * smoothstep(-0.55, 0.65, puff1 + 0.35 * puff2));
-      float underRim = nfBell(dy + 0.36 * thick, thick * 0.40) * (0.48 + 0.52 * smoothstep(-0.3, 0.55, puff2));
-
-      // Color stratification: glowing coral-gold bellies, vivid magenta bodies, royal indigo crowns.
-      vec3 bodyLab = mix(lCoral, lMagen, smoothstep(0.0, 0.52, layerNorm));
-      bodyLab = mix(bodyLab, lIndigo, smoothstep(0.42, 1.0, layerNorm));
-      vec3 rimLab = mix(lGold, lCoral, layerNorm * 0.62);
-
-      float rimFactor = clamp(underRim * warmAmt * (1.25 - 0.42 * layerNorm), 0.0, 1.0);
-      vec3 cloudCol = nfLin(mix(bodyLab, rimLab, rimFactor * 0.82));
-
-      float alpha = clamp(body * (0.58 + 0.22 * mist), 0.0, 0.88);
-      col = mix(col, cloudCol * (0.28 + 0.62 * body + 0.55 * rimFactor), alpha);
-      col += nfLin(lGold) * underRim * warmAmt * (0.22 * (1.0 - 0.52 * layerNorm));
-    }
-
-    return nfExpose(col, fn, 0.195, 0.305);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 334 — Sunlit Reef Drift
-// Underwater volumetric light curtains dancing softly through luminous
-// sapphire, emerald-teal & warm coral water.
-// ---------------------------------------------------------------------------
-const sunlitReefDrift = glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 p = fn * 2.0 - 1.0;
-    float t = nfTime();
-    float rayAmt = u_p.x;
-    float currentAmt = u_p.y;
-    float causticAmt = u_p.z;
-    float coralAmt = u_p.w;
-
-    vec2 s1 = u_seed.xy * 0.2 + vec2(7.3, 2.4);
-    vec2 s2 = u_seed.zw * 0.2 + vec2(12.6, 5.9);
-
-    // Rich underwater jewel palette: Deep Sapphire, Warm Coral, Sunlit Emerald-Aqua.
-    vec3 lSapph = nfJewelLab(u_pal[1], 0.36, 1.32); // Deep Luminous Sapphire
-    vec3 lCoral = nfJewelLab(u_pal[2], 0.62, 1.34); // Warm Glowing Reef Coral
-    vec3 lAqua  = nfJewelLab(u_pal[3], 0.78, 1.26); // Sunlit Emerald-Aqua
-    vec3 lTeal  = nfBridgeLab(lSapph, lAqua, 0.48, -0.06);
-
-    // Fluid underwater current distortion.
-    vec2 flow = pcurl(p * (0.85 + 0.45 * u_complexity), u_theta, u_R, s1);
-    vec2 q = p + currentAmt * 0.26 * flow;
-
-    // 100% full-bleed deep ocean depth gradient (emerald-teal upper -> deep royal sapphire below).
-    float depthT = smoothstep(0.95, -0.95, q.y + 0.14 * sin(1.3 * q.x + t));
-    vec3 waterLab = mix(lTeal, lSapph, smoothstep(0.02, 0.88, depthT));
-    vec3 col = nfLin(waterLab) * (0.14 + 0.24 * pow(1.0 - depthT, 1.2));
-
-    // Luminous warm-coral ambient glow rising softly from the lower reef.
-    float coral1 = nfGauss(q - vec2(-0.62 + 0.26 * cos(t), -0.62 + 0.16 * sin(t)), vec2(0.84, 0.56));
-    float coral2 = nfGauss(q - vec2( 0.68 - 0.24 * sin(t), -0.44 + 0.18 * cos(t)), vec2(0.82, 0.54));
-    float coralW = clamp((coral1 + coral2 * 0.95) * 0.90 * coralAmt, 0.0, 1.0);
-    col += nfGel(u_pal[2]) * pow(coralW, 1.45) * 0.42;
-
-    // Distinct, dreamy volumetric sunlit god-ray curtains fanning diagonally downward!
-    float persp = 1.42 - 0.48 * p.y;
-    float fanX = (p.x - 0.36 * (p.y - 0.65) + 0.24 * currentAmt * sin(t + 1.15 * p.y)) / max(persp, 0.36);
-    float fBase = 3.2 + 2.4 * u_complexity;
-    float waveA = 0.5 + 0.5 * sin(fanX * fBase + t + 0.85 * flow.x);
-    float waveB = 0.5 + 0.5 * cos(fanX * (fBase * 1.62) - t + 1.3 + 0.65 * flow.y);
-    float waveC = 0.5 + 0.5 * sin(fanX * (fBase * 0.68) + t - 0.7);
-    // Multiplicative wave interference carves genuine separated volumetric sunbeams!
-    float shafts = pow(waveA, 2.4) * (0.35 + 0.65 * pow(waveB, 1.8))
-                 + 0.55 * pow(waveB, 3.0) * (0.40 + 0.60 * waveC);
-    float depthAtten = smoothstep(-1.05, 0.78, p.y + 0.18 * sin(fanX * 2.0 + t));
-    float rayMask = shafts * depthAtten;
-    vec3 rayCol = nfLin(mix(lAqua, lTeal, 0.22 * depthT));
-    col += rayCol * rayMask * rayAmt * 1.25;
-
-    // Sunlit surface refraction glow at the top water canopy.
-    float surfBloom = nfBell(p.y - 0.96, 0.36) * (0.55 + 0.45 * sin(2.4 * p.x + t + 1.4 * flow.x));
-    col += nfLin(lAqua) * surfBloom * 0.45 * rayAmt;
-
-    // Silky dancing underwater caustic light web across the sunlit water volume.
-    vec2 cq = q * (2.6 + 1.8 * u_complexity) + vec2(0.36 * cos(t), -0.26 * sin(t));
-    float cA = sin(cq.x + 1.65 * sin(cq.y * 0.88 + t));
-    float cB = cos(cq.y * 1.18 - 1.55 * cos(cq.x * 0.92 - t));
-    float cC = sin((cq.x - cq.y) * 0.85 + t + 1.3 * flow.y);
-    float causticWeb = (exp(-abs(cA + cB) * 2.8) + 0.65 * exp(-abs(cB + cC) * 3.0))
-                     * smoothstep(-0.78, 0.72, p.y);
-    float causticSoft = 0.45 + 0.55 * smoothstep(-0.4, 0.5, pnoise(q * 2.1, u_theta, u_R, s2));
-    vec3 causticCol = nfLin(mix(lAqua, lCoral, 0.35 * coralW));
-    col += causticCol * causticWeb * causticSoft * causticAmt * 0.88;
-
-    return nfExpose(col, fn, 0.195, 0.310);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 335 — Hearthside Christmas Bokeh
-// Cinema-lens (85mm f/1.2) out-of-focus warm champagne, deep ruby & evergreen
-// fairy-light bokeh floating softly across rich velvet holiday color
-// (ZERO cartoon stars or clipart!).
-// ---------------------------------------------------------------------------
-const hearthsideChristmasBokeh = glsl`
-  // Authentic 85mm f/1.2 cinema-lens bokeh disc: creamy blurred disc, subtle
-  // optical spherical-aberration rim ring, and warm atmospheric bloom halo.
-  float nf335Bokeh(vec2 d, float radius, float feather) {
-    float dist = length(d);
-    float disc = smoothstep(radius * (1.0 + feather), radius * (1.0 - feather), dist);
-    float rim = 0.78 + 0.34 * smoothstep(radius * 0.45, radius * 0.92, dist) * disc;
-    float halo = exp(-dot(d, d) / max(radius * radius * 2.4, 0.0004));
-    return disc * rim * 0.88 + halo * 0.36;
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 p = fn * 2.0 - 1.0;
-    float t = nfTime();
-    float bokehSize = u_p.x;
-    float glowAmt = u_p.y;
-    float drift = u_p.z;
-    float backdropAmt = u_p.w;
-
-    vec2 s1 = u_seed.xy * 0.2 + vec2(3.7, 9.1);
-
-    // Rich festive velvet colors: keep Ruby & Evergreen deeply jewel-toned & separated
-    // through deep midnight-garnet so they NEVER mix into muddy olive!
-    vec3 rubyGel  = nfGel(u_pal[1]); // Deep Velvet Ruby
-    vec3 greenGel = nfGel(u_pal[2]); // Lush Evergreen Pine
-    vec3 champGel = nfGel(u_pal[3]); // Warm Champagne Gold
-    vec3 garnetShadow = nfLin(nfVelvetLab(u_pal[1], u_pal[1], 0.18));
-
-    vec2 q = p + 0.12 * vec2(
-      pfbm(p * 0.7, u_theta, u_R, 2, 1.1, s1),
-      pfbm(p * 0.7 + vec2(5.1, 2.3), u_theta, u_R, 2, 1.1, s1 + 7.4)
-    );
-
-    // 100% full-bleed velvet holiday wash: lush ruby upper-left/right, evergreen lower-right/left,
-    // with rich garnet-velvet depth between them (zero brown-olive mud, zero black void).
-    float wRuby  = nfGauss(q - vec2(-0.68 + 0.16 * cos(t),  0.42 + 0.12 * sin(t)), vec2(0.95, 0.82))
-                 + nfGauss(q - vec2( 0.56 + 0.14 * sin(t),  0.58 - 0.12 * cos(t)), vec2(0.84, 0.72)) * 0.78;
-    float wGreen = nfGauss(q - vec2( 0.68 - 0.16 * sin(t), -0.46 + 0.12 * cos(t)), vec2(0.95, 0.80))
-                 + nfGauss(q - vec2(-0.56 - 0.14 * cos(t), -0.58 - 0.10 * sin(t)), vec2(0.85, 0.72)) * 0.78;
-    float wHearth = nfGauss(q - vec2(0.02 + 0.16 * sin(t), -0.06 + 0.12 * cos(t)), vec2(0.75, 0.60));
-
-    // Quadratic separation keeps ruby & evergreen deep velvety jewel tones so champagne bokeh sparkles!
-    vec3 col = garnetShadow * 0.24 * backdropAmt
-             + rubyGel * pow(wRuby, 1.75) * 0.26 * backdropAmt
-             + greenGel * pow(wGreen, 1.75) * 0.20 * backdropAmt
-             + mix(champGel, rubyGel, 0.55) * pow(wHearth, 1.8) * 0.12 * backdropAmt;
-
-    vec2 auv = uv;
-
-    // Plane 1: 8 dreamy far-defocused giant holiday bokeh clouds (very soft feather).
-    for (int i = 0; i < 8; ++i) {
-      float fi = float(i);
-      vec2 h = hash22(vec2(fi + 11.3, 3.7) + floor(u_seed.xy));
-      vec2 center = (h * 2.0 - 1.0) * vec2(0.92, 0.54);
-      float ang = t + fi * 0.7854;
-      center += drift * 0.62 * vec2(cos(ang), 0.72 * sin(ang + fi * 0.6));
-      float r = mix(0.16, 0.28, fract(fi * 0.618 + 0.2)) * bokehSize;
-      float b = nf335Bokeh(auv - center, r, 0.48);
-      float breath = 0.76 + 0.24 * sin(t + fi * 2.1);
-      vec3 orbCol = (i % 3 == 0) ? champGel : (i % 3 == 1) ? rubyGel : greenGel;
-      col += orbCol * b * breath * 0.24 * glowAmt;
-    }
-
-    // Plane 2: 12-20 creamy 85mm f/1.2 mid-plane fairy-light bokeh discs (unmistakable cinema bokeh!).
-    int midCount = 12 + int(floor(u_complexity * 8.0 + 0.5));
-    for (int i = 0; i < 20; ++i) {
-      if (i >= midCount) break;
-      float fi = float(i);
-      vec2 h = hash22(vec2(fi * 3.17 + 27.1, fi * 1.91 + 8.3) + floor(u_seed.zw));
-      vec2 center = (h * 2.0 - 1.0) * vec2(0.96, 0.56);
-      float dir = (i % 2 == 0) ? 1.0 : -1.0;
-      float ang = dir * t + fi * 0.91;
-      center += drift * 0.48 * vec2(cos(ang + 0.5), sin(ang));
-      float r = mix(0.042, 0.115, fract(fi * 0.3819 + 0.13)) * bokehSize;
-      // Creamy cinema lens edge: distinct soft bokeh disc, never sharp pixel edge, never washed blob!
-      float b = nf335Bokeh(auv - center, r, 0.16);
-      float breath = 0.66 + 0.34 * cos(t + fi * 1.73);
-      vec3 orbCol = (i % 5 == 0) ? rubyGel
-                  : (i % 5 == 3) ? greenGel
-                  : mix(champGel, vec3(1.0, 0.82, 0.48), 0.22);
-      col += orbCol * b * breath * 0.44 * glowAmt;
-    }
-
-    // Plane 3: 4-8 luminous foreground champagne & ruby bokeh framing accents.
-    int foreCount = 4 + int(floor(u_complexity * 4.0 + 0.5));
-    for (int i = 0; i < 8; ++i) {
-      if (i >= foreCount) break;
-      float fi = float(i);
-      float ringAng = TAU * fi / max(float(foreCount), 1.0) + 0.35;
-      vec2 center = vec2(cos(ringAng) * 0.72, sin(ringAng) * 0.40);
-      center += drift * 0.38 * vec2(sin(t + fi * 1.6), cos(t - fi * 1.2));
-      float r = mix(0.078, 0.148, fract(fi * 0.57 + 0.19)) * bokehSize;
-      float b = nf335Bokeh(auv - center, r, 0.22);
-      float breath = 0.72 + 0.28 * sin(t + fi * 2.5);
-      vec3 orbCol = (i % 3 == 1) ? mix(champGel, rubyGel, 0.32) : champGel;
-      col += orbCol * b * breath * 0.38 * glowAmt;
-    }
-
-    return nfExpose(col, fn, 0.190, 0.310);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 336 — Satin Prism Swell
+// 328 — Satin Prism Swell
 // Huge ultra-soft overlapping diagonal satin swells shifting smoothly in hue
 // & size like a Sunday Screens hero loop.
 // ---------------------------------------------------------------------------
@@ -794,13 +542,14 @@ function fluidLook(
   nativeRate: number,
   controls: Controls,
   shader: string,
+  version = 1,
 ): LookManifest {
   return {
     id,
     slug,
     name,
     family,
-    version: 1,
+    version,
     composition,
     channels: ['W', 'E'],
     nativeRate,
@@ -814,7 +563,7 @@ function fluidLook(
     params: controls.map(([key, label, min, max, initial], i) =>
       param(key, label, min, max, initial, i < 2),
     ),
-    fragmentSource: nfOptics + shader,
+    fragmentSource: version === 1 ? nfOptics + shader : shader,
     provenance: BEAM_SHADER_PROVENANCE,
     tags,
     tier: 'supporter',
@@ -905,7 +654,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['warmth', 'Coral & gold', 0.35, 1.45, 0.98],
       ['mist', 'Atmospheric mist', 0.4, 1.3, 0.88],
     ],
-    twilightCloudSea,
+    CLOUD_SEA, 2,
   ),
   fluidLook(
     326,
@@ -922,7 +671,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['caustics', 'Caustic shimmer', 0.15, 1.2, 0.82],
       ['coral', 'Coral glow', 0.2, 1.35, 0.92],
     ],
-    sunlitReefDrift,
+    REEF, 2,
   ),
   fluidLook(
     327,
@@ -939,7 +688,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['drift', 'Float drift', 0.06, 0.38, 0.2],
       ['warmth', 'Velvet backdrop', 0.45, 1.4, 0.98],
     ],
-    hearthsideChristmasBokeh,
+    HEARTHSIDE, 2,
   ),
   fluidLook(
     328,

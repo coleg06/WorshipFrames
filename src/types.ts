@@ -154,6 +154,8 @@ export interface PaletteManifest {
 }
 
 export interface GradeConfig {
+  /** Independent of the optical finish. Omit for clean frames. */
+  overlay?: import('./overlays.js').OverlayConfig;
   /** 0..255 (128 = 0 EV neutral; maps to -1.5..+1.5 EV) */
   exposure: number;
   /** 0..255 (128 = 1.0x neutral) */

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { ARENA_HAZE } from './concert.js';
+import { LED_CURTAINS, PRISM_CORRIDOR } from './stage-depth.js';
+import { DAWN } from './skies.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -98,13 +101,14 @@ function neonLook(
   nativeWinding: number,
   params: readonly [ParamDef, ParamDef, ParamDef, ParamDef],
   body: string,
+  version = 1,
 ): LookManifest {
   return {
     id,
     slug,
     name,
     family,
-    version: 1,
+    version,
     composition,
     channels,
     nativeRate,
@@ -118,7 +122,7 @@ function neonLook(
     params: params.map(([key, label, min, max, def, primary]) =>
       param(key, label, min, max, def, primary),
     ),
-    fragmentSource: STAGE_OPTICS + body,
+    fragmentSource: version === 1 ? STAGE_OPTICS + body : body,
     provenance: BEAM_SHADER_PROVENANCE,
     tags,
     tier: 'supporter',
@@ -127,7 +131,7 @@ function neonLook(
 
 export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
   // -------------------------------------------------------------------------
-  // 337 · Arena Haze Sweep
+  // 329 · Arena Haze Sweep
   // Synchronized soft theatrical moving-head wash beams sweeping through rich
   // multi-color atmospheric concert haze.
   // -------------------------------------------------------------------------
@@ -141,97 +145,19 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
     ['haze', 'stage', 'kinetic', 'bold'],
     ['E', 'O'],
     0.18,
-    4,
+    1,
     0,
     [
       ['sweep', 'Sweep arc', 0.14, 0.72, 0.42, true],
       ['beamWidth', 'Beam spread', 0.025, 0.14, 0.068, true],
-      ['hazeDensity', 'Haze depth', 0.0, 1.0, 0.68, false],
+      ['hazeDensity', 'Haze thickness', 0.0, 1.0, 0.68, true],
       ['washGlow', 'Ambient wash', 0.15, 1.0, 0.62, false],
     ],
-    glsl`
-      vec3 renderLook(vec2 uv, vec2 fn) {
-        vec2 p = fn * 2.0 - 1.0;
-        float t = u_theta * u_osc;
-        float c = u_complexity;
-
-        vec3 g1 = nmGel(u_pal[1]); // Electric Cobalt
-        vec3 g2 = nmGel(u_pal[2]); // Concert Magenta
-        vec3 g3 = nmGel(u_pal[3]); // Warm Stage Gold
-
-        // Turbulent volumetric concert haze pockets catching light asymmetrically.
-        vec2 hazeUv = vec2(p.x * 1.35, p.y * 1.10);
-        float mistA = 0.5 + 0.5 * pfbm(hazeUv * 1.35 + vec2(0.4, -0.3), u_theta, u_R, 3, 1.25, u_seed.xy);
-        float mistB = 0.5 + 0.5 * pfbm(hazeUv * 2.55 + vec2(-1.2, 0.8), u_theta, u_R * 1.15, 2, 1.25, u_seed.zw);
-        float billows = smoothstep(0.14, 0.86, mix(mistA, mistB, 0.48));
-        float hazeCatch = mix(0.45, 0.18 + 1.55 * billows, u_p.z);
-
-        // Deep dramatic jewel-toned arena atmosphere (100% colored, never muddy grey).
-        float washLeft  = nmSpot(p - vec2(-0.88 + 0.16 * sin(t + 0.3), -0.30 + 0.15 * cos(t)), vec2(1.05, 0.95));
-        float washRight = nmSpot(p - vec2( 0.88 + 0.16 * cos(t + 1.0),  0.15 + 0.15 * sin(t)), vec2(1.05, 0.95));
-        float floorBounce = nmBell((p.y + 1.08) / 0.54) * (0.60 + 0.40 * cos(p.x * 1.9 - t));
-
-        vec3 col = nmDeepStageBed(fn, t, g1, g2) * (0.72 + 0.65 * u_p.w);
-        col += u_p.w * (
-          g1 * (0.095 * washLeft * (0.45 + 0.95 * billows * u_p.z)) +
-          g2 * (0.095 * washRight * (0.45 + 0.95 * billows * u_p.z)) +
-          nmMixLab(g2, g3, 0.42) * (0.085 * floorBounce * (0.50 + 0.85 * billows * u_p.z))
-        );
-        // Illuminated rolling stage fog pockets across the lower arena floor.
-        float lowFog = nmBell((p.y + 0.62) / 0.58) * billows * u_p.z;
-        col += nmMixLab(g1, g2, 0.5 + 0.38 * sin(p.x * 1.5 - t)) * (lowFog * 0.095);
-
-        // 6 synchronized moving-head concert beams (4 upper truss heads + 2 floor cross-rigs).
-        vec3 beamAccum = vec3(0.0);
-        float crossEnergy = 0.0;
-        float secWeight = mix(0.08, 1.0, c);
-        for (int i = 0; i < 6; i++) {
-          float fi = float(i);
-          float isUpper = i < 4 ? 1.0 : -1.0;
-          float lane = i < 4 ? (-0.76 + 0.506 * fi) : (i == 4 ? -0.66 : 0.66);
-          float phase = t + fi * (TAU / 6.0) + 0.10 * u_seed.x;
-
-          vec2 origin = vec2(lane + 0.05 * sin(phase), isUpper * 1.08);
-          vec2 d = p - origin;
-          float baseAngle = -lane * 0.44 + u_p.x * sin(phase);
-          vec2 dir = normalize(vec2(sin(baseAngle), -isUpper * cos(baseAngle)));
-          vec2 perp = vec2(-dir.y, dir.x);
-
-          float along = dot(d, dir);
-          float across = dot(d, perp);
-          // Realistic conical moving-head beam divergence.
-          float width = 0.012 + u_p.y * (0.30 + 1.05 * max(along, 0.0));
-
-          float axialFall = smoothstep(-0.04, 0.10, along) * exp(-0.82 * max(along, 0.0));
-          float sharpCore = nmBell(across / (width * 0.36));
-          float softCone  = nmBell(across / (width * 1.15));
-          float wideAir   = nmBell(across / (width * 2.40));
-
-          // Swirling illuminated mist ribbons inside each light shaft.
-          float shaftTexture = mix(1.0, 0.55 + 0.70 * billows * (0.65 + 0.35 * sin(along * (5.5 + 5.5 * c) - t * isUpper + fi * 1.6)), 0.45 + 0.55 * u_p.z);
-          float weight = (i < 4 ? 1.0 : secWeight * 0.85);
-          float intensity = axialFall * weight * shaftTexture;
-
-          // Bright lamp aperture flare at the truss head.
-          float lampFlare = nmSpot(d, vec2(0.085, 0.055)) * weight;
-
-          vec3 gel = (i == 0 || i == 3) ? g1 : (i == 1 || i == 4 ? g2 : nmMixLab(g2, g3, 0.55));
-          beamAccum += gel * (intensity * (0.28 * sharpCore + 0.16 * softCone + 0.055 * wideAir));
-          beamAccum += nmMixLab(gel, g3, 0.72) * (intensity * sharpCore * 0.14 + lampFlare * 0.32);
-          crossEnergy += intensity * (0.65 * sharpCore + 0.35 * softCone);
-        }
-
-        // Luminous warm-gold haze ignition where beams cross in mid-air.
-        float hotCross = smoothstep(0.42, 1.35, crossEnergy);
-        col += beamAccum + g3 * (hotCross * 0.24 * hazeCatch);
-
-        return nmDevelop(col, fn, 0.160, 0.34);
-      }
-    `,
+    ARENA_HAZE, 2,
   ),
 
   // -------------------------------------------------------------------------
-  // 338 · Kinetic Glass Louvers
+  // 330 · Kinetic Glass Louvers
   // Sleek architectural vertical glass blades gently rotating and refracting
   // vivid dual-color stage waves.
   // -------------------------------------------------------------------------
@@ -335,7 +261,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
   ),
 
   // -------------------------------------------------------------------------
-  // 339 · Luminous Ribbon Horizon
+  // 331 · Luminous Ribbon Horizon
   // Wide sweeping silky broadcast ribbon curves gliding across 16:9 and
   // 5760x1080 LED walls over a glowing multi-hue bed.
   // -------------------------------------------------------------------------
@@ -425,7 +351,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
   ),
 
   // -------------------------------------------------------------------------
-  // 340 · Velvet Topography
+  // 332 · Velvet Topography
   // Soft 3D-lit undulating silk terrain bathed in warm/cool opposing stage
   // lighting.
   // -------------------------------------------------------------------------
@@ -521,7 +447,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
   ),
 
   // -------------------------------------------------------------------------
-  // 341 · Chromatic Contour Drift
+  // 333 · Chromatic Contour Drift
   // Ultra-clean glowing topographic light contours drifting gently over a
   // lush ultra-blurry multi-color mesh gradient.
   // -------------------------------------------------------------------------
@@ -634,10 +560,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
   ),
 
   // -------------------------------------------------------------------------
-  // 342 · Prism Mist Corridor
-  // Soft atmospheric vanishing-point light portals dissolving smoothly into
-  // glowing multi-color fog (ZERO harsh wireframe clipart!).
-  // -------------------------------------------------------------------------
+  // 334 · Prism Mist Corridor
   neonLook(
     334,
     'prism-mist-corridor',
@@ -648,100 +571,19 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
     ['form', 'stage', 'kinetic', 'bold'],
     ['E', 'O'],
     0.15,
-    4,
+    1,
     0,
     [
       ['portalDepth', 'Corridor depth', 2.4, 4.8, 3.6, true],
-      ['mistSoftness', 'Mist diffusion', 0.2, 1.0, 0.54, true],
+      ['mistSoftness', 'Haze thickness', 0.2, 1.0, 0.54, true],
       ['prismSpread', 'Chromatic halo', 0.15, 1.0, 0.72, false],
       ['sway', 'Camera drift', 0.0, 0.28, 0.11, false],
     ],
-    glsl`
-      // Soft rounded-arch portal SDF (sleek architectural corridor frame, never harsh wireframe).
-      float pmPortalSdf(vec2 p, vec2 halfSize, float radius) {
-        vec2 q = abs(p) - (halfSize - vec2(radius));
-        return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-      }
-
-      vec3 renderLook(vec2 uv, vec2 fn) {
-        vec2 p = fn * 2.0 - 1.0;
-        float t = u_theta * u_osc;
-        float c = u_complexity;
-
-        vec3 g1 = nmGel(u_pal[1]); // Deep Emerald
-        vec3 g2 = nmGel(u_pal[2]); // Vivid Amethyst
-        vec3 g3 = nmGel(u_pal[3]); // Luminous Ice Cyan
-
-        // Gently floating vanishing point in periodic circular motion.
-        vec2 vanish = u_p.w * vec2(cos(t + 0.4), 0.65 * sin(t + 0.4));
-        vec2 rel = p - vanish;
-        float rDist = length(rel);
-        float angle = atan(rel.y, rel.x + 1e-5);
-
-        // Deep dramatic jewel-toned mist corridor background + radial corridor wall sheen.
-        float mist = 0.5 + 0.5 * pfbm(rel * 1.65, u_theta, u_R, 3, 1.25, u_seed.xy);
-        float vanishCore = nmSpot(rel, vec2(0.32, 0.24));
-        float midFog     = nmSpot(rel, vec2(1.10, 0.90));
-        // Subtle atmospheric perspective shafts along the 4 diagonal corridor corners!
-        float cornerBeams = pow(abs(sin(angle * 2.0)), 4.0) * smoothstep(0.06, 0.85, rDist) * exp(-0.85 * rDist);
-
-        vec3 wallFog = nmMixLab(g1, g2, clamp(0.5 + 0.46 * sin(angle + t), 0.0, 1.0));
-        vec3 col = nmDeepStageBed(fn, t, g1, g2) * 0.68
-          + wallFog * (0.065 * midFog * (0.50 + 0.80 * mist) + 0.09 * cornerBeams * (0.6 + 0.6 * mist))
-          + nmMixLab(g1, g3, 0.64) * (0.18 * vanishCore * (0.72 + 0.38 * mist));
-
-        // 7 evenly spaced advancing atmospheric light portals (ZERO gap -> seamRatio ~ 1.00!).
-        // All portals complete a full 0..1 traversal per u_osc cycle.
-        float cycle = t / TAU;
-        float depthZoom = u_p.x * (0.88 + 0.28 * c);
-
-        for (int i = 0; i < 7; i++) {
-          float fi = float(i);
-          float age = fract(fi / 7.0 + cycle);
-          // True exponential perspective scaling from distant glowing mist to foreground sweep.
-          float scale = 0.075 * exp2(depthZoom * age);
-
-          vec2 q = nmRot(0.08 * sin(t + age * TAU) * (0.30 + 0.70 * c)) * (p - vanish * (1.0 - age * 0.82));
-          vec2 boxHalf = vec2(scale * 1.02, scale * 0.66);
-          float cornerR = scale * (0.20 + 0.08 * sin(age * PI));
-          float d = pmPortalSdf(q, boxHalf, cornerR);
-
-          // Heavy atmospheric fog dissolution in the distance + soft lens-blur exit up close.
-          float depthFade = smoothstep(0.04, 0.30, age) * (1.0 - smoothstep(0.76, 1.0, age));
-          float coreW = (0.0045 + 0.016 * u_p.y) * (0.40 + 1.15 * age);
-          float mistW = (0.024 + 0.075 * u_p.y) * (0.35 + 1.10 * age);
-
-          // Gossamer luminous portal tube + wide atmospheric fog halo + chromatic prism offset.
-          float coreLight = nmBell(d / coreW);
-          float mistHalo  = nmBell(d / mistW);
-          float spread    = mistW * (0.35 + 0.75 * u_p.z);
-          float innerMist = nmBell((d + spread) / (mistW * 0.78));
-          float outerMist = nmBell((d - spread) / (mistW * 0.92));
-
-          float pAng = atan(q.y, q.x + 1e-5);
-          float sideHighlight = 0.55 + 0.45 * cos(pAng * 2.0 - t + age * TAU);
-          float mistCatch = 0.58 + 0.72 * mist;
-
-          vec3 pTint = nmMixLab(g1, g2, 0.5 + 0.46 * sin(age * TAU));
-          vec3 portalLight =
-            g1 * (innerMist * 0.13) +
-            g2 * (outerMist * 0.15) +
-            pTint * (mistHalo * 0.095) +
-            nmMixLab(pTint, g3, 0.80) * (coreLight * 0.36 * sideHighlight);
-
-          col += portalLight * (depthFade * mistCatch * (0.85 + 0.35 * c));
-        }
-
-        return nmDevelop(col, fn, 0.158, 0.24);
-      }
-    `,
+    PRISM_CORRIDOR, 2,
   ),
 
   // -------------------------------------------------------------------------
-  // 343 · Harmonic LED Curtains
-  // Vertical concert LED-wall light curtains shimmering in smooth multi-color
-  // wave interference.
-  // -------------------------------------------------------------------------
+  // 335 · Harmonic LED Curtains
   neonLook(
     335,
     'harmonic-led-curtains',
@@ -752,7 +594,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
     ['pane', 'stage', 'youth', 'kinetic'],
     ['E', 'O'],
     0.15,
-    4,
+    1,
     0,
     [
       ['curtainColumns', 'Column cadence', 7.0, 22.0, 14.0, true],
@@ -760,75 +602,11 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['hazeBleed', 'Curtain bloom', 0.15, 1.0, 0.64, false],
       ['crestGlow', 'Crest brilliance', 0.15, 1.0, 0.78, false],
     ],
-    glsl`
-      vec3 renderLook(vec2 uv, vec2 fn) {
-        vec2 p = fn * 2.0 - 1.0;
-        float t = u_theta * u_osc;
-        float c = u_complexity;
-
-        vec3 g1 = nmGel(u_pal[1]); // Rich Plum Magenta
-        vec3 g2 = nmGel(u_pal[2]); // Electric Mint
-        vec3 g3 = nmGel(u_pal[3]); // Neon Lime Highlight
-
-        // Camera-safe floor only engages in cameraSafe mode; preserves full column slider range.
-        float minPx = mix(5.0, 28.0, step(0.5, u_cameraSafe));
-        float maxCols = max(5.0, floor(u_outputRes.x / minPx));
-        float cols = min(maxCols, floor(u_p.x + 0.5) + floor(c * 5.0));
-
-        // Subtle fluid sway across the draped vertical concert light curtains.
-        float sway = 0.024 * u_p.y * sin(p.y * 2.2 - t + p.x * 1.4);
-        float gx = (fn.x + sway) * cols;
-        float colIdx = floor(gx);
-        float colNorm = (colIdx + 0.5) / cols;
-        float cell = fract(gx) * 2.0 - 1.0;
-
-        // Multi-wave harmonic interference (all exact integer multiples of t!).
-        float k1 = 1.0 + floor(c * 2.0);
-        float waveA = sin(colNorm * TAU * k1 - t + p.y * (2.4 + 1.5 * c));
-        float waveB = cos(colNorm * TAU * 2.0 + t - p.y * (2.0 + 1.2 * c) + 0.14 * u_seed.x);
-        float waveC = sin((colNorm * 2.0 - 1.0) * TAU - 2.0 * t - p.y * 2.8) * (0.25 + 0.50 * c);
-        float rawWave = (0.50 * waveA + 0.36 * waveB + 0.26 * waveC) * (0.65 + 0.55 * u_p.y);
-        float interference = 0.5 + 0.5 * clamp(rawWave, -1.0, 1.0);
-
-        // Volumetric concert mist uniting the vertical LED bars.
-        float mist = 0.5 + 0.5 * pfbm(vec2(p.x * 1.35, p.y * 1.15), u_theta, u_R, 2, 1.2, u_seed.xy);
-
-        // Crisp luminous LED light-tube filament + soft atmospheric horizontal curtain bloom.
-        float coreW  = mix(0.11, 0.24, u_p.z);
-        float bleedW = mix(0.36, 0.92, u_p.z);
-        float tubeCore  = nmBell(cell / coreW);
-        float hazeBloom = nmBell(cell / bleedW);
-
-        // Vertical curtain energy envelope: bright flowing light pulses running up/down each bar.
-        float pulsePos = sin(colNorm * TAU * k1 - t) * 0.52;
-        float pulsePacket = nmBell((p.y - pulsePos) / (0.44 + 0.20 * (1.0 - c)));
-        float topRig = nmBell((p.y - 1.02) / 0.36);
-        float botRig = nmBell((p.y + 1.02) / 0.40);
-        float beadShimmer = 0.45 + 0.55 * pow(0.5 + 0.5 * cos(p.y * (7.0 + 6.0 * c) - 2.0 * t + colIdx * 0.9), 2.0);
-
-        // Clean OKLab color separation: deep plum valleys, electric mint waves, neon lime crests.
-        vec3 baseDrape = nmMixLab(g1, g2, smoothstep(-0.65, 0.65, waveA));
-        float crest = pow(smoothstep(0.32, 0.92, interference), 1.35);
-        vec3 crestCol = nmMixLab(g2, g3, crest);
-
-        // Deep dramatic jewel backdrop behind the LED curtains (never washed out!).
-        vec3 bgWash = nmDeepStageBed(fn, t, g1, g2) * 0.68
-          + baseDrape * (0.032 + 0.055 * u_p.z * (0.60 + 0.55 * mist))
-          + g1 * (0.065 * botRig) + g2 * (0.065 * topRig);
-
-        vec3 curtainLight =
-          baseDrape * (hazeBloom * 0.11 * (0.38 + 0.62 * pulsePacket) * (0.50 + 0.60 * u_p.z)) +
-          crestCol  * (tubeCore * (0.12 + 0.20 * pulsePacket * beadShimmer)) +
-          g3        * (tubeCore * (0.08 + 0.34 * crest) * u_p.w * (0.55 + 0.55 * pulsePacket * beadShimmer));
-
-        vec3 col = bgWash + curtainLight;
-        return nmDevelop(col, fn, 0.155, 0.21);
-      }
-    `,
+    LED_CURTAINS, 2,
   ),
 
   // -------------------------------------------------------------------------
-  // 344 · Sanctuary Dawn Horizon
+  // 336 · Sanctuary Dawn Horizon
   // Cinematic Easter/Sunday sunrise light breaking softly through layered
   // glowing mist in royal violet, rose & warm gold (ZERO zig-zag hills or
   // cartoon '+' stars!).
@@ -843,7 +621,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
     ['haze', 'easter', 'dawn', 'gradient'],
     ['E', 'O'],
     0.16,
-    4,
+    1,
     0,
     [
       ['horizonLevel', 'Dawn horizon', -0.48, 0.14, -0.22, true],
@@ -851,76 +629,6 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['dawnRays', 'Light shafts', 0.05, 1.0, 0.74, false],
       ['warmGlow', 'Golden radiance', 0.2, 1.0, 0.78, false],
     ],
-    glsl`
-      vec3 renderLook(vec2 uv, vec2 fn) {
-        vec2 p = fn * 2.0 - 1.0;
-        float t = u_theta * u_osc;
-        float c = u_complexity;
-
-        vec3 gViolet = nmGel(u_pal[1]); // Royal Twilight Violet
-        vec3 gRose   = nmGel(u_pal[2]); // Warm Dawn Rose
-        vec3 gGold   = nmGel(u_pal[3]); // Easter Sunrise Gold
-
-        float hY = u_p.x;
-        float dy = p.y - hY;
-
-        // Dramatic, deep painterly twilight-to-dawn sky gradient (rich royal violet overhead!).
-        float skyFrac = clamp((p.y + 1.0) * 0.5, 0.0, 1.0);
-        vec3 zenith  = u_pal[0] * 0.85 + gViolet * 0.09;
-        vec3 midSky  = nmMixLab(gViolet * 0.24, gRose * 0.28, smoothstep(0.62, 0.22, skyFrac));
-        vec3 sky     = mix(midSky, zenith, smoothstep(0.32, 0.96, skyFrac));
-
-        // Soft diffused Easter sunrise glow breaking behind layered horizon mist (zero hard disc).
-        vec2 dawnOrigin = vec2(0.09 * sin(t + 0.4), hY - 0.03);
-        vec2 rel = p - dawnOrigin;
-        float roseBloom = nmSpot(rel, vec2(1.38, 0.70));
-        float goldBreak = nmSpot(rel, vec2(0.84, 0.32));
-        float goldHeart = nmSpot(rel, vec2(0.38, 0.14));
-
-        // Graceful atmospheric crepuscular dawn shafts fanning upward through the violet sky.
-        float ang = atan(max(rel.y + 0.14, 0.015), rel.x);
-        float fanA = 0.5 + 0.5 * sin(ang * (8.0 + 5.0 * c) - t + 0.18 * u_seed.x);
-        float fanB = 0.5 + 0.5 * cos(ang * (13.0 + 6.0 * c) + t + 1.2);
-        float rayMask = pow(mix(fanA, fanA * fanB, 0.52), 1.85);
-        float rayEnv = smoothstep(-0.14, 0.22, dy) * nmSpot(rel, vec2(1.48, 1.32));
-        float shafts = rayMask * rayEnv * u_p.z;
-
-        // 3 sculpted, backlit volumetric mist strata with darker violet bases & glowing golden top rims!
-        vec3 col = sky
-          + gRose * (roseBloom * 0.13 * u_p.w)
-          + nmMixLab(gRose, gGold, 0.65) * (goldBreak * 0.22 * u_p.w)
-          + gGold * ((goldHeart * 0.30 + shafts * 0.34) * u_p.w);
-
-        for (int i = 0; i < 3; i++) {
-          float fi = float(i);
-          float phase = t + fi * (TAU / 3.0);
-          float layerY = hY - 0.18 + 0.26 * fi + 0.065 * sin(p.x * (1.4 + 0.45 * fi) - phase);
-          vec2 mUv = vec2(p.x * (1.25 + 0.55 * fi) + 0.20 * sin(phase), (p.y - layerY) * 2.5);
-          float billow = 0.5 + 0.5 * pfbm(mUv, u_theta, u_R * (0.95 + 0.15 * fi), 3, 1.25, u_seed.xy + vec2(fi * 8.1, fi * 14.3));
-
-          float verticalProfile = nmBell((p.y - layerY) / (0.18 + 0.08 * fi));
-          float density = verticalProfile * smoothstep(0.20, 0.80, billow) * u_p.y * (i < 2 ? 1.0 : mix(0.20, 1.0, c));
-
-          // Sculpted backlit mist shading: velvety plum underside + warm golden-rose rim on top!
-          float rimZone = nmBell((p.y - layerY - 0.072) / 0.065) * smoothstep(0.24, 0.78, billow);
-          vec3 cloudBody = (i == 0)
-            ? nmMixLab(gViolet * 0.10, gRose * 0.16, 0.25 + 0.55 * goldBreak)
-            : (i == 1)
-              ? nmMixLab(gViolet * 0.13, gRose * 0.22, 0.40 + 0.50 * goldBreak)
-              : nmMixLab(gViolet * 0.12, gRose * 0.18, 0.32 + 0.45 * roseBloom);
-
-          // Blend cloud bank organically over the sky rays for true layered atmospheric depth!
-          col = mix(col, cloudBody + gRose * (0.04 * goldBreak), clamp(density * 0.78, 0.0, 0.82));
-          col += nmMixLab(gRose, gGold, 0.78) * (rimZone * (0.26 + 0.28 * goldBreak) * u_p.y * u_p.w);
-        }
-
-        // Subtle luminous reflection haze in the lower sanctuary foreground (zero black void).
-        float lowerEnv = smoothstep(0.08, -0.92, dy);
-        vec3 lowerTint = nmMixLab(gViolet * 0.12, gRose * 0.18, 0.35 + 0.55 * goldBreak);
-        col += lowerTint * (lowerEnv * 0.35) + gGold * (lowerEnv * goldBreak * 0.08 * u_p.w);
-
-        return nmDevelop(col, fn, 0.156, 0.26);
-      }
-    `,
+    DAWN, 2,
   ),
 ]);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { NEBULA } from './skies.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -69,15 +70,15 @@ const COMPOSITE = glsl`
 function look(
   id: number, slug: string, name: string, family: LookManifest['family'],
   composition: LookManifest['composition'], defaultPaletteId: number, tags: string[],
-  params: LookManifest['params'], scene: string,
+  params: LookManifest['params'], scene: string, version = 1,
 ): LookManifest {
   const prefix = slug.replace(/-/g, '_') + '_';
   return {
-    id, slug, name, family, composition, defaultPaletteId, params, tags, version: 1,
-    channels: ['W'], nativeRate: 0, nativeWinding: 4, nativeOsc: 0,
+    id, slug, name, family, composition, defaultPaletteId, params, tags, version,
+    channels: ['W'], nativeRate: 0, nativeWinding: version === 1 ? 4 : 1, nativeOsc: 0,
     breatheThreshold: 0, boilThreshold: 1, bitrateBoost: 1.15, defaultFinishId: 0,
     provenance: BEAM_SHADER_PROVENANCE, tier: 'supporter',
-    fragmentSource: (SCENE_TOOLS + scene + COMPOSITE).replace(/\bnf_/g, prefix),
+    fragmentSource: version === 2 ? scene : (SCENE_TOOLS + scene + COMPOSITE).replace(/\bnf_/g, prefix),
   };
 }
 
@@ -277,26 +278,7 @@ export const WAVE_NATURE_FESTIVE_LOOKS: readonly LookManifest[] = Object.freeze(
       param('light', 'Internal light', 0.25, 1, 0.75, true),
       param('cavities', 'Dust cavities', 0.1, 1, 0.58, false),
       param('depth', 'Layer spacing', 0.14, 0.80, 0.46, false),
-    ], glsl`
-      vec3 nf_scene(vec2 uv, vec2 fn, float t, float c) {
-        vec2 q = uv*u_p.x+u_seed.xy;
-        vec3 m = vec3(0);
-        for (int i=0;i<3;++i) {
-          float l = float(i);
-          vec2 drift = vec2(cos(t+l),sin(t+l))*(0.29+0.18*l);
-          vec2 p = q*(1.0+l*u_p.w)+drift+l*5.8;
-          float warp = nf_cloud(p*0.86);
-          float gas = nf_cloud(p*(1.35+0.45*c)+vec2(1.8*warp,-warp));
-          float ridge = pow(max(0.0,1.0-abs(gas-0.49)*4.6),3.2);
-          float lane = uv.y-0.17*sin(2.3*uv.x+1.7*l)-0.17*(l-1.0);
-          float mass = nf_haze(lane/(0.13+0.06*u_p.w))*smoothstep(0.27,0.73,warp);
-          m *= 1.0-0.48*u_p.z*mass;
-          m += mix(vec3(0.185,0.004,0),vec3(0.012,0.16,0),l*0.5)*mass*(0.05+ridge)*u_p.y;
-          m.z += 0.20*mass*pow(ridge,4.0)*smoothstep(0.50,0.78,warp)*u_p.y;
-        }
-        return m;
-      }
-    `),
+    ], NEBULA, 2),
   look(194, 'shooting-star-arcs', 'Shooting Star Arcs', 'current', 'field', 51,
     ['cosmic', 'meteors', 'constellation'], [
       param('trail', 'Tail length', 0.20, 0.85, 0.58, true),

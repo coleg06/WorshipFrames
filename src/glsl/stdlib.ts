@@ -131,7 +131,8 @@ void main(){vec2 d=1.0/vec2(textureSize(u_tex,0));vec3 c=vec3(0);
 c+=texture(u_tex,v_fragNorm+vec2(-2.0*d.x,0)).rgb+texture(u_tex,v_fragNorm+vec2(2.0*d.x,0)).rgb;
 c+=texture(u_tex,v_fragNorm+vec2(0,-2.0*d.y)).rgb+texture(u_tex,v_fragNorm+vec2(0,2.0*d.y)).rgb;
 c+=2.0*(texture(u_tex,v_fragNorm+d).rgb+texture(u_tex,v_fragNorm-d).rgb+texture(u_tex,v_fragNorm+vec2(d.x,-d.y)).rgb+texture(u_tex,v_fragNorm+vec2(-d.x,d.y)).rgb);outColor=vec4(c/12.0,1);}`;
-export const GRADE_FRAGMENT = FRAGMENT_PREAMBLE + GLSL_STDLIB + `
+export function gradeFragment(overlay = ''): string {
+  return FRAGMENT_PREAMBLE + GLSL_STDLIB + overlay + `
 uniform sampler2D u_tex;
 uniform vec4 u_grade; // EV, contrast, saturation, warmth
 uniform vec4 u_gradeFx; // lyric room, grain, vignette, zone
@@ -155,6 +156,7 @@ void main(){
    vec3 bg=u_bgFill.rgb*u_bgFill.a;
    c=c+bg*(1.0-min(c,vec3(1.0)));
  }
+ ${overlay ? 'c=applyOverlay(c,v_fragNorm);' : ''}
  c=vec3(hybrid(c.r),hybrid(c.g),hybrid(c.b));
  float band=1.0;
  if(u_gradeFx.w<0.5)band=1.0-smoothstep(0.29,0.40,abs(v_fragNorm.y-0.5));
@@ -168,6 +170,8 @@ void main(){
  encoded=clamp(encoded+grain*smoothstep(0.0,0.08,encoded)+wfTpdf(gl_FragCoord.xy),0.0,1.0);
  outColor=vec4(encoded,1);
 }`;
+}
+export const GRADE_FRAGMENT = gradeFragment();
 export const SEAM_DIFFERENCE_FRAGMENT = FRAGMENT_PREAMBLE + `uniform sampler2D u_tex;uniform sampler2D u_previous;
 void main(){outColor=vec4(abs(texture(u_tex,v_fragNorm).rgb-texture(u_previous,v_fragNorm).rgb)*8.0,1);}`;
 export const COPY_FRAGMENT = FRAGMENT_PREAMBLE + `uniform sampler2D u_tex;uniform vec2 u_cropOffset;uniform vec2 u_cropScale;

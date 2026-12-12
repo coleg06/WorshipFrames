@@ -56,6 +56,11 @@ try {
   assert.equal(findings.presetCount, 116);
   assert.equal(findings.lookFinishChecks, 3360);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
+  assert.equal(findings.seedChecks, 111);
+  assert.deepEqual(findings.seedFailures, []);
+  assert.equal(findings.seededPngIdentical, true);
+  assert.equal(findings.overlayChecks, 60);
+  assert.equal(findings.hazeChecks, 6);
   assert.equal(findings.speedClosureChecks, 1344);
   assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
@@ -98,6 +103,104 @@ async function browserChecks(native1080) {
   const fps = WF.RATIONAL_FPS_MAP['30'];
   const read = () => { const a = new Uint8Array(canvas.width * canvas.height * 4); renderer.gl.readPixels(0, 0, canvas.width, canvas.height, renderer.gl.RGBA, renderer.gl.UNSIGNED_BYTE, a); return a; };
   const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  // Exercise the same renderer across edits. The seed must change visible
+  // pixels and survive unsigned Frame Code encoding, seeking and restoration.
+  findings.seedChecks = 0;
+  findings.seedFailures = [];
+  for (const look of WF.CURATED_LOOKS) {
+    const design = WF.createDefaultDesign(look);
+    const scene = { design, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 };
+    const render = (k) => { renderer.setScene(scene); renderer.render(k); return read(); };
+    design.seed = 0xffffffff;
+    const original = render(253);
+    const code = WF.encodeFrameCode(design, look, WF.getFinishById(design.finishId));
+    design.seed = 123456789;
+    const other = render(253);
+    const restored = WF.decodeFrameCode(code, WF.DEFAULT_LOOKUP);
+    if (!restored.ok || restored.design.seed !== 0xffffffff) throw new Error(look.slug + ': seed round trip');
+    scene.design = restored.design;
+    const replay = render(253 + 600);
+    if (!same(original, replay) || !original.some((v,i) => Math.abs(v-other[i])>2)) {
+      findings.seedFailures.push({ look: look.slug, repeatable: same(original, replay) });
+    }
+    findings.seedChecks++;
+  }
+
+  // Haze is an independent, persistent control. Verify the actual pixels
+  // across the range, including seeking back to the same frame from a code.
+  findings.hazeChecks = 0;
+  for (const [id, key] of [[329, 'hazeDensity'], [334, 'mistSoftness']]) {
+    const look = WF.getLookById(id);
+    const idx = look.params.findIndex(p => p.key === key);
+    if (idx < 0) throw new Error('Missing ' + key);
+    const design = WF.createDefaultDesign(look);
+    const finish = WF.getFinishById(design.finishId);
+    const draw = (d, frame) => {
+      renderer.setScene({ design: d, fps, loopSeconds: 20, outputWidth: 1920, outputHeight: 1080 });
+      renderer.render(frame);
+      return read();
+    };
+    let previous;
+    for (const q of [0, design.lookParams[idx], 255]) {
+      design.lookParams[idx] = q;
+      const pixels = draw(design, 172);
+      const restored = WF.decodeFrameCode(WF.encodeFrameCode(design, look, finish), WF.DEFAULT_LOOKUP);
+      if (!restored.ok || restored.design.lookParams[idx] !== q || !same(pixels, draw(restored.design, 772))) {
+        throw new Error(key + ' did not replay at ' + q);
+      }
+      if (previous && pixels.reduce((sum, v, i) => sum + Math.abs(v - previous[i]), 0) < 2 * pixels.length) {
+        throw new Error(key + ' had too little visible effect at ' + q);
+      }
+      previous = pixels;
+      findings.hazeChecks++;
+    }
+  }
+
+  // One texture can be combined with each optical finish. The no-op mix
+  // must be exact, and every texture must seek, freeze and loop cleanly.
+  findings.overlayChecks = 0;
+  for (const finish of WF.FINISHES) {
+    const look = WF.getLookById(329);
+    const design = WF.createDefaultDesign(look);
+    design.finishId = finish.id;
+    design.finishParams = finish.params.map(p => p.defaultQuant);
+    const draw = k => {
+      renderer.setScene({ design, fps, loopSeconds: 20, outputWidth: 1920, outputHeight: 1080 });
+      renderer.render(k);
+      return read();
+    };
+    const clean = draw(0);
+    for (const {id, name} of WF.OVERLAYS) {
+      design.grade.overlay = { ...WF.defaultOverlay(id), motion: 177 };
+      const start = draw(0);
+      if (same(clean, start) || !same(start, draw(600))) throw new Error(name + ' missing or discontinuous');
+      design.speed = 0;
+      if (!same(start, draw(233))) throw new Error(name + ' freeze moved');
+      design.speed = 128;
+      design.grade.overlay.amount = 0;
+      if (!same(clean, draw(0))) throw new Error(name + ' zero mix changed grade');
+      findings.overlayChecks++;
+    }
+  }
+
+  // PNG export creates a fresh context. Compare decoded pixels with the
+  // interactive renderer (readPixels uses the opposite vertical origin).
+  const arena = WF.getLookById(329);
+  const variation = WF.createDefaultDesign(arena);
+  variation.seed = 0;
+  const size = { width: canvas.width, height: canvas.height };
+  const sceneForPng = { design: variation, loopSeconds: 20, fps, outputWidth: size.width, outputHeight: size.height };
+  renderer.setScene(sceneForPng);
+  renderer.render(187);
+  const preview = read();
+  const { blob } = await WF.exportStillPng({ scene: sceneForPng, frameIndex: 187,
+    output: { ...size, fps, loopSeconds: 20, format: 'png', bitrate: 2000000 } });
+  const bitmap = await createImageBitmap(blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none' });
+  const ctx = new OffscreenCanvas(size.width, size.height).getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  findings.seededPngIdentical = same(preview,ctx.getImageData(0,0,size.width,size.height).data);
+
   for (const look of WF.LOOKS) {
     const d = WF.createDefaultDesign(look), scene = { design: d, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 };
     try {

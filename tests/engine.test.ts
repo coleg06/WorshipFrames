@@ -24,6 +24,7 @@ import { BT709_CHROMA_DIVISORS, BT709_LUMA, rgbaToBt709I420 } from '../src/expor
 import { probeH264 } from '../src/export/index.js';
 import { renderTestCardToCanvas } from '../src/renderer/test-card.js';
 import { computeTotalFrames, computeExactDuration, frameTimestampUs, seedToVec4, createDefaultDesign, computeLoopMetrics } from '../src/loop/index.js';
+import { OVERLAYS, defaultOverlay } from '../src/overlays.js';
 import { buildRecipeV1, parseRecipeV1 as parseRecipeWithLookup, canonicalRecipeJson, buildRightsReceiptText, crc16Ccitt, encodeFrameCode, decodeFrameCode } from '../src/code/index.js';
 const provenance={author:'Beam Networks',license:'Apache-2.0',origin:'original'} as const;
 const look:LookManifest={id:1,slug:'test',name:'Test',family:'haze',version:1,composition:'field',channels:['E','W','O'],nativeRate:0.2,nativeWinding:1,nativeOsc:1,breatheThreshold:0.5,boilThreshold:4,bitrateBoost:1.2,defaultPaletteId:1,defaultFinishId:0,params:[{key:'scale',label:'Scale',min:0,max:1,defaultQuant:128,primary:true}],fragmentSource:'vec3 renderLook(vec2 uv,vec2 fragNorm){return samplePalette(0.5);}',provenance,tags:[]};
@@ -283,7 +284,7 @@ describe('accelerated MP4 exports', () => {
 
 describe('v0.6 catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.6.0');
+    expect(ENGINE_VERSION).toBe('0.6.1');
     expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:336},(_,i)=>i+1));
     expect(CURATED_LOOKS.length).toBe(111);
     expect(CURATED_LOOKS.every(l => !l.archived)).toBe(true);
@@ -294,6 +295,17 @@ describe('v0.6 catalog and portable complexity', () => {
     expect(new Set(FINISHES.map(finish => finish.slug)).size).toBe(FINISHES.length);
     for (const l of LOOKS) expect(l.tier).toBe(l.id <= 12 ? 'free' : 'supporter');
     for (const p of PALETTES) { expect(p.tags?.length).toBeGreaterThan(0); expect(p.tier).toBe(p.id <= 12 ? 'free' : 'supporter'); }
+  });
+  it('versions the new lighting without changing the Arena control layout', () => {
+    const updated = new Set([34,103,107,117,118,186,193,235,304,311,315,317,318,320,325,326,327,329,334,335,336]);
+    for (const id of updated) {
+      const look = CURATED_LOOKS.find(l => l.id === id)!;
+      expect(look.version).toBe([117,118,186].includes(id) ? 3 : 2);
+    }
+    expect(LOOKS[328]!.params.map(p => p.key)).toEqual(['sweep','beamWidth','hazeDensity','washGlow']);
+    for (const preset of CURATED_PRESETS.filter(p => updated.has(p.lookId))) {
+      expect(preset.revision).toBe(2);
+    }
   });
   it('exports the catalog waves from the package entry point', () => {
     const waves = [WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
@@ -378,6 +390,25 @@ describe('v0.6 catalog and portable complexity', () => {
     }
     for(const complexity of [NaN,Infinity,-1,256,0.1,null,'128']) {
       expect(()=>parseRecipeV1({...recipe,design:{...recipe.design,motion:{speed:128,complexity}}})).toThrow(/complexity/);
+    }
+  });
+  it('persists independent overlays with an optical finish and verifies them in recipes', () => {
+    for (const { id } of OVERLAYS) {
+      const d = design();
+      d.grade.overlay = { ...defaultOverlay(id), amount: 0, scale: 255, edges: 42, motion: 199 };
+      d.grade.backgroundMix = 100;
+      d.grade.backgroundColor = '#031410';
+      const code = encodeFrameCode(d, look, finish);
+      expect(decodeFrameCode(code, lookup)).toEqual({ ok: true, design: d });
+      const recipe = buildRecipeV1({ design: d, output, look, finish, palette });
+      expect(parseRecipeV1(canonicalRecipeJson(recipe)).design.grade).toEqual(d.grade);
+      recipe.design.grade.overlay!.scale = 27;
+      expect(d.grade.overlay.scale).toBe(255);
+      expect(() => parseRecipeV1(recipe)).toThrow(/share code does not match/);
+      for (const invalid of [{ id: 0 }, { id: 7 }, { motion: -1 }, { scale: 256 }, { edges: 1.5 }, { amount: NaN }]) {
+        Object.assign(d.grade.overlay, defaultOverlay(id), invalid);
+        expect(() => encodeFrameCode(d, look, finish)).toThrow(/overlay/);
+      }
     }
   });
   it('round-trips optional background fill color and mix via Frame Code TLV 4 without altering baseline codes', () => {

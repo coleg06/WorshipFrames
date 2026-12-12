@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { ATMOSPHERE } from './atmosphere.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -242,29 +243,48 @@ const ARCH_COLONNADE_SOURCE = stageSource(33, glsl`
   }
 `);
 
-const PRISM_FLUTES_SOURCE = stageSource(34, glsl`
-  float wf34_light(vec2 p, float theta) {
-    vec2 key = vec2(0.55 + 0.3*(cos(theta)-1.0), 0.3 + 0.16*sin(theta));
-    vec2 d = (p-key)/vec2(0.55, 0.8);
-    return exp(-dot(d,d));
+const PRISM_FLUTES_SOURCE = ATMOSPHERE + glsl`
+  // A long studio softbox seen through polished, bevel-ground glass.
+  // The grooves stay registered to the seed while the illumination travels.
+  vec3 renderLook(vec2 uv, vec2 fn) {
+    vec2 p = airFrame(fn);
+    vec4 seed = u_seed / 64.0;
+    float t = u_theta*u_osc;
+    float angle = 0.44*(seed.z-0.5);
+    vec2 across = vec2(cos(angle),sin(angle));
+    float pitch = max(u_p.x/wfDensity(),mix(40.0,56.0,u_cameraSafe)/u_outputRes.y);
+    float coord = dot(p,across)/pitch + seed.x;
+    float panel = floor(coord);
+    float face = fract(coord)-0.5;
+    vec2 h = hash22(vec2(panel,u_seed.w));
+    float bevel = 0.075 + 0.080*h.x;
+    float edge = 0.5-abs(face);
+    float aa = min(0.1,0.9/(pitch*u_resolution.y));
+    float cut = 1.0-smoothstep(bevel-aa,bevel+aa,edge);
+    // Air-to-glass refraction. Polish rounds the shoulder and produces a
+    // narrow moving reflection where the bevel meets the broad face.
+    float curve = 1.0-smoothstep(0.0,bevel+aa,edge);
+    float tilt = sign(face)*(0.49*cut+0.26*curve) + 0.22*face + 0.13*(h.y-0.5);
+    vec3 normal = vec3(across*sin(tilt),cos(tilt));
+    vec3 ray = refract(vec3(0.0,0.0,-1.0),normal,1.0/1.51);
+    vec2 q = p + ray.xy * (1.34*u_p.y);
+    float key = 0.72*sin(t+u_seed.y)+0.32*(seed.w-0.5);
+    float d = q.x - key - 0.46*q.y;
+    float beam = exp(-19.0*d*d);
+    float fill = exp(-9.0*pow(abs(q.x+0.72*key+0.52*q.y),2.0));
+    float cloud = airCloud(3.2*q+u_seed.xz+0.36*airWind(t));
+    vec3 tint = airTint(u_pal[1]);
+    vec3 light = mix(airTint(u_pal[2]),airTint(u_pal[3]),0.48);
+    vec3 col = u_pal[0]+tint*(0.016+0.085*fill);
+    col += light*beam*exp2(2.7*cloud)*(0.15+0.19*cut)*(0.73+0.60*q.y);
+    float gleam = exp(-48.0*pow(abs(tilt-0.43*key+0.08*p.y),2.0));
+    float lip = exp(-abs(edge-bevel)/max(0.009,aa));
+    float source = exp(-4.0*pow(abs(p.x-key-0.46*p.y),2.0));
+    col *= 0.54+0.46*smoothstep(0.0,0.012+aa,edge);
+    col += light*u_p.z*(gleam*0.12+lip*(0.053+0.74*source));
+    return airExpose(col,fn);
   }
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float pitch = max(u_p.x / wfDensity(), mix(40.0, 56.0, u_cameraSafe)*wf34_px());
-    float a = TAU*uv.x/pitch;
-    float bevel = sin(a)/sqrt(0.18 + sin(a)*sin(a));
-    float theta = wf34_osc()*wf34_theta();
-    vec2 refracted = uv + vec2(0.065*u_p.y*bevel, 0.018*u_p.y*cos(a));
-    float light = wf34_light(refracted, theta);
-    float facet = 0.65 + 0.35*cos(a + 0.4*sin(theta));
-    float edge = exp(-10.0*(1.0-cos(a)));
-    float tone = 0.025 + 0.42*light*facet + 0.08*u_p.z*edge*light;
-    return (wf34_stage(tone, fragNorm)) * wfLayer;
-  }
-`);
+`;
 
 const RAIN_GLASS_SOURCE = stageSource(35, glsl`
   vec3 renderLook(vec2 uv, vec2 fragNorm) {
@@ -457,7 +477,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 34, slug: 'prism-flutes', name: 'Beveled Glass', family: 'pane',
-    version: 1, composition: 'columns', channels: ['O'],
+    version: 2, composition: 'columns', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.15,
     defaultPaletteId: 34, defaultFinishId: 0,

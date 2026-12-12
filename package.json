@@ -1,6 +1,6 @@
 {
   "name": "@worshipframes/engine",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Deterministic procedural worship motion graphics WebGL2 engine, Loop Contract stdlib, Frame Code codec, and WebCodecs exporter.",
   "license": "Apache-2.0",
   "type": "module",
@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./preview": {
+      "types": "./dist/renderer/preview.d.ts",
+      "import": "./dist/renderer/preview.js"
     },
     "./export-worker": {
       "types": "./dist/export/export-worker.d.ts",

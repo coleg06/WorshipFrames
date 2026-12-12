@@ -17,10 +17,43 @@ npm run test
 npm run test:browser
 ```
 
-## Version 0.5 catalog
+## Version 0.6.1 and reproducibility
 
-`LOOKS`, `PALETTES`, and `FINISHES` contain 300 Looks, 100 Palettes, and 10
-Finishes. `CURATED_PRESETS` provides 100 CC0 Sunday Presets in seven
+Twenty-one Looks have new lighting and seed-driven layouts. The IDs, parameter
+ranges and WF1 representation are stable. A Frame Code restores the design
+using the installed renderer. For pixel comparisons, retain the original
+engine version, Recipe, frame index, dimensions, timing and graphics backend.
+The strict Recipe reader checks the Look revision against the active catalog.
+Keep 0.6.0 available when reproducing older exports of changed Looks.
+
+The browser suite renders all curated Looks with two unsigned seeds, restores
+one from its Frame Code after seeking a whole loop, and compares the pixels.
+It also compares Arena Haze Sweep against a decoded PNG from a fresh context.
+
+For a small player, import `PreviewRenderer` from `@worshipframes/engine/preview`
+and pass `{ lookup: { looks, palettes, finishes } }` to its constructor. Supply
+the manifests used by the player, including the None finish if applicable.
+This entry point uses the same render passes as Studio and has no runtime
+dependency on the complete catalog, Frame Code codec or exporters.
+
+## Texture overlays
+
+Choose a material from `OVERLAYS` and set `design.grade.overlay = defaultOverlay(id)`.
+The four byte controls are strength (`amount`), size (`scale`, neutral at 128),
+edge bias (`edges`), and travel (`motion`). The design seed places the marks.
+The camera and lyric limits act on the combined image. An overlay can be used
+with any finish. Delete the field to return to a clean design. Zero strength
+keeps the settings and uses the unmodified grade shader.
+
+WF1 stores the optional overlay in extension 6 as five bytes in the order
+`id, amount, scale, edges, motion`. Existing clean codes are unchanged.
+Older players ignore this extension, so use engine 0.6.1 or newer for playback
+and export of textured designs.
+
+## Catalog
+
+`LOOKS`, `PALETTES`, and `FINISHES` contain 336 Looks, 112 Palettes, and 10
+Finishes. `CURATED_PRESETS` provides 116 CC0 Sunday Presets in seven
 categories. Apply `structuredClone(preset.design)` to keep an editable copy;
 the output screen, frame rate, and dimensions remain the caller's choice.
 Catalog `tier` labels are advisory metadata. Every Look renders and exports
