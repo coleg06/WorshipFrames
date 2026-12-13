@@ -282,24 +282,53 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
   }
   function diff(a,b) {
     let sum = 0;
-    for (let i = 0; i < a.length; i++) if (i%4 !== 3) sum += Math.abs(a[i]-b[i]);
+    for (let i = 0; i < a.length; i += 4) {
+      sum += Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]);
+    }
     return sum/(a.length/4*3*255);
   }
   function acceleration(a,b,c) {
     let sum = 0;
-    for (let i = 0; i < a.length; i++) if (i%4 !== 3) sum += Math.abs(c[i]-2*b[i]+a[i]);
+    for (let i = 0; i < a.length; i += 4) {
+      sum += Math.abs(c[i]-2*b[i]+a[i]) + Math.abs(c[i+1]-2*b[i+1]+a[i+1]) + Math.abs(c[i+2]-2*b[i+2]+a[i+2]);
+    }
     return sum/(a.length/4*3*255);
   }
   const median = numbers => { const sorted = [...numbers].sort((a,b) => a-b), i = Math.floor(sorted.length/2); return sorted.length%2 ? sorted[i] : (sorted[i-1]+sorted[i])/2; };
-  function motion(frames) {
-    const steps = [], accels = [];
-    for (let k = 0; k < frames.length-1; k++) steps.push(diff(frames[k],frames[k+1]));
+  const adjacentSteps = frames => frames.slice(1).map((frame,k) => diff(frames[k],frame));
+  function motion(frames, steps = adjacentSteps(frames)) {
+    const accels = [];
     for (let k = 1; k < frames.length-1; k++) accels.push(acceleration(frames[k-1],frames[k],frames[k+1]));
     const seamDelta = diff(frames.at(-1),frames[0]), medianStepDelta = median(steps), medianAccel = median(accels);
     const accelBefore = acceleration(frames.at(-2),frames.at(-1),frames[0]);
     const accelSeam = acceleration(frames.at(-1),frames[0],frames[1]);
     return { seamDelta, medianStepDelta, seamRatio: seamDelta/Math.max(medianStepDelta,thresholds.deltaFloor),
       accelSeam, accelBefore, medianAccel, accelRatio: Math.max(accelBefore,accelSeam)/Math.max(medianAccel,thresholds.deltaFloor) };
+  }
+  function captureMotion(row, design, label, inspectFrame, reusable) {
+    renderer.setScene(scene(design));
+    const probe = k => {
+      renderer.render(k);
+      const bytes = read();
+      intermediates(row,`${label}:${k}`);
+      return bytes;
+    };
+    // After changing scene, independently probe the first frame before sharing
+    // the intermediate frames of an otherwise identical, passing sweep.
+    const failuresBefore = row.failures.length;
+    const first = probe(0);
+    if (reusable && (row.failures.length !== failuresBefore ||
+        !first.every((v,i) => v === reusable.frames[0][i]))) reusable = undefined;
+    const frames = [first];
+    inspectFrame(first,0);
+    for (let k = 1; k < n; k++) {
+      const bytes = reusable?.frames[k] ?? probe(k);
+      frames.push(bytes);
+      inspectFrame(bytes,k);
+    }
+    renderer.render(n);
+    const periodicExact = read().every((v,i) => v === first[i]);
+    return { frames, metrics: { ...(reusable?.metrics ?? motion(frames)), periodicExact } };
   }
   function motionFailures(row, result, label) {
     if (!Number.isFinite(result.seamRatio) || result.seamRatio < thresholds.seamMin || result.seamRatio > thresholds.seamMax)
@@ -397,32 +426,30 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
         row.freeze = { phases, byteIdentical: frames.every(frame => frame.every((v,i) => v === frames[0][i])) };
         if (!row.freeze.byteIdentical) row.failures.push({ check: 'freeze', ...row.freeze });
       });
-      for (const speed of report.sampling.speeds) await guard(`motion:${speed}`, () => {
-        const design = WF.createDefaultDesign(look); design.speed = speed; renderer.setScene(scene(design));
-        const frames = [], lumas = [];
-        for (let k = 0; k < n; k++) {
-          renderer.render(k); const bytes = read(); frames.push(bytes);
-          if (speed === 255) lumas.push(meanLuma(bytes));
-          intermediates(row,`motion:${speed}:${k}`);
-          errors(row,`motion:${speed}:${k}`);
-        }
-        renderer.render(n); const periodicExact = read().every((v,i) => v === frames[0][i]);
-        const result = { speed, ...motion(frames), periodicExact }; row.motion.push(result);
-        motionFailures(row,result,`speed:${speed}`);
-        if (!periodicExact) row.failures.push({ check: 'periodicity', speed });
-        if (speed === 255) {
-          row.photosensitivity = swings(lumas);
-          if (!row.photosensitivity.pass) row.failures.push({ check: 'luminance-swings', ...row.photosensitivity });
-        }
-      });
+      const defaults = WF.createDefaultDesign(look);
+      let defaultMotion;
+      for (const speed of report.sampling.speeds) {
+        const label = `motion:${speed}`;
+        const failuresBefore = row.failures.length;
+        let capture;
+        await guard(label, () => {
+          capture = captureMotion(row,{ ...defaults, speed },label,(_,k) => errors(row,`${label}:${k}`));
+          const result = { speed, ...capture.metrics };
+          row.motion.push(result);
+          motionFailures(row,result,`speed:${speed}`);
+          if (!result.periodicExact) row.failures.push({ check: 'periodicity', speed });
+          if (speed === 255) {
+            row.photosensitivity = swings(capture.frames.map(meanLuma));
+            if (!row.photosensitivity.pass) row.failures.push({ check: 'luminance-swings', ...row.photosensitivity });
+          }
+        });
+        if (speed === defaults.speed && row.failures.length === failuresBefore) defaultMotion = capture;
+      }
       row.complexity = []; row.complexityValueCases = [];
       const complexityFrames = [];
       for (const complexity of [0,128,255]) await guard(`complexity:${complexity}`, () => {
-        const design = WF.createDefaultDesign(look); design.complexity = complexity;
-        renderer.setScene(scene(design));
-        const frames = [];
-        for (let k=0;k<n;k++) {
-          renderer.render(k); const bytes = read(); frames.push(bytes); intermediates(row,`complexity:${complexity}:${k}`);
+        const design = { ...defaults, complexity };
+        const inspectFrame = (bytes,k) => {
           if (report.sampling.valuePhases.includes(k)) {
             const measured = values(bytes,canvas.width,canvas.height,design.grade.lyricZone);
             row.complexityValueCases.push({ complexity,frame:k,...measured });
@@ -430,13 +457,15 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
             if (measured.meanLuma > thresholds.meanLumaMax) row.failures.push({check:'complexity-mean-luma',complexity,frame:k,value:measured.meanLuma});
             if (measured.contrastRatio < thresholds.contrastMin) row.failures.push({check:'complexity-contrast',complexity,frame:k,value:measured.contrastRatio});
           }
-        }
-        renderer.render(n);
-        const periodicExact = read().every((v,i) => v === frames[0][i]);
-        const result = { complexity, ...motion(frames), periodicExact };
-        row.complexity.push(result); complexityFrames.push(frames[15]);
+        };
+        // At default complexity this scene also matches the default-speed
+        // sweep, including every intermediate frame and value-check phase.
+        const reusable = complexity === defaults.complexity ? defaultMotion : undefined;
+        const capture = captureMotion(row,design,`complexity:${complexity}`,inspectFrame,reusable);
+        const result = { complexity, ...capture.metrics };
+        row.complexity.push(result); complexityFrames.push(capture.frames[15]);
         motionFailures(row,result,`complexity:${complexity}`);
-        if (!periodicExact) row.failures.push({ check:'complexity-periodicity', complexity });
+        if (!result.periodicExact) row.failures.push({ check:'complexity-periodicity', complexity });
       });
       if (complexityFrames.length === 3 && (diff(complexityFrames[0],complexityFrames[1]) < 0.0001 || diff(complexityFrames[1],complexityFrames[2]) < 0.0001))
         row.failures.push({ check:'complexity-visible-response' });
@@ -450,7 +479,8 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
         const bytes = new Uint8Array(await exported.blob.arrayBuffer());
         const parsed = demuxAvc(bytes), decoded = await decodeAvc(parsed);
         const countBefore = row.failures.length;
-        const result = motion(decoded.frames);
+        const steps = adjacentSteps(decoded.frames);
+        const result = motion(decoded.frames,steps);
         row.mp4 = { pass: false, bytes: bytes.length, codec: parsed.codec, path: exported.path,
           exportedFrames: exported.totalFrames, sampleCount: parsed.samples.length, decodedFrames: decoded.frames.length,
           pts: decoded.pts, timescale: parsed.timescale, stts: parsed.stts,
@@ -463,7 +493,6 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
         if (decoded.pts.some((pts,k) => Math.abs(pts-WF.frameTimestampUs(k,fps)) > 1))
           row.failures.push({ check: 'mp4-presentation-timing', pts: decoded.pts });
         if (decoded.lumas.some(luma => luma <= 1e-5)) row.failures.push({ check: 'mp4-black-frame', lumas: decoded.lumas });
-        const steps = decoded.frames.slice(1).map((frame,k) => diff(decoded.frames[k],frame));
         // A duplicated decoded frame anywhere is a hitch even if the seam passes.
         const frozenSteps = steps.map((delta,k) => delta === 0 ? k : -1).filter(k => k >= 0);
         if (frozenSteps.length) row.failures.push({ check: 'mp4-duplicate-frame', steps: frozenSteps });
