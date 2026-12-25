@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { RationalFps } from '../types.js';
-import { BT709, BT709_CHROMA_DIVISORS, BT709_LUMA, SRGB8_TO_709 } from './color.js';
+import type { RationalFps, VideoTransfer } from '../types.js';
+import { BT709_CHROMA_DIVISORS, BT709_LUMA, rgbaToI420, transferTable, videoColorSpace } from './color.js';
 
 export class I420FrameUnsupported extends Error {}
 
@@ -10,6 +10,39 @@ export function timing(index: number, fps: Pick<RationalFps,'num'|'den'>) {
   const at = (k: number) => Math.round(k * 1_000_000 * fps.den / fps.num);
   const timestamp = at(index);
   return { timestamp, duration: at(index+1) - timestamp };
+}
+
+type FrameSource = { canvas: HTMLCanvasElement | OffscreenCanvas; gl?: WebGL2RenderingContext };
+type FrameSize = { width: number; height: number; videoTransfer?: VideoTransfer };
+
+/** Shared fallback for file, worker and caller-owned exports, including 2D test cards. */
+export function captureCpuFrame(source: FrameSource, out: FrameSize, stamp: ReturnType<typeof timing>,
+    rgbaBuf?: Uint8Array, i420Buf?: Uint8Array): VideoFrame {
+  const {width, height, videoTransfer} = out;
+  const pixels = width * height;
+  let rgba: Uint8Array | Uint8ClampedArray;
+  const ctx = source.gl ? null : source.canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (ctx) {
+    rgba = ctx.getImageData(0, 0, width, height).data;
+  } else {
+    const gl = source.gl ?? source.canvas.getContext('webgl2') as WebGL2RenderingContext | null;
+    if (!gl) throw new Error('Cannot read the export canvas');
+    if (gl.isContextLost()) throw new Error('Graphics context was reset during export. Please retry.');
+    if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height)
+      throw new Error(`GPU clamped drawing buffer to ${gl.drawingBufferWidth} × ${gl.drawingBufferHeight} (requested ${width} × ${height}).`);
+    rgba = rgbaBuf?.length === pixels * 4 ? rgbaBuf : new Uint8Array(pixels * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    if (gl.isContextLost()) throw new Error('Graphics context was lost during frame capture. Please retry.');
+  }
+  const data = rgbaToI420(rgba, width, height, videoTransfer, !ctx, i420Buf);
+  try {
+    return new VideoFrame(data, {format:'I420', codedWidth:width, codedHeight:height, ...stamp,
+      layout:[{offset:0,stride:width},{offset:pixels,stride:width/2},{offset:pixels+pixels/4,stride:width/2}],
+      colorSpace:videoColorSpace(videoTransfer)});
+  } catch (cause) {
+    throw new I420FrameUnsupported('Browser rejected buffer-backed I420 video frames', {cause});
+  }
 }
 
 const vertexSource = `#version 300 es
@@ -23,7 +56,7 @@ precision highp int;
 uniform highp sampler2D source;
 uniform highp sampler2D transferTable;
 const vec3 weights = vec3(${BT709_LUMA.join(", ")});
-vec3 rgb709(ivec2 pos) {
+vec3 videoRgb(ivec2 pos) {
   ivec2 size = textureSize(source, 0);
   ivec2 at = ivec2(min(pos.x,size.x-1), size.y-1-pos.y);
   ivec3 code = ivec3(floor(texelFetch(source, at, 0).rgb*255.+.5));
@@ -37,7 +70,7 @@ const lumaSource = fragmentHeader + `
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy) * ivec2(4,1);
   vec4 yCodes;
-  for(int i=0;i<4;++i) yCodes[i] = floor(16.5 + 219.*dot(weights,rgb709(p+ivec2(i,0))))/255.;
+  for(int i=0;i<4;++i) yCodes[i] = floor(16.5 + 219.*dot(weights,videoRgb(p+ivec2(i,0))))/255.;
   plane = yCodes;
 }`;
 const chromaSource = fragmentHeader + `
@@ -47,7 +80,7 @@ void main() {
   vec4 uCodes, vCodes;
   for(int i=0;i<4;++i) {
     ivec2 q = p + ivec2(2*i,0);
-    vec3 rgb = .25*(rgb709(q)+rgb709(q+ivec2(1,0))+rgb709(q+ivec2(0,1))+rgb709(q+ivec2(1,1)));
+    vec3 rgb = .25*(videoRgb(q)+videoRgb(q+ivec2(1,0))+videoRgb(q+ivec2(0,1))+videoRgb(q+ivec2(1,1)));
     float y = dot(weights,rgb);
     uCodes[i] = floor(128.5 + (224./${BT709_CHROMA_DIVISORS[0]})*(rgb.b-y))/255.;
     vCodes[i] = floor(128.5 + (224./${BT709_CHROMA_DIVISORS[1]})*(rgb.r-y))/255.;
@@ -78,9 +111,11 @@ export class I420Readback {
   private asyncReads = true;
   private disposed = false;
 
-  constructor(private readonly gl: WebGL2RenderingContext, readonly width: number, readonly height: number) {
+  constructor(private readonly gl: WebGL2RenderingContext, readonly width: number, readonly height: number,
+      readonly videoTransfer: VideoTransfer = 'bt709') {
     if (![width,height].every(n => Number.isSafeInteger(n) && n >= 2 && n % 2 === 0))
       throw new RangeError('I420 requires positive even dimensions');
+    const conversion = transferTable(videoTransfer);
     const yStride = 4*Math.ceil(width/4), uvStride = 4*Math.ceil(width/8);
     const uOffset = yStride*height, vOffset = uOffset + uvStride*height/2;
     this.layout = [{ offset: 0, stride: yStride }, { offset: uOffset, stride: uvStride }, { offset: vOffset, stride: uvStride }];
@@ -88,7 +123,7 @@ export class I420Readback {
     try {
       this.source = this.texture(width, height, gl.RGB8);
       this.table = this.texture(256, 1, gl.R32F);
-      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,1,gl.RED,gl.FLOAT,Float32Array.from(SRGB8_TO_709));
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,1,gl.RED,gl.FLOAT,Float32Array.from(conversion));
       this.vao = required(gl.createVertexArray());
       this.release.push(() => gl.deleteVertexArray(this.vao));
       this.luma = this.program(lumaSource);
@@ -244,7 +279,7 @@ export class I420Readback {
       }
       this.check();
       try { return new VideoFrame(slot.host,{format:'I420',codedWidth:this.width,codedHeight:this.height,
-        layout:this.layout,colorSpace:BT709,...stamp}); }
+        layout:this.layout,colorSpace:videoColorSpace(this.videoTransfer),...stamp}); }
       catch (cause) { throw new I420FrameUnsupported('Browser rejected buffer-backed I420',{cause}); }
     } finally {
       if (slot.fence) gl.deleteSync(slot.fence);

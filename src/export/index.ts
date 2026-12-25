@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ArrayBufferTarget, Muxer, StreamTarget } from 'mp4-muxer';
-import type { DiagnosticsSnapshot, ExportProgress, ExportResult, OutputSpec, ProbeAttempt, ProbeResult, SceneConfig } from '../types.js';
+import type { DiagnosticsSnapshot, ExportProgress, ExportResult, OutputSpec, ProbeAttempt, ProbeResult, SceneConfig, VideoTransfer } from '../types.js';
 import type { ManifestLookup } from '../code/index.js';
 import { encodeFrameCode } from '../code/index.js';
 import { assertOutputLimits, computeTotalFrames, computeExactDuration, frameTimestampUs } from '../loop/index.js';
@@ -9,7 +9,8 @@ import { renderTestCardToCanvas } from '../renderer/test-card.js';
 import { ENGINE_VERSION } from '../version.js';
 
 import { avcCodecString } from './h264.js';
-import { BT709, rgbaToBt709I420 } from './color.js';
+import { checkedVideoConfig, videoColorSpace } from './color.js';
+import { captureCpuFrame } from './i420-readback.js';
 import { buildExportResult, manifests } from './result.js';
 export { rgbaToBt709I420 } from './color.js';
 export { avcCodecString } from './h264.js';
@@ -35,35 +36,8 @@ export interface ExportFrameRenderer {
 }
 /** Capture synchronously after render, including bottom-up WebGL readback. Reuses scratch buffers when provided. */
 function captureVideoFrame(renderer:ExportFrameRenderer,out:OutputSpec,k:number,rgbaBuf?:Uint8Array,i420Buf?:Uint8Array):VideoFrame {
-  const {width,height}=out;
-  let rgba:Uint8Array|Uint8ClampedArray,flipY=false;
-  const gl=renderer instanceof WorshipFramesRenderer?renderer.gl:null;
-  if(gl){
-    if(gl.isContextLost())throw new Error('Graphics context was reset during export. Please retry.');
-    if(gl.drawingBufferWidth!==width||gl.drawingBufferHeight!==height)throw new Error(`GPU clamped drawing buffer to ${gl.drawingBufferWidth} × ${gl.drawingBufferHeight} (requested ${width} × ${height}).`);
-    rgba=rgbaBuf&&rgbaBuf.length===width*height*4?rgbaBuf:new Uint8Array(width*height*4);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,rgba);flipY=true;
-    if(gl.isContextLost())throw new Error('Graphics context was lost during frame capture. Please retry.');
-  } else {
-    const ctx=renderer.canvas.getContext('2d') as CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D|null;
-    if(ctx)rgba=ctx.getImageData(0,0,width,height).data;
-    else {
-      const context=renderer.canvas.getContext('webgl2') as WebGL2RenderingContext|null;
-      if(!context)throw new Error('Cannot read the export canvas');
-      if(context.isContextLost())throw new Error('Graphics context was reset during export. Please retry.');
-      if(context.drawingBufferWidth!==width||context.drawingBufferHeight!==height)throw new Error(`GPU clamped drawing buffer to ${context.drawingBufferWidth} × ${context.drawingBufferHeight} (requested ${width} × ${height}).`);
-      rgba=rgbaBuf&&rgbaBuf.length===width*height*4?rgbaBuf:new Uint8Array(width*height*4);
-      context.bindFramebuffer(context.FRAMEBUFFER,null);
-      context.readPixels(0,0,width,height,context.RGBA,context.UNSIGNED_BYTE,rgba);flipY=true;
-      if(context.isContextLost())throw new Error('Graphics context was lost during frame capture. Please retry.');
-    }
-  }
-  const data=rgbaToBt709I420(rgba,width,height,flipY,i420Buf),pixels=width*height;
-  return new VideoFrame(data,{format:'I420',codedWidth:width,codedHeight:height,
-    layout:[{offset:0,stride:width},{offset:pixels,stride:width/2},{offset:pixels+pixels/4,stride:width/2}],
-    timestamp:frameTimestampUs(k,out.fps),duration:frameTimestampUs(k+1,out.fps)-frameTimestampUs(k,out.fps),
-    colorSpace:BT709});
+  const timestamp = frameTimestampUs(k, out.fps);
+  return captureCpuFrame(renderer, out, {timestamp, duration:frameTimestampUs(k+1,out.fps)-timestamp}, rgbaBuf, i420Buf);
 }
 const AVC_WARMUP_FRAMES = 30;
 async function warmAvcEncoder(encoder: VideoEncoder, renderer: ExportFrameRenderer, out: OutputSpec, failed: Promise<never>, signal?: AbortSignal): Promise<void> {
@@ -79,15 +53,13 @@ async function warmAvcEncoder(encoder: VideoEncoder, renderer: ExportFrameRender
     await bounded(Promise.race([encoder.flush(),failed]),30000,signal);
   } finally { anchor.close(); }
 }
-function bt709Metadata(meta?:EncodedVideoChunkMetadata):EncodedVideoChunkMetadata|undefined {
-  if(!meta?.decoderConfig)return meta;
-  const color=meta.decoderConfig.colorSpace;
-  for(const key of ['primaries','transfer','matrix'] as const)if(color?.[key]&&color[key]!=='bt709')throw new Error(`Encoder changed BT.709 ${key} to ${color[key]}; this configuration is not qualified.`);
-  if(color?.fullRange===true)throw new Error('Encoder changed limited-range I420 to full range; this configuration is not qualified.');
-  return {...meta,decoderConfig:{...meta.decoderConfig,colorSpace:BT709}};
+function videoMetadata(meta: EncodedVideoChunkMetadata | undefined, transfer?: VideoTransfer, previous?: VideoDecoderConfig) {
+  if (!meta?.decoderConfig) return meta;
+  return { ...meta, decoderConfig: checkedVideoConfig(meta.decoderConfig, transfer, previous) };
 }
 function validateOutput(out: OutputSpec, video: boolean): void {
   assertOutputLimits({ width: out.width, height: out.height, fps: out.fps, loopSeconds: out.loopSeconds, bitrate: video ? out.bitrate : undefined });
+  if(video)videoColorSpace(out.videoTransfer);
   if(video && ((out.width&1)||(out.height&1))) throw new RangeError('H.264 requires even dimensions. Choose the nearest even pixel size.');
   if(video && (!Number.isFinite(out.bitrate)||out.bitrate<=0))throw new RangeError('Invalid bitrate');
 }
@@ -113,26 +85,38 @@ export async function probeH264(out: OutputSpec, renderer: ExportFrameRenderer, 
         if (expired) throw new Error('Trial expired');
         if(!supported.supported||!supported.config)throw new Error('isConfigSupported=false');
         checkAbort(signal);
-        let chunks=0,firstKey=false,description=false,warming=true;
+        let chunks=0,firstKey=false,warming=true;
+        let verified: VideoDecoderConfig | undefined;
+        let trialFailure: Error | undefined;
         let rejectError!: (reason:unknown)=>void;
-        const errorPromise=new Promise<never>((_,reject)=>{rejectError=reject;});
+        const errorPromise = new Promise<never>((_,reject) => {
+          rejectError = reason => {
+            trialFailure ??= reason instanceof Error ? reason : new Error(message(reason));
+            reject(trialFailure);
+          };
+        });
         void errorPromise.catch(()=>{});
         encoder=new VideoEncoder({output:(chunk,meta)=>{try{
-          bt709Metadata(meta);
+          verified = videoMetadata(meta,out.videoTransfer,verified)?.decoderConfig ?? verified;
           if(chunk.type!=='key')throw new Error('Independent AVC trial sample is not a keyframe');
-          if(meta?.decoderConfig?.description && meta.decoderConfig.description.byteLength>0)description=true;
           if(warming)return;
           if(chunks===0)firstKey=chunk.type==='key'; chunks++;
         }catch(e){rejectError(e);}},error:rejectError});
         encoder.configure(supported.config);
-        await warmAvcEncoder(encoder,renderer,out,errorPromise,signal); warming=false;
+        await warmAvcEncoder(encoder,renderer,out,errorPromise,signal);
+        // Some encoders deliver output synchronously and return an already
+        // resolved flush. Preserve a reported error even when flush wins the race.
+        if (trialFailure) throw trialFailure;
+        warming=false;
         const sampleStart = performance.now();
         for(let k=0;k<3;k++){
           checkAbort(signal); renderer.render(k);
           const frame=captureVideoFrame(renderer,out,AVC_WARMUP_FRAMES+k);
           try{encoder.encode(frame,{keyFrame:true});}finally{frame.close();}
           await Promise.race([encoder.flush(),errorPromise]);
+          if (trialFailure) throw trialFailure;
         }
+        const description = !!verified?.description?.byteLength;
         if(chunks!==3||!firstKey||!description)throw new Error(`Trial incomplete: ${chunks}/3 chunks, keyframe=${firstKey}, avcC=${description}`);
         return { config: supported.config, setupMs: sampleStart - start, sampleMs: performance.now() - sampleStart };
       };
@@ -144,6 +128,7 @@ export async function probeH264(out: OutputSpec, renderer: ExportFrameRenderer, 
         ok: true,
         codec,
         config: supportedConfig,
+        videoTransfer: out.videoTransfer ?? 'bt709',
         path: hw === 'prefer-hardware' ? 'hw' : 'sw',
         msPerFrame,
         estimatedSeconds: (setupMs + msPerFrame * totalFrames) / 1000,
@@ -153,7 +138,11 @@ export async function probeH264(out: OutputSpec, renderer: ExportFrameRenderer, 
     }catch(e){checkAbort(signal);tried.push({codec,hardwareAcceleration:hw,reason:message(e)});}
     finally{expired = true;if(encoder&&encoder.state!=='closed')encoder.close();}
   }
-  return {ok:false,reason:'No encoder passed a real three-frame trial at this exact size, rate and bitrate. '+tried.map(t=>t.reason).join('; '),tried};
+  if (out.videoTransfer === 'srgb' && tried.some(t => t.reason.includes('confirm sRGB'))) {
+    return {ok:false, reason:'No available H.264 encoder confirmed sRGB at these settings. Try BT.709 instead.', tried};
+  }
+  const reasons = [...new Set(tried.map(t => t.reason))];
+  return {ok:false,reason:'No encoder passed a real three-frame trial at this exact size, rate and bitrate. '+reasons.join('; '),tried};
 }
 
 export interface ExportOptions {
@@ -191,12 +180,10 @@ function makeRenderer(o: ExportOptions,canvas: HTMLCanvasElement,forcedFormat?: 
  *   timestamps and durations are recomputed from the frame index, not accumulated.
  *   Atom regression tests prove mdhd=30000/60000 and one stts entry, delta=1001.
  * - fastStart='in-memory' buffers media; false writes mdat before moov and streams.
- * - colr is emitted iff decoderConfig.colorSpace exists; bt709/bt709/bt709 and
- *   fullRange=false serialize nclx 1/1/1, limited. Real Chrome canvas trials
- *   instead reported sRGB transfer (nclx 1/13/1). Therefore both probe and export
- *   explicitly convert sRGB pixels to limited-range BT.709 I420 and construct a
- *   buffer-backed VideoFrame with matching colorSpace, making the encoder VUI
- *   and MP4 colr agree. Real encoded-file tests assert 1/1/1, not just mocks.
+ * - colr is emitted from decoderConfig.colorSpace. Both profiles use limited
+ *   range and the BT.709 primaries and matrix. Set the transfer when constructing
+ *   I420 planes, then verify the encoder metadata before muxing. Video uses
+ *   nclx 1/1/1 and Screen uses 1/13/1. Browser tests read both from real files.
  */
 export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
   validateOutput(o.output,true);checkAbort(o.signal);
@@ -227,7 +214,7 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
     await refreshWake();checkAbort(o.signal);
     if(!writable&&o.fileHandle)writable=await acquireWritable(o.fileHandle,o.signal);
     const built=makeRenderer(o,canvas,'mp4');glRenderer=built.glRenderer;const renderer=built.renderer;
-    const probe=o.probe?.ok&&sameProbe(o.probe,o.output)?o.probe:await probeH264(o.output,renderer,o.signal);
+    const probe=o.probe?.ok&&matchesVideoProbe(o.probe,o.output)?o.probe:await probeH264(o.output,renderer,o.signal);
     if(!probe.ok)throw new Error(probe.reason);checkAbort(o.signal);renderer.setCodec?.(probe.codec);
     const n=computeTotalFrames(o.output.loopSeconds,o.output.fps),duration=computeExactDuration(n,o.output.fps);
     const estimatedBytes=o.output.bitrate*duration/8;
@@ -239,21 +226,21 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
       writes=writes.then(()=>writable!.write({type:'write',position,data:copy})).catch(e=>{writeError=e;});
     }}):new ArrayBufferTarget();
     const muxer=new Muxer({target,video:{codec:'avc',width:o.output.width,height:o.output.height,frameRate:o.output.fps.num},fastStart:writable?false:'in-memory',firstTimestampBehavior:'strict'});
-    let chunks=0,descriptionSeen=false,rejectEncoder!: (e:unknown)=>void;
+    let chunks=0,rejectEncoder!: (e:unknown)=>void;
     const encoderFailed=new Promise<never>((_,reject)=>{rejectEncoder=reject;});
     // A rejection can precede a flush/backpressure await; attach a handler immediately.
     void encoderFailed.catch(()=>{});
     let decoderConfig: VideoDecoderConfig | undefined;
     encoder=new VideoEncoder({output:(chunk,meta)=>{
       try{
-        const metadata=bt709Metadata(meta);
+        const metadata=videoMetadata(meta,o.output.videoTransfer,decoderConfig);
         if(metadata?.decoderConfig)decoderConfig=metadata.decoderConfig;
         const sourceK=Math.round(chunk.timestamp*o.output.fps.num/(1_000_000*o.output.fps.den));
         if(sourceK<AVC_WARMUP_FRAMES)return;
         const k=sourceK-AVC_WARMUP_FRAMES;
         if(k!==chunks)throw new Error('Encoder reordered or dropped a frame; export stopped to preserve exact timing.');
         if(chunk.type!=='key')throw new Error('Independent AVC sample is not a keyframe');
-        if(decoderConfig?.description)descriptionSeen=true;
+        if (!decoderConfig?.description?.byteLength) throw new Error('Missing AVC decoder configuration');
         const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);
         // Exact fractional microseconds are permitted by addVideoChunkRaw. Encoder
         // integer-us timestamps identify k; muxer gets exact rational sample times.
@@ -273,6 +260,7 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
       const frame=captureVideoFrame(renderer,o.output,AVC_WARMUP_FRAMES+k,rgbaBuf,i420Buf);
       try{encoder.encode(frame,{keyFrame:true});}finally{frame.close();}
       await bounded(Promise.race([encoder.flush(),encoderFailed]),30000,o.signal);
+      if(error)throw error;
       if(chunks!==k+1)throw new Error('Independent AVC encoder dropped or duplicated a sample');
       const now=performance.now();recent.push({time:now,frame:k+1});while(recent.length>1&&recent[1]!.time<now-5000)recent.shift();
       const first=recent[0]!,elapsed=(now-first.time)/1000;
@@ -284,7 +272,7 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
     }
     // Each retained sample has already been flushed; pre-roll is never muxed.
     checkAbort(o.signal);if(error)throw error;
-    if(chunks!==n||!descriptionSeen)throw new Error('Encoder output is incomplete or missing its AVC decoder configuration');
+    if(chunks!==n||!decoderConfig?.description?.byteLength)throw new Error('Encoder output is incomplete or missing its AVC decoder configuration');
     muxer.finalize();await bounded(writes,30000,o.signal);if(writeError)throw writeError;checkAbort(o.signal);
     const blob=target instanceof ArrayBufferTarget?new Blob([target.buffer],{type:'video/mp4'}):null;
     if(blob)byteLength=blob.size;
@@ -305,8 +293,9 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
     canvas.width=1;canvas.height=1;
   }
 }
-function sameProbe(p: Extract<ProbeResult,{ok:true}>,o:OutputSpec):boolean {
-  return p.config.width===o.width&&p.config.height===o.height&&p.config.bitrate===o.bitrate&&p.config.framerate===o.fps.num/o.fps.den;
+export function matchesVideoProbe(p: Extract<ProbeResult,{ok:true}>,o:OutputSpec):boolean {
+  return (p.videoTransfer ?? 'bt709') === (o.videoTransfer ?? 'bt709') &&
+    p.config.width===o.width&&p.config.height===o.height&&p.config.bitrate===o.bitrate&&p.config.framerate===o.fps.num/o.fps.den;
 }
 function yieldToHost(signal?:AbortSignal):Promise<void>{
   checkAbort(signal);

@@ -218,6 +218,9 @@ export interface DesignConfig {
   grade: GradeConfig;
 }
 
+/** Both AVC profiles use limited-range BT.709 primaries and matrix coefficients. */
+export type VideoTransfer = 'bt709' | 'srgb';
+
 export interface OutputSpec {
   width: number;
   height: number;
@@ -227,6 +230,8 @@ export interface OutputSpec {
   /** Target video bitrate in bits per second */
   bitrate: number;
   format: 'mp4' | 'png';
+  /** MP4 transfer curve. Defaults to BT.709. PNG always uses sRGB. */
+  videoTransfer?: VideoTransfer;
   /** Optional LED cabinet pixel pitch for test card grid */
   cabinetWidth?: number;
   cabinetHeight?: number;
@@ -272,6 +277,7 @@ export type ProbeResult =
       readonly ok: true;
       readonly codec: string;
       readonly config: VideoEncoderConfig;
+      readonly videoTransfer?: VideoTransfer;
       readonly path: 'hw' | 'sw';
       readonly msPerFrame: number;
       readonly estimatedSeconds: number;
@@ -344,6 +350,7 @@ export interface RecipeV1 {
     readonly codec: string;
     readonly bitrate: number;
     readonly container: 'mp4' | 'png' | 'mov';
+    readonly videoTransfer?: VideoTransfer;
   };
   readonly shareCode?: string;
   readonly createdAt: string;

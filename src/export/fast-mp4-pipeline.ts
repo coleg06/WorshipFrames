@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { assertOutputLimits, computeExactDuration, computeTotalFrames } from '../loop/index.js';
 import { WorshipFramesRenderer } from '../renderer/webgl-renderer.js';
-import type { ExportResult, ProbeResult, RationalFps } from '../types.js';
+import type { ExportResult, ProbeResult, RationalFps, VideoTransfer } from '../types.js';
 import { avcCodecString } from './h264.js';
-import { exportLoopMp4, probeH264, type ExportOptions } from './index.js';
+import { exportLoopMp4, matchesVideoProbe, probeH264, type ExportOptions } from './index.js';
 import { buildExportResult } from './result.js';
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
-import { BT709 } from './color.js';
-import { I420FrameUnsupported, I420Readback, timing } from './i420-readback.js';
+import { checkedVideoConfig, videoColorSpace } from './color.js';
+import { captureCpuFrame, I420FrameUnsupported, I420Readback, timing } from './i420-readback.js';
 
 export interface FastOptions extends ExportOptions {
   /** 'intra' retains the reference keyframe policy. Periodic GOP always forces both endpoints. */
@@ -39,10 +39,13 @@ export type Mp4RenderSource = Pick<WorshipFramesRenderer,'render'|'gl'|'canvas'|
 export type RenderedMp4Options = Pick<FastOptions,'signal'|'gop'|'queueWatermark'|'onProgress'> & {
   fps: Pick<RationalFps,'num'|'den'>;
   totalFrames: number;
+  videoTransfer?: VideoTransfer;
   config: VideoEncoderConfig;
 };
 
-async function encode(o: RenderedMp4Options, renderer: Mp4RenderSource, readback: I420Readback | null): Promise<Blob> {
+type Capture = Pick<I420Readback, 'submit' | 'frame' | 'dispose'>;
+
+async function encode(o: RenderedMp4Options, renderer: Mp4RenderSource, readback: Capture | null): Promise<Blob> {
   const {fps,totalFrames:n,config:codecConfig} = o;
   const {width,height} = codecConfig;
   const watermark = o.queueWatermark ?? (width*height > 2073600 ? 4 : 8);
@@ -52,14 +55,10 @@ async function encode(o: RenderedMp4Options, renderer: Mp4RenderSource, readback
   const encoder = new VideoEncoder({error: error => { failure = error; },output:(chunk,metadata) => {
     try {
       if (metadata?.decoderConfig) {
-        config = metadata.decoderConfig;
-        if (readback) {
-          const color = config.colorSpace;
-          for (const key of ['primaries','transfer','matrix','fullRange'] as const) {
-            if (color?.[key] != null && color[key] !== BT709[key]) throw new Error('Encoder changed I420 color metadata: '+key);
-          }
-          config = {...config,colorSpace:BT709};
-        }
+        // Only callers without a selected transfer may use native canvas color.
+        config = readback || o.videoTransfer !== undefined
+          ? checkedVideoConfig(metadata.decoderConfig, o.videoTransfer, config)
+          : metadata.decoderConfig;
         metadata = {...metadata,decoderConfig:config};
       }
       if (chunk.timestamp < timing(preroll,fps).timestamp) return;
@@ -119,12 +118,13 @@ async function encode(o: RenderedMp4Options, renderer: Mp4RenderSource, readback
       await flush();
     } finally { anchor.close(); }
     const start = performance.now();
-    // Two readbacks may be outstanding. The canvas path must capture before the next render.
+    // Only GPU staging supports two outstanding reads. Capture CPU or canvas frames immediately.
+    const depth = readback instanceof I420Readback ? 2 : 1;
     const slots: number[] = [];
     let next = 0;
     for (let k=0;k<n;k++) {
       await credit();
-      while (next<n && slots.length<(readback ? 2 : 1)) slots.push(submit(next++));
+      while (next<n && slots.length<depth) slots.push(submit(next++));
       const source = await frame(slots.shift()!,preroll+k);
       try { check(); encoder.encode(source,{keyFrame:requestedKey(k,n,o.gop)}); }
       finally { source.close(); }
@@ -140,18 +140,44 @@ async function encode(o: RenderedMp4Options, renderer: Mp4RenderSource, readback
   } finally { o.signal?.removeEventListener('abort',abort); abort(); }
 }
 
-function captureFor(renderer: Mp4RenderSource, width: number, height: number) {
-  try { return new I420Readback(renderer.gl,width,height); }
-  catch (e) { if (renderer.contextLost) throw e; return null; }
+function cpuCapture(renderer: Mp4RenderSource, width: number, height: number, videoTransfer?: VideoTransfer): Capture {
+  const rgba = new Uint8Array(width * height * 4);
+  const planes = new Uint8Array(width * height * 1.5);
+  return {
+    submit: () => 0,
+    async frame(_, stamp, signal) {
+      signal?.throwIfAborted();
+      return captureCpuFrame(renderer, { width, height, videoTransfer }, stamp, rgba, planes);
+    },
+    dispose() {},
+  };
 }
 
-async function encodeWithFallback(options: RenderedMp4Options, renderer: Mp4RenderSource, capture: I420Readback | null) {
-  try { return await encode(options,renderer,capture); }
+function captureFor(renderer: Mp4RenderSource, width: number, height: number, transfer?: VideoTransfer): Capture {
+  try { return new I420Readback(renderer.gl, width, height, transfer); }
   catch (e) {
-    options.signal?.throwIfAborted();
-    if (!(e instanceof I420FrameUnsupported) || !capture) throw e;
-    capture.dispose();
-    return encode(options,renderer,null);
+    if (renderer.contextLost) throw e;
+    return cpuCapture(renderer, width, height, transfer);
+  }
+}
+
+// A browser may reject padded GPU strides while accepting contiguous CPU planes.
+// Browser-selected canvas color is only safe if the caller left the profile unset.
+function nextCapture(error: unknown, capture: Capture | null, renderer: Mp4RenderSource, transfer?: VideoTransfer) {
+  if (!(error instanceof I420FrameUnsupported) || !capture) throw error;
+  capture.dispose();
+  if (capture instanceof I420Readback) return cpuCapture(renderer, renderer.canvas.width, renderer.canvas.height, transfer);
+  if (transfer !== undefined) throw new Error('This browser cannot encode the selected MP4 color. Try another browser or export PNG.');
+  return null;
+}
+
+async function encodeWithFallback(options: RenderedMp4Options, renderer: Mp4RenderSource, capture: Capture | null) {
+  for (;;) {
+    try { return await encode(options, renderer, capture); }
+    catch (e) {
+      options.signal?.throwIfAborted();
+      capture = nextCapture(e, capture, renderer, options.videoTransfer);
+    }
   }
 }
 
@@ -164,6 +190,7 @@ function validatePolicy(o: Pick<FastOptions,'queueWatermark'|'gop'>) {
 export async function exportRenderedMp4(renderer: Mp4RenderSource, o: RenderedMp4Options): Promise<Blob> {
   o.signal?.throwIfAborted();
   validatePolicy(o);
+  videoColorSpace(o.videoTransfer);
   timing(0,o.fps);
   const {width,height,bitrate,codec} = o.config;
   assertOutputLimits({width,height,frames:o.totalFrames,bitrate});
@@ -171,7 +198,7 @@ export async function exportRenderedMp4(renderer: Mp4RenderSource, o: RenderedMp
       !bitrate || !codec.startsWith('avc1.') || o.config.avc?.format!=='avc' || o.config.framerate!==o.fps.num/o.fps.den)
     throw new RangeError('Provide a matching even-sized AVC configuration and canvas');
   if (bitrate*o.totalFrames*o.fps.den/o.fps.num/8>1.5e9) throw new RangeError('Export exceeds the in-memory limit');
-  const capture = captureFor(renderer,width,height);
+  const capture = captureFor(renderer,width,height,o.videoTransfer);
   try { return await encodeWithFallback(o,renderer,capture); } finally { capture?.dispose(); }
 }
 
@@ -182,6 +209,7 @@ export async function exportFastMp4(o: FastOptions): Promise<ExportResult> {
   const {width,height,fps,bitrate,loopSeconds} = o.output;
   const n = computeTotalFrames(loopSeconds,fps);
   assertOutputLimits(o.output);
+  videoColorSpace(o.output.videoTransfer);
   if (width%2 || height%2 || bitrate<=0) throw new RangeError('AVC needs even dimensions and positive bitrate');
   if (!avcCodecString(width,height,fps.num,fps.den,bitrate,'64') &&
       !avcCodecString(width,height,fps.num,fps.den,bitrate,'4d')) throw new RangeError('Output exceeds AVC limits');
@@ -191,22 +219,23 @@ export async function exportFastMp4(o: FastOptions): Promise<ExportResult> {
     throw new Error('This browser does not provide WebCodecs H.264 encoding');
   const canvas = typeof document === 'undefined' ? new OffscreenCanvas(width,height) : document.createElement('canvas');
   canvas.width = width; canvas.height = height;
-  let renderer: WorshipFramesRenderer | undefined, capture: I420Readback | null = null;
+  let renderer: WorshipFramesRenderer | undefined, capture: Capture | null = null;
   try {
     renderer = new WorshipFramesRenderer(canvas,{preserveDrawingBuffer:true,lookup:o.lookup});
     renderer.setScene({...o.scene,outputWidth:width,outputHeight:height,fps,loopSeconds});
-    const supplied = o.probe?.ok && o.probe.config.width === width && o.probe.config.height === height &&
-      o.probe.config.bitrate === bitrate && o.probe.config.framerate === fps.num/fps.den ? o.probe : undefined;
-    capture = captureFor(renderer,width,height);
+    const supplied = o.probe?.ok && matchesVideoProbe(o.probe, o.output) ? o.probe : undefined;
+    capture = captureFor(renderer,width,height,o.output.videoTransfer);
     if (capture && !supplied) {
       // The engine probe itself needs I420 construction. Test it at the requested layout before probing.
       renderer.render(0);
-      try { (await capture.frame(capture.submit(),timing(0,fps),o.signal)).close(); }
-      catch (e) { if (!(e instanceof I420FrameUnsupported)) throw e; capture.dispose(); capture = null; }
+      while (capture) {
+        try { (await capture.frame(capture.submit(), timing(0, fps), o.signal)).close(); break; }
+        catch (e) { capture = nextCapture(e, capture, renderer, o.output.videoTransfer); }
+      }
     }
     const selected = supplied ?? (capture ? await probeH264(o.output,renderer,o.signal) : await canvasCodec(o));
     if (!('config' in selected)) throw new Error(selected.reason);
-    const blob = await encodeWithFallback({...o,fps,totalFrames:n,config:selected.config},renderer,capture);
+    const blob = await encodeWithFallback({...o,fps,totalFrames:n,videoTransfer:o.output.videoTransfer,config:selected.config},renderer,capture);
     const result = await buildExportResult(o, blob, blob.size, selected.codec, selected.path, 'mp4');
     o.signal?.throwIfAborted();
     return result;

@@ -6,7 +6,7 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import {
   ENGINE_VERSION, MOTION_STUDIES, LIGHTING_PALETTES, evaluatePaletteWarnings, getLookById, WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS,
   WAVE_ELEMENTS_NATURE_LOOKS, WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
-  BT709, I420FrameUnsupported, I420Readback, exportFastMp4, exportMp4WithWorker, exportRenderedMp4,
+  BT709, checkedVideoConfig, rgbaToI420, videoColorSpace, I420FrameUnsupported, I420Readback, exportFastMp4, exportMp4WithWorker, exportRenderedMp4,
   WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS, WAVE_HIGH_CONTRAST_PALETTES, WAVE_MULTIHUE_PALETTES,
   WAVE_STAINED_GLASS_LOOKS, WAVE_VIBRANT_GRADIENTS_LOOKS, WAVE_COMPLEX_GEOMETRY_LOOKS,
   WAVE_NATURE_FESTIVE_LOOKS, WAVE_MODERN_STAGE_LOOKS, WAVE_SEASONAL_KINETIC_LOOKS, WAVE_STAGE_PRISM_LOOKS,
@@ -22,7 +22,7 @@ import { PALETTES, getPaletteById, hexToOklch, resolvePaletteStops } from '../sr
 import { RATIONAL_FPS_MAP } from '../src/types.js';
 import { avcCodecString } from '../src/export/h264.js';
 import { BT709_CHROMA_DIVISORS, BT709_LUMA, rgbaToBt709I420 } from '../src/export/color.js';
-import { probeH264 } from '../src/export/index.js';
+import { matchesVideoProbe, probeH264 } from '../src/export/index.js';
 import { renderTestCardToCanvas } from '../src/renderer/test-card.js';
 import { computeTotalFrames, computeExactDuration, frameTimestampUs, seedToVec4, createDefaultDesign, computeLoopMetrics } from '../src/loop/index.js';
 import { OVERLAYS, defaultOverlay } from '../src/overlays.js';
@@ -233,6 +233,141 @@ describe('explicit BT.709 limited-range I420 conversion',()=>{
     const gray=rgbaToBt709I420(input,2,2)[0]!;
     expect(gray).toBe(115);expect(gray).not.toBe(Math.round(16+219*128/255));
   });
+  it('uses the selected transfer for both luma and subsampled chroma', () => {
+    const pixels = new Uint8Array(Array(4).fill([128,128,128,255]).flat());
+    const planes = new Uint8Array(6);
+    expect(rgbaToI420(pixels,2,2,'srgb',false,planes)).toBe(planes);
+    expect([...planes]).toEqual([126,126,126,126,128,128]);
+    expect(rgbaToI420(pixels,2,2)).toEqual(rgbaToBt709I420(pixels,2,2));
+    pixels.set([32,200,63,255,140,49,243,255]);
+    const screen = rgbaToI420(pixels,2,2,'srgb');
+    expect(screen.slice(4)).not.toEqual(rgbaToBt709I420(pixels,2,2).slice(4));
+    expect([...rgbaToI420(pixels,2,2,'srgb',true)]).toEqual([126,126,screen[0],screen[1],screen[4],screen[5]]);
+    expect(() => rgbaToI420(pixels,2,2,'rec2020' as never)).toThrow(/transfer/);
+  });
+
+  it('accepts only confirmed sRGB transfer, primaries, matrix and limited range', () => {
+    const colorSpace = videoColorSpace('srgb');
+    expect(colorSpace).toEqual({ ...BT709, transfer: 'iec61966-2-1' });
+    expect(Object.isFrozen(colorSpace)).toBe(true);
+    const c = {codec:'avc1.640028',colorSpace};
+    expect(checkedVideoConfig(c,'srgb')).toEqual(c);
+    expect(() => checkedVideoConfig(c)).toThrow(/BT.709 transfer/);
+    for (const changed of [{transfer:'bt709'}, {matrix:'smpte170m'}, {primaries:'bt2020'}, {fullRange:true}, {transfer:null}] as const) {
+      expect(() => checkedVideoConfig({...c,colorSpace:{...colorSpace,...changed}},'srgb')).toThrow(/confirm sRGB/);
+    }
+    expect(() => checkedVideoConfig({codec:c.codec},'srgb')).toThrow(/confirm sRGB/);
+    expect(checkedVideoConfig({codec:c.codec}).colorSpace).toEqual(BT709);
+  });
+
+  // Sequence headers from our Chrome exports, plus no-VUI and full-range fixtures.
+  const avc = {
+    video: Buffer.from('01640c1fffe1001367640c1fac18d00a00b74d40404041e1108d4001000468ce3c80fdf8f800','hex'),
+    screen: Buffer.from('01640c1fffe1001367640c1fac18d00a00b74d40434041e1108d4001000468ce3c80fdf8f800','hex'),
+    baseline: Buffer.from('0142c028ffe100136742c0288c680780227e59a80868083c2211a801000468ce3c80','hex'),
+    unspecified: Buffer.from('0164000affe100186764000aacd9497e5c0440000003004000000c83c489658001000668ebe3cb22c0fdf8f800','hex'),
+    full: Buffer.from('0164000affe1001c6764000aacd9497e5c05b810100a000003000200000300641e244b2c01000668ebe3cb22c0fdf8f800','hex'),
+  };
+
+  it('checks every AVC sequence header independently of the browser color dictionary', () => {
+    const screen = {codec:'avc1.64001f',colorSpace:videoColorSpace('srgb')};
+    const video = {codec:screen.codec,colorSpace:BT709};
+    const both = Buffer.concat([avc.screen.subarray(0,5), Buffer.from([0xe2]),
+      avc.screen.subarray(6,27), avc.video.subarray(6)]);
+    for (const description of [avc.screen, avc.baseline, new Uint8Array(avc.screen).buffer]) {
+      expect(checkedVideoConfig({...screen,description}, 'srgb').description).toBe(description);
+      expect(() => checkedVideoConfig({...video,description})).toThrow(/BT.709/);
+    }
+    for (const description of [avc.video, avc.unspecified]) {
+      expect(checkedVideoConfig({...video,description}).description).toBe(description);
+      expect(() => checkedVideoConfig({...screen,description}, 'srgb')).toThrow(/confirm sRGB/);
+    }
+    for (const description of [both, avc.full, avc.screen.subarray(0,12), new Uint8Array([1,2,3])]) {
+      expect(() => checkedVideoConfig({...screen,description}, 'srgb')).toThrow(/AVC/);
+      expect(() => checkedVideoConfig({...video,description})).toThrow(/AVC/);
+    }
+  });
+
+  it('rejects an empty or missing codec before inheriting decoder metadata', () => {
+    for (const config of [{}, {codec:''}]) {
+      expect(() => checkedVideoConfig(config as VideoDecoderConfig)).toThrow(/codec/);
+    }
+  });
+
+  it('inherits verified headers on dimension changes, never across codecs or a new SPS', () => {
+    const config = {codec:'avc1.64001f', colorSpace:videoColorSpace('srgb'), description:avc.screen};
+    const verified = checkedVideoConfig(config,'srgb');
+    const partial = {codec:config.codec, codedWidth:1280};
+    expect(checkedVideoConfig(partial,'srgb',verified)).toEqual({...config, ...partial});
+    expect(() => checkedVideoConfig({...partial,codec:'avc1.42001f'},'srgb',verified)).toThrow(/confirm sRGB/);
+    expect(() => checkedVideoConfig({...partial,description:avc.video},'srgb',verified)).toThrow(/confirm sRGB/);
+    expect(() => checkedVideoConfig({...partial,colorSpace:BT709},'srgb',verified)).toThrow(/confirm sRGB/);
+    expect(() => checkedVideoConfig({...config,description:avc.video},'srgb',verified)).toThrow(/confirm sRGB/);
+  });
+
+  it.each([true,false])('tries the next encoder on a conflicting SPS (software matches = %s)', async supported => {
+    const trial = {...output, width:16, height:16, videoTransfer:'srgb' as const};
+    const canvas = {width:16, height:16, getContext:()=>({ getImageData:()=>({data:new Uint8ClampedArray(16*16*4)}) })};
+    vi.stubGlobal('VideoFrame', class { close() {} });
+    vi.stubGlobal('VideoEncoder', class {
+      static async isConfigSupported(config: VideoEncoderConfig) { return {supported:true,config}; }
+      state = 'configured';
+      config!: VideoEncoderConfig;
+      constructor(readonly events: VideoEncoderInit) {}
+      configure(c: VideoEncoderConfig) { this.config=c; }
+      encode() {
+        const description = supported && this.config.hardwareAcceleration === 'prefer-software' ? avc.screen : avc.video;
+        this.events.output({type:'key'} as EncodedVideoChunk, {decoderConfig: {
+          codec:this.config.codec, description, colorSpace:videoColorSpace('srgb'),
+        }});
+      }
+      async flush() {}
+      close() { this.state='closed'; }
+    });
+    try {
+      const result = await probeH264(trial, {canvas: canvas as unknown as HTMLCanvasElement, render() {}});
+      expect(result.ok).toBe(supported);
+      expect(result.tried).toHaveLength(supported ? 1 : 4);
+      expect(result.tried[0]?.reason).toMatch(/AVC header did not confirm sRGB/);
+      if (result.ok) expect(result.path).toBe('sw');
+      else expect(result.reason).toMatch(/Try BT.709/);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('rejects an invalid profile before allocating an export canvas', async () => {
+    await expect(exportFastMp4({
+      scene:{design:design(),outputWidth:output.width,outputHeight:output.height,loopSeconds:20,fps:output.fps},
+      output:{...output,videoTransfer:'invalid' as never},
+    })).rejects.toThrow(/Unsupported video transfer/);
+  });
+
+  it('does not reuse a hardware trial for a different transfer', () => {
+    const probe = {ok:true, codec:'avc1.640028', path:'hw', estimatedBytes:1, estimatedSeconds:1, tried:[], msPerFrame:1,
+      config:{codec:'avc1.640028',width:output.width,height:output.height,framerate:30,bitrate:output.bitrate}} as const;
+    expect(matchesVideoProbe(probe,output)).toBe(true);
+    expect(matchesVideoProbe(probe,{...output,videoTransfer:'srgb'})).toBe(false);
+    expect(matchesVideoProbe({...probe,videoTransfer:'srgb'},{...output,videoTransfer:'srgb'})).toBe(true);
+    expect(matchesVideoProbe({...probe,videoTransfer:'srgb'},output)).toBe(false);
+  });
+
+  it('keeps the transfer in MP4 recipes while preserving plain codes and older files',async()=>{
+    const inputs = {design:design(),output,look,finish,palette};
+    const legacy = buildRecipeV1(inputs);
+    const screen = buildRecipeV1({...inputs,output:{...output,videoTransfer:'srgb'}});
+    const still = buildRecipeV1({...inputs,output:{...output,videoTransfer:'srgb',format:'png'}});
+    const video = buildRecipeV1({...inputs,output:{...output,videoTransfer:'bt709'}});
+    expect(parseRecipeV1(canonicalRecipeJson(video)).output.videoTransfer).toBe('bt709');
+    expect(screen.shareCode).toBe(legacy.shareCode);
+    expect(parseRecipeV1(canonicalRecipeJson(screen)).output.videoTransfer).toBe('srgb');
+    expect(await buildRightsReceiptText(screen,'test.mp4')).toContain('sRGB transfer');
+    expect(legacy.output).not.toHaveProperty('videoTransfer');
+    expect(still.output).not.toHaveProperty('videoTransfer');
+    for (const videoTransfer of [null,'p3',1]) {
+      expect(()=>parseRecipeV1({...screen,output:{...screen.output,videoTransfer}})).toThrow(/transfer/);
+    }
+    expect(()=>parseRecipeV1({...screen,output:{...screen.output,container:'png'}})).toThrow(/transfer/);
+  });
+
   it('rejects odd or incomplete rasters',()=>{expect(()=>rgbaToBt709I420(new Uint8Array(12),3,1)).toThrow();expect(()=>rgbaToBt709I420(new Uint8Array(12),2,2)).toThrow();});
 });
 
@@ -298,9 +433,9 @@ describe('accelerated MP4 exports', () => {
   });
 });
 
-describe('v0.8 catalog and portable complexity', () => {
+describe('catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.8.0');
+    expect(ENGINE_VERSION).toBe('0.9.0');
     expect(LOOKS.map(l => l.id)).toEqual([
       ...Array.from({ length: 336 }, (_, i) => i + 1),
       ...Array.from({ length: 16 }, (_, i) => i + 371),

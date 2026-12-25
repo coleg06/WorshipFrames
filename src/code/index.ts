@@ -5,6 +5,7 @@ import { LOOKS } from '../looks/index.js';
 import { FINISHES } from '../finishes/index.js';
 import { PALETTES } from '../palettes/index.js';
 import { assertOverlay, type OverlayConfig } from '../overlays.js';
+import { videoColorSpace } from '../export/color.js';
 import { ENGINE_VERSION } from '../version.js';
 
 const SAFE_SLUG_RE = /^[a-z0-9._-]{1,64}$/i;
@@ -163,6 +164,7 @@ export function buildRecipeV1(o: RecipeOptions): RecipeV1 & { readonly shareCode
   validateDesign(d, look, finish);
   if (d.paletteId !== null && d.paletteId !== palette.id) throw new Error('Recipe palette does not match the design');
   if (!SAFE_SLUG_RE.test(look.slug) || !SAFE_SLUG_RE.test(finish.slug) || (d.paletteId !== null && !SAFE_SLUG_RE.test(palette.slug))) throw new Error('Invalid manifest slug');
+  if (out.format === 'mp4') videoColorSpace(out.videoTransfer);
   if (!RECIPE_CONTAINERS.includes(out.format)) throw new Error('Invalid recipe output');
   assertOutputLimits({ width: out.width, height: out.height, fps: out.fps, loopSeconds: out.loopSeconds, bitrate: out.bitrate });
   const expectedFps = RATIONAL_FPS_MAP[out.fps.label];
@@ -175,7 +177,8 @@ export function buildRecipeV1(o: RecipeOptions): RecipeV1 & { readonly shareCode
       params: Object.fromEntries(look.params.map((p, i) => [p.key, d.lookParams[i]!])),
       finish: { id: finish.id, slug: finish.slug, version: finish.version, params: Object.fromEntries(finish.params.map((p, i) => [p.key, d.finishParams[i] ?? p.defaultQuant])) },
       motion: { speed: d.speed, complexity: d.complexity ?? 128 }, grade: structuredClone(d.grade) },
-    output: { width: out.width, height: out.height, fps: { ...out.fps }, frames, exactDurationSec: computeExactDuration(frames, out.fps), codec: o.codec ?? (out.format === 'png' ? 'png' : 'unknown'), bitrate: out.bitrate, container: out.format },
+    output: { width: out.width, height: out.height, fps: { ...out.fps }, frames, exactDurationSec: computeExactDuration(frames, out.fps), codec: o.codec ?? (out.format === 'png' ? 'png' : 'unknown'), bitrate: out.bitrate, container: out.format,
+      ...(out.format === 'mp4' && out.videoTransfer ? { videoTransfer: out.videoTransfer } : {}) },
     shareCode: encodeFrameCode(d, look, finish), createdAt: o.createdAt ?? new Date().toISOString(),
     rights: { engine: 'Apache-2.0', presets: 'CC0-1.0', outputs: 'worshipframes-output-grant-1.0' } };
 }
@@ -194,6 +197,10 @@ export function parseRecipeV1(input: unknown, lookup: ManifestLookup = BUILT_IN_
   validateGrade(d.grade);
   for (const p of [d.params, d.finish.params]) if (!p || typeof p !== 'object' || Array.isArray(p) || Object.values(p).some(v => !uint(v)) || Object.keys(p).length > 4) throw new Error('Invalid recipe parameters');
   if (!out || !out.fps || !['25','29.97','30','50','59.94','60'].includes(out.fps.label) || !RECIPE_CONTAINERS.includes(out.container) || typeof out.codec !== 'string' || out.codec.length > 64 || /[\r\n]/.test(out.codec)) throw new Error('Invalid recipe output');
+  if (out.videoTransfer !== undefined) {
+    if (out.container !== 'mp4') throw new Error('Video transfer is only valid on an MP4 recipe');
+    videoColorSpace(out.videoTransfer);
+  }
   const expectedFps = RATIONAL_FPS_MAP[out.fps.label as FpsLabel];
   if (!expectedFps || expectedFps.num !== out.fps.num || expectedFps.den !== out.fps.den) throw new Error('Invalid recipe frame rate');
   if (!Number.isSafeInteger(out.frames) || !Number.isFinite(out.bitrate) || typeof out.bitrate !== 'number') throw new Error('Invalid recipe output frames or bitrate');
@@ -288,7 +295,7 @@ Rendered     ${sanitizeReceiptField(recipe.createdAt, '')}, ${sanitizeReceiptFie
 Design       ${safeLook} (v${d.look.version}) · palette ${safePal} · seed ${d.seed}
 Share code   ${safeCode}
 Recipe       sha256:${hash}  (${safeFile.replace(/\.[^.]+$/, '')}.recipe.json)
-Output       ${o.width} x ${o.height} · ${o.fps.num}/${o.fps.den} fps · ${o.frames} frames (${o.exactDurationSec.toFixed(3)} s) · ${safeCodec} · ${safeContainer}
+Output       ${o.width} x ${o.height} · ${o.fps.num}/${o.fps.den} fps · ${o.frames} frames (${o.exactDurationSec.toFixed(3)} s) · ${safeCodec} · ${safeContainer}${o.videoTransfer === 'srgb' ? ' · sRGB transfer' : ''}
 Engine       ${sanitizeReceiptField(recipe.engine.name, '@worshipframes/engine')} ${sanitizeReceiptField(recipe.engine.version, ENGINE_VERSION)} (${sanitizeReceiptField(recipe.engine.commit, 'unknown')}) · Apache-2.0
 
 ${OUTPUT_GRANT_V1}

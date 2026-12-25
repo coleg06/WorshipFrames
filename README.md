@@ -17,6 +17,25 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.9.0 and video color
+
+The default MP4 export uses a BT.709 transfer curve. For web playback,
+set `output.videoTransfer` to `'srgb'`. Both options use the BT.709 primaries
+and matrix with limited-range I420. Screen exports preserve the sRGB
+values of the still and signal the sRGB transfer in the encoder and MP4
+color metadata (1/13/1). Players that treat conventional BT.709 video as
+sRGB can otherwise make midtones appear darker than the Studio preview.
+
+Choose the profile before calling `probeH264`. For sRGB, both the
+WebCodecs configuration and the H.264 sequence headers must confirm
+the transfer, range, primaries and matrix. A conflicting encoder is
+skipped. When GPU staging is unavailable, capture falls back to the same
+conversion on the CPU. Browsers limited to canvas-backed frames can use
+the legacy browser-selected profile only when `videoTransfer` is omitted.
+A rejected screen probe can be retried with the default `'bt709'`. For `exportRenderedMp4`, pass `videoTransfer` directly in
+the options. The MP4 recipe records an explicit selection. Frame Codes,
+PNG stills, and older recipes keep their existing meaning.
+
 ## Version 0.8.0 and reproducibility
 
 Sixteen new Looks include depth-layered landscapes, macro materials, refractive glass

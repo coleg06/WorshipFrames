@@ -558,10 +558,52 @@ async function browserChecks(native1080) {
     const bytes = new Uint8Array(await exported.blob.arrayBuffer()), view = new DataView(bytes.buffer), stts = atom(bytes, 'stts'), colr = atom(bytes, 'colr');
     findings.exports[mode] = { frames: exported.totalFrames, bytes: exported.byteLength, codec: exported.codec, path: exported.path, stts: [view.getUint32(stts + 12), view.getUint32(stts + 16), view.getUint32(stts + 20)], colr: [view.getUint16(colr + 12), view.getUint16(colr + 14), view.getUint16(colr + 16), view.getUint8(colr + 18)] };
   }
+  // The main-thread path must carry the same screen profile as the worker.
+  const screen = await WF.exportLoopMp4({ scene, output: { ...output, videoTransfer: 'srgb' } });
+  const screenBytes = new Uint8Array(await screen.blob.arrayBuffer());
+  const tag = atom(screenBytes, 'colr'), info = new DataView(screenBytes.buffer);
+  if (info.getUint16(tag+12) !== 1 || info.getUint16(tag+14) !== 13 || info.getUint16(tag+16) !== 1 ||
+      info.getUint8(tag+18) !== 0 || WF.parseRecipeV1(screen.recipeJson).output.videoTransfer !== 'srgb')
+    throw new Error('Screen MP4 tags or recipe changed');
   const controller = new AbortController();
   try { await WF.exportLoopMp4({ scene, output, signal: controller.signal, onProgress: p => { if (p.frame === 2) controller.abort(); } }); findings.cancel = 'FAILED'; } catch (e) { findings.cancel = e.name; }
   const png = await WF.exportStillPng({ scene, output: { ...output, format: 'png' } });
   const pngView = new DataView(await png.blob.arrayBuffer()); findings.png = { width: pngView.getUint32(16), height: pngView.getUint32(20), bytes: png.byteLength }; findings.afterCancel = png.byteLength > 0;
+  // Validate the actual browser presentation of the first frame too. Tags
+  // alone would miss an accidental second conversion of the RGB samples.
+  {
+    const preview = document.createElement('video');
+    const screenUrl = URL.createObjectURL(screen.blob);
+    const poster = await createImageBitmap(png.blob);
+    try {
+      await new Promise((resolve, reject) => {
+        preview.onloadeddata = () => { preview.currentTime = .008; };
+        preview.onseeked = resolve;
+        preview.onerror = () => reject(new Error('Could not decode the screen export'));
+        preview.src = screenUrl;
+      });
+      const pixels = source => {
+        // A decoder may have metadata before the first drawable frame. Use
+        // separate blank surfaces so a missed draw cannot reuse the poster.
+        const surface = document.createElement('canvas');
+        surface.width = output.width; surface.height = output.height;
+        const ctx = surface.getContext('2d', {willReadFrequently:true});
+        ctx.drawImage(source, 0, 0);
+        const data = ctx.getImageData(0, 0, output.width, output.height).data;
+        if (data[3] !== 255 || !data.some((v,i) => i % 4 !== 3 && v > 100))
+          throw new Error('Missing image data in ' + source.constructor.name);
+        return data;
+      };
+      const rgba = pixels(poster), decoded = pixels(preview);
+      let error = 0;
+      for (let i = 0; i < rgba.length; i++) if (i % 4 !== 3) error += Math.abs(rgba[i] - decoded[i]);
+      findings.screenMeanError = error / (output.width * output.height * 3);
+      if (!(findings.screenMeanError < 7)) throw new Error('Screen MP4 differs from PNG by ' + findings.screenMeanError);
+    } finally {
+      poster.close();
+      URL.revokeObjectURL(screenUrl);
+    }
+  }
   let closed = false, length = 0;
   const writable = { write: async command => { length = Math.max(length, command.position + command.data.byteLength); }, close: async () => { closed = true; }, abort: async () => {} };
   const wakeEvents = []; let wakeRequest = 0;
@@ -612,7 +654,7 @@ async function browserChecks(native1080) {
 
 async function acceleratedChecks(workerSource) {
   const width = 258, height = 6;
-  for (const usePbo of [true, false]) {
+  for (const transfer of ['bt709', 'srgb']) for (const usePbo of [true, false]) {
     const canvas = new OffscreenCanvas(width, height);
     const gl = canvas.getContext('webgl2', { alpha: false, preserveDrawingBuffer: true });
     gl.disable(gl.DITHER);
@@ -625,12 +667,12 @@ async function acceleratedChecks(workerSource) {
     gl.disable(gl.SCISSOR_TEST);
     const rgba = new Uint8Array(width * height * 4);
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-    const expected = WF.rgbaToBt709I420(rgba, width, height, true);
+    const expected = WF.rgbaToI420(rgba, width, height, transfer, true);
     let reads = 0;
     const getBufferSubData = gl.getBufferSubData.bind(gl);
     gl.getBufferSubData = (...args) => { reads++; getBufferSubData(...args); };
     if (!usePbo) gl.createBuffer = () => null;
-    const capture = new WF.I420Readback(gl, width, height);
+    const capture = new WF.I420Readback(gl, width, height, transfer);
     try {
       const slots = [capture.submit(), capture.submit()];
       if (slots[0] === slots[1]) throw new Error('I420 capture reused a busy slot');
@@ -642,7 +684,7 @@ async function acceleratedChecks(workerSource) {
           if (actual.length !== expected.length || actual.some((byte, i) => byte !== expected[i]))
             throw new Error('GPU I420 planes differ from the CPU reference');
           for (const key of ['primaries', 'transfer', 'matrix', 'fullRange']) {
-            if (frame.colorSpace[key] !== WF.BT709[key]) throw new Error('Wrong I420 color metadata: ' + key);
+            if (frame.colorSpace[key] !== WF.videoColorSpace(transfer)[key]) throw new Error('Wrong I420 color metadata: ' + key);
           }
         } finally { frame.close(); }
       }
@@ -668,9 +710,10 @@ async function acceleratedChecks(workerSource) {
     worker.addEventListener('error', ({ message }) => workerEvents.push(message));
     return worker;
   };
-  try {
+  async function checkWorker(videoTransfer) {
+    workerCompleted = false;
     let completed = false;
-    const result = await WF.exportMp4WithWorker({ scene, output, onProgress: p => { completed ||= p.frame === 3; } }, createWorker);
+    const result = await WF.exportMp4WithWorker({ scene, output: { ...output, videoTransfer }, onProgress: p => { completed ||= p.frame === 3; } }, createWorker);
     const bytes = new Uint8Array(await result.blob.arrayBuffer());
     const atom = type => {
       for (let i = 4; i < bytes.length - 4; i++)
@@ -679,7 +722,7 @@ async function acceleratedChecks(workerSource) {
     };
     const view = new DataView(bytes.buffer);
     const stts = atom('stts'), colr = atom('colr');
-    if (!workerCompleted || !completed || result.totalFrames !== 3 || result.shareCode !== result.recipe.shareCode ||
+    if (result.recipe.output.videoTransfer !== videoTransfer || !workerCompleted || !completed || result.totalFrames !== 3 || result.shareCode !== result.recipe.shareCode ||
         !result.recipeJson.includes(result.shareCode) || !result.rightsReceiptText.includes('WORSHIP FRAMES RIGHTS RECEIPT'))
       throw new Error('Worker MP4 result or sidecars are incomplete ' + JSON.stringify({
         workerEvents, completed, frames: result.totalFrames, shareCode: result.shareCode,
@@ -687,9 +730,35 @@ async function acceleratedChecks(workerSource) {
         receipt: result.rightsReceiptText.includes('WORSHIP FRAMES RIGHTS RECEIPT'),
       }));
     if (view.getUint32(stts + 12) !== 1 || view.getUint32(stts + 16) !== 3 || view.getUint32(stts + 20) !== 1001 ||
-        view.getUint16(colr + 12) !== 1 || view.getUint16(colr + 14) !== 1 || view.getUint16(colr + 16) !== 1 || view.getUint8(colr + 18) !== 0)
-      throw new Error('Worker MP4 timing or limited BT.709 metadata changed');
+        view.getUint16(colr + 12) !== 1 || view.getUint16(colr + 14) !== (videoTransfer === 'srgb' ? 13 : 1) || view.getUint16(colr + 16) !== 1 || view.getUint8(colr + 18) !== 0)
+      throw new Error('Worker MP4 timing or video color metadata changed');
+  }
+  try {
+    await checkWorker();
+    await checkWorker('bt709');
+    await checkWorker('srgb');
   } finally { URL.revokeObjectURL(workerUrl); }
+
+  // A caller-owned source must still get a tagged file if the GPU staging
+  // texture cannot be allocated. CPU capture must preserve the same curve.
+  const custom = new OffscreenCanvas(output.width, output.height);
+  const gl = custom.getContext('webgl2', { preserveDrawingBuffer: true });
+  const source = { canvas: custom, gl, contextLost: false, render(k) {
+    gl.clearColor(.3, .25 + k / 10, .78, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  } };
+  try {
+    const trial = await WF.probeH264({...output, videoTransfer:'srgb'}, source);
+    if (!trial.ok) throw new Error(trial.reason);
+    for (const cpu of [false, true]) {
+      if (cpu) gl.createTexture = () => null;
+      const blob = await WF.exportRenderedMp4(source, {fps, totalFrames:3, config:trial.config, videoTransfer:'srgb'});
+      const view = new DataView(await blob.arrayBuffer());
+      let colr = 0;
+      for (let i = 4; i < view.byteLength - 15; i++) if (view.getUint32(i) === 0x636f6c72) { colr = i; break; }
+      if (!colr || view.getUint16(colr+10) !== 13) throw new Error('Caller-owned export lost its sRGB profile');
+    }
+  } finally { gl.getExtension('WEBGL_lose_context').loseContext(); }
 
   // Simulate a browser that supports canvas-backed frames but rejects I420.
   const nativeFrame = globalThis.VideoFrame;
@@ -706,5 +775,11 @@ async function acceleratedChecks(workerSource) {
   try {
     const result = await WF.exportFastMp4({ scene, output });
     if (!rejectedI420 || result.totalFrames !== 3 || !result.blob?.size) throw new Error('Canvas MP4 fallback did not complete');
+    for (const videoTransfer of ['bt709','srgb']) {
+      let message = '';
+      try { await WF.exportFastMp4({scene, output:{...output,videoTransfer}}); }
+      catch (error) { message = error.message; }
+      if (!message.includes('selected MP4 color')) throw new Error('Canvas fallback silently replaced ' + videoTransfer + ': ' + message);
+    }
   } finally { globalThis.VideoFrame = nativeFrame; }
 }
