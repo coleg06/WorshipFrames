@@ -350,6 +350,8 @@ export interface RecipeV1 {
     readonly codec: string;
     readonly bitrate: number;
     readonly container: 'mp4' | 'png' | 'mov';
+    /** Zero-based position of a PNG in its source loop. Omitted for frame zero. */
+    readonly frameIndex?: number;
     readonly videoTransfer?: VideoTransfer;
   };
   readonly shareCode?: string;

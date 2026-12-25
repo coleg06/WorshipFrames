@@ -17,6 +17,22 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.9.1 and Sunday presets
+
+The sixteen presets paired with Looks 371–386 now use their own compositions
+and cover all sixteen lighting palettes. For example, **Peace, Be Still** raises
+the horizon and calms the water under a sapphire sky. Opening **Last Light at
+Sea** directly keeps its original sunset.
+These presets use revision 2. Their IDs and the underlying Looks are unchanged.
+Frame Codes and saved recipes still carry the exact controls of the earlier designs.
+
+For a still from the middle of a loop, pass a zero-based `frameIndex` to
+`exportStillPng`. The index wraps at the loop boundary. The PNG recipe and
+receipt record the resulting position, and the default filename includes it.
+Use `recipe.output.frameIndex ?? 0` to restore the shot. Frame zero keeps
+the original recipe shape and filename. Frozen Looks and PNG test cards
+always use frame zero. A Frame Code still describes the design.
+
 ## Version 0.9.0 and video color
 
 The default MP4 export uses a BT.709 transfer curve. For web playback,

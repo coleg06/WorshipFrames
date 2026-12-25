@@ -439,13 +439,22 @@ async function browserChecks(native1080) {
   renderer.setScene(sceneForPng);
   renderer.render(187);
   const preview = read();
-  const { blob } = await WF.exportStillPng({ scene: sceneForPng, frameIndex: 187,
-    output: { ...size, fps, loopSeconds: 20, format: 'png', bitrate: 2000000 } });
+  const pngOutput = { ...size, fps, loopSeconds: 20, format: 'png', bitrate: 2000000 };
+  const { blob, recipeJson, filename } = await WF.exportStillPng({ scene: sceneForPng, frameIndex: 787, output: pngOutput });
+  const recipe = WF.parseRecipeV1(recipeJson);
+  if (recipe.output.frameIndex !== 187 || !filename.endsWith('_f187.png')) throw new Error('PNG did not preserve the wrapped preview frame');
   const bitmap = await createImageBitmap(blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none' });
   const ctx = new OffscreenCanvas(size.width, size.height).getContext('2d');
   ctx.drawImage(bitmap, 0, 0);
   bitmap.close();
   findings.seededPngIdentical = same(preview,ctx.getImageData(0,0,size.width,size.height).data);
+  const frozen = await WF.exportStillPng({
+    scene: { ...sceneForPng, design: { ...variation, speed: 0 } }, frameIndex: 187, output: pngOutput,
+  });
+  if (frozen.recipe.output.frameIndex !== undefined) throw new Error('Frozen PNG has a nonzero frame');
+  const card = await WF.exportStillPng({ scene: sceneForPng, frameIndex: 187, output: pngOutput, mode: 'test-card' });
+  if (card.recipe.output.frameIndex !== undefined || card.filename.endsWith('_f187.png') ||
+      card.rightsReceiptText.includes(' · frame 187')) throw new Error('Static test card has a frame clock');
 
   for (const look of WF.LOOKS) {
     const d = WF.createDefaultDesign(look), scene = { design: d, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 };

@@ -22,7 +22,7 @@ import { PALETTES, getPaletteById, hexToOklch, resolvePaletteStops } from '../sr
 import { RATIONAL_FPS_MAP } from '../src/types.js';
 import { avcCodecString } from '../src/export/h264.js';
 import { BT709_CHROMA_DIVISORS, BT709_LUMA, rgbaToBt709I420 } from '../src/export/color.js';
-import { matchesVideoProbe, probeH264 } from '../src/export/index.js';
+import { exportStillPng, matchesVideoProbe, probeH264 } from '../src/export/index.js';
 import { renderTestCardToCanvas } from '../src/renderer/test-card.js';
 import { computeTotalFrames, computeExactDuration, frameTimestampUs, seedToVec4, createDefaultDesign, computeLoopMetrics } from '../src/loop/index.js';
 import { OVERLAYS, defaultOverlay } from '../src/overlays.js';
@@ -179,6 +179,47 @@ describe('Frame Code and canonical recipes',()=>{
     const custom = buildRecipeV1({ design: { ...design(), paletteId: null, customStops: ['#005a00', '#112233', '#abcdaa', '#ffffff'] }, output, look, finish, palette });
     expect(parseRecipeV1(canonicalRecipeJson(custom))).toEqual(custom);
   });
+  it('restores the chosen PNG frame and keeps the design code independent of timing', async () => {
+    const inputs = { design: design(), output: { ...output, format: 'png' as const }, look, finish, palette };
+    const first = buildRecipeV1(inputs);
+    expect(first.output).not.toHaveProperty('frameIndex');
+    expect(buildRecipeV1({ ...inputs, frameIndex: 0 }).output).toEqual(first.output);
+    for (const frameIndex of [1, 173, 599]) {
+      const fps = RATIONAL_FPS_MAP[frameIndex === 173 ? '29.97' : '30'];
+      const still = buildRecipeV1({ ...inputs, output: { ...inputs.output, fps }, frameIndex });
+      expect(parseRecipeV1(canonicalRecipeJson(still)).output.frameIndex).toBe(frameIndex);
+      expect(still.shareCode).toBe(first.shareCode);
+      expect(await buildRightsReceiptText(still, 'still.png')).toContain(`PNG · frame ${frameIndex}`);
+    }
+  });
+
+  it('canonicalizes frame zero and frozen PNG metadata without changing the source file', async () => {
+    const inputs = { design: design(), output: { ...output, format: 'png' as const }, look, finish, palette };
+    const first = buildRecipeV1(inputs);
+    const explicit = { ...first, output: { ...first.output, frameIndex: 0 } };
+    expect(parseRecipeV1(explicit)).toEqual(first);
+    expect(explicit.output.frameIndex).toBe(0);
+    expect(await buildRightsReceiptText(explicit, 'first.png')).not.toContain('PNG · frame');
+    const frozen = buildRecipeV1({ ...inputs, design: { ...design(), speed: 0 }, frameIndex: 173 });
+    expect(frozen.output).not.toHaveProperty('frameIndex');
+    expect(parseRecipeV1({ ...frozen, output: { ...frozen.output, frameIndex: 173 } })).toEqual(frozen);
+  });
+
+  it('rejects malformed or misplaced PNG frame metadata', async () => {
+    const inputs = { design: design(), output: { ...output, format: 'png' as const }, look, finish, palette };
+    const first = buildRecipeV1(inputs);
+    for (const frameIndex of [-1, 600, 0.5, '1', null, NaN, Infinity]) {
+      expect(() => buildRecipeV1({ ...inputs, frameIndex: frameIndex as number })).toThrow(/frame index/);
+      expect(() => parseRecipeV1({ ...first, output: { ...first.output, frameIndex } })).toThrow(/frame index/);
+    }
+    for (const container of ['mp4', 'mov'] as const) {
+      expect(() => buildRecipeV1({ ...inputs, output: { ...output, format: container }, frameIndex: 0 })).toThrow(/PNG/);
+      expect(() => parseRecipeV1({ ...first, output: { ...first.output, container, frameIndex: 1 } })).toThrow(/PNG/);
+    }
+    const scene = { design: design(), outputWidth: 1920, outputHeight: 1080, loopSeconds: 20, fps: output.fps };
+    await expect(exportStillPng({ scene, output: inputs.output, frameIndex: 1.5 })).rejects.toThrow(/frame index/);
+  });
+
   it('hashes exactly the downloaded recipe bytes and states persistent output rights',async()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette,createdAt:'2026-12-10T23:41:07Z'}),json=canonicalRecipeJson(recipe);const text=await buildRightsReceiptText(recipe,'test.mp4',json);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json))),b=>b.toString(16).padStart(2,'0')).join('');for(const expected of ['WORSHIP FRAMES RIGHTS RECEIPT','Apache-2.0','CC0-1.0','worshipframes-output-grant-1.0','locally in your browser. Nothing was uploaded.','No credit required.','Worship Frames Output Grant v1.0','non-exclusive, no-charge, royalty-free, irrevocable license','sublicense, and distribute your rendered output','Future revisions never narrow rights already granted.',`sha256:${digest}`,'600 frames','test.recipe.json'])expect(text).toContain(expected);});
   it('strips Unicode line breaks, bidi controls, and ASCII controls from receipt fields', async () => {
     const controls = '\u0000\u000a\u000d\u001f\u007f\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
@@ -435,7 +476,7 @@ describe('accelerated MP4 exports', () => {
 
 describe('catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.9.0');
+    expect(ENGINE_VERSION).toBe('0.9.1');
     expect(LOOKS.map(l => l.id)).toEqual([
       ...Array.from({ length: 336 }, (_, i) => i + 1),
       ...Array.from({ length: 16 }, (_, i) => i + 371),
@@ -496,6 +537,42 @@ describe('catalog and portable complexity', () => {
       p.recipeId + '=' + encodeFrameCode(p.design, getLookById(p.lookId)!, FINISHES[p.finishId]!));
     expect(fingerprint(recipes)).toBe('485bbbde47033d6e0ce794d16bfd92dcd09f4ee1337e48693b5e8a08cfb1fe8a');
   });
+  it('keeps the first edition of the motion studies editable independently of their new presets', () => {
+    // Actual Frame Codes from 0.9.0. These all used the Look's stock composition.
+    const original = [
+      ['signals-in-the-dark', 'WF1-300Q-NET0-WS6G-6YR2-168R-1040-CG00-0001-0C0S-TCJP'],
+      ['folds-of-grace', 'WF1-300R-3ET0-WS6G-0Y81-0580-42C0-GP08-12G0-0000-20R1-DRFW-6'],
+      ['new-creation', 'WF1-300Q-ZET0-WS6G-CZR1-05J0-42C9-G208-0ZG0-0000-20R1-GATY-P'],
+      ['river-of-life', 'WF1-300Q-7ET0-WS6G-6W81-05J0-42CK-G208-0ZG0-0000-3ZPS'],
+      ['into-the-grove', 'WF1-300Q-XET0-WS6G-EZG1-0560-42CA-G208-1100-0000-20R1-HR77-A'],
+      ['morning-by-morning', 'WF1-300R-1ET0-WS6G-0YG1-0540-42C0-GY08-11G0-0000-20R1-ESHM-0'],
+      ['rings-of-light', 'WF1-300Q-QET0-WS6G-6WG1-064G-42C0-G1VR-14G0-0000-20R1-HXRA-P'],
+      ['quiet-promises', 'WF1-300Q-VET0-WS6G-0Z81-0580-42C0-G208-0VH4-0000-20R1-DRRQ-J'],
+      ['through-the-glass', 'WF1-300Q-BET0-WS6G-0Y01-05C0-42CJ-G208-0TG0-0000-20R1-MCKS-A'],
+      ['under-one-sky', 'WF1-300Q-FET0-WS6G-6Y81-05C0-42CA-G208-0SG0-0000-20R1-KR8H-6'],
+      ['electric-praise', 'WF1-300R-5ET0-WS6G-1001-05Z0-42C0-G25R-15R0-0000-20R1-G8AZ-M'],
+      ['golden-thread', 'WF1-300Q-DET0-WS6G-0X01-05CG-42CH-G208-0V00-0000-20R1-D0YD-E'],
+      ['on-the-third-day', 'WF1-300Q-HET0-WS6G-0WR1-05E0-42C7-G208-0Q00-0000-20R1-H92A-2'],
+      ['living-colour', 'WF1-300Q-9ET0-WS6G-0WG1-05J0-42C0-GT08-0T00-0000-20R1-MSGS-W'],
+      ['peace-be-still', 'WF1-300Q-SET0-WS6G-0Z01-0580-42C0-G208-PXR0-0000-20R1-H6TB-8'],
+      ['here-in-this-place', 'WF1-300Q-KET0-WS6G-6WG1-05H0-42C8-G208-0ZR0-0000-20R1-JP80-6'],
+    ] as const;
+    const catalog = { looks: LOOKS, finishes: FINISHES, palettes: PALETTES };
+    const palettes = new Set<number>();
+    for (const [id, code] of original) {
+      const current = CURATED_PRESETS.find(p => p.recipeId === id)!;
+      palettes.add(current.paletteId);
+      const motion = getLookById(current.lookId)!;
+      const old = decodeFrameCode(code, catalog);
+      assert(old.ok, id);
+      expect(old.design.lookId).toBe(current.lookId);
+      expect(old.design.lookParams).toEqual(createDefaultDesign(motion).lookParams);
+      expect(encodeFrameCode(old.design, motion, FINISHES[old.design.finishId]!)).toBe(code);
+      expect(current.revision, id).toBe(2);
+      expect(current.design.lookParams, id).not.toEqual(old.design.lookParams);
+    }
+    expect(palettes).toEqual(new Set(LIGHTING_PALETTES.map(p => p.id)));
+  });
   it('exports the catalog waves from the package entry point', () => {
     const waves = [WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
       WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS, WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS,
@@ -542,7 +619,8 @@ describe('catalog and portable complexity', () => {
     for (const palette of LIGHTING_PALETTES) {
       expect(evaluatePaletteWarnings(palette.stops), palette.name).toEqual([]);
     }
-    expect(studies.every(p => p.revision === 1 && p.design.grade.cameraSafe)).toBe(true);
+    expect(studies.slice(0, 8).every(p => p.revision === 1)).toBe(true);
+    expect(studies.every(p => p.design.grade.cameraSafe)).toBe(true);
     for (const p of CURATED_PRESETS) {
       expect(getLookById(p.lookId)?.archived).toBe(false);
       const l=LOOKS.find(l=>l.id===p.lookId)!, f=FINISHES.find(f=>f.id===p.finishId)!;

@@ -158,6 +158,7 @@ export interface ExportOptions {
   engineVersion?: string;
   engineCommit?: string;
   filename?: string;
+  /** Zero-based PNG frame. Integer positions wrap at the loop boundary. */
   frameIndex?: number;
 }
 function makeRenderer(o: ExportOptions,canvas: HTMLCanvasElement,forcedFormat?: 'mp4'|'png'): {renderer: ExportFrameRenderer;glRenderer: WorshipFramesRenderer|null} {
@@ -324,14 +325,21 @@ async function releaseWakeLock(wake?: WakeLockSentinel):Promise<void>{
 }
 export async function exportStillPng(o: ExportOptions): Promise<ExportResult> {
   validateOutput(o.output,false);checkAbort(o.signal);
+  const requested = o.frameIndex === undefined ? 0 : o.frameIndex;
+  if (!Number.isSafeInteger(requested)) throw new RangeError('Invalid PNG frame index');
+  const frames = computeTotalFrames(o.output.loopSeconds, o.output.fps);
+  // A PNG calibration card omits the moving sweep and frame clock.
+  const fixed = o.mode === 'test-card' || o.scene.design.speed === 0;
+  const frameIndex = fixed ? 0 : ((requested % frames) + frames) % frames;
+  const options: ExportOptions = { ...o, frameIndex, output: { ...o.output, format: 'png' } };
   if(typeof document==='undefined')throw new Error('Browser canvas export is unavailable');
   const canvas=document.createElement('canvas');canvas.width=o.output.width;canvas.height=o.output.height;
   let glRenderer:WorshipFramesRenderer|null=null;
   try{
-    const built=makeRenderer({...o,output:{...o.output,format:'png'}},canvas);glRenderer=built.glRenderer;built.renderer.render(o.frameIndex??0);
+    const built=makeRenderer(options,canvas);glRenderer=built.glRenderer;built.renderer.render(frameIndex);
     const blob=await bounded(new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png')),30000,o.signal);
     if(glRenderer?.contextLost)throw new Error('Graphics context was reset during PNG export');
-    const exported=await buildExportResult(o,blob,blob.size,'png','still','png');checkAbort(o.signal);return exported;
+    const exported=await buildExportResult(options,blob,blob.size,'png','still','png');checkAbort(o.signal);return exported;
   }finally{glRenderer?.dispose(true);if(!glRenderer&&o.mode!=='test-card')(canvas.getContext('webgl2') as WebGL2RenderingContext|null)?.getExtension('WEBGL_lose_context')?.loseContext();canvas.width=1;canvas.height=1;}
 }
 export function buildDiagnosticsSnapshot(renderer: WorshipFramesRenderer|null,output:OutputSpec,probe:ProbeResult|null=null,lastError:string|null=null,engineVersion:string=ENGINE_VERSION):DiagnosticsSnapshot {

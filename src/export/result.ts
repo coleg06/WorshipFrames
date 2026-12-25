@@ -25,11 +25,13 @@ export async function buildExportResult(
   const { look, finish, palette } = manifests(options);
   const output = { ...options.output, format };
   const recipe = buildRecipeV1({ design: options.scene.design, output, look, finish, palette, codec,
+    frameIndex: format === 'png' ? options.frameIndex : undefined,
     engineVersion: options.engineVersion, engineCommit: options.engineCommit });
   const recipeJson = canonicalRecipeJson(recipe);
   const slug = options.mode === 'test-card' ? 'test-card' : look.slug;
+  const suffix = recipe.output.frameIndex ? `_f${recipe.output.frameIndex}` : '';
   const filename = options.filename ??
-    `worshipframes_${slug}_${output.width}x${output.height}_${output.fps.label}p_${recipe.output.frames}f.${format}`;
+    `worshipframes_${slug}_${output.width}x${output.height}_${output.fps.label}p_${recipe.output.frames}f${suffix}.${format}`;
   return {
     blob, streamedToDisk: blob === null, byteLength, filename,
     mimeType: format === 'png' ? 'image/png' : 'video/mp4',

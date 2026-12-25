@@ -153,7 +153,15 @@ export function decodeFrameCode(code: string, lookup: ManifestLookup): DecodeFra
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'Invalid Frame Code' }; }
 }
 
+function assertRecipeFrame(container: string, frames: number, frameIndex: unknown): void {
+  if (frameIndex === undefined) return;
+  if (container !== 'png') throw new Error('A frame index is only valid on a PNG recipe');
+  if (!uint(frameIndex, frames - 1)) throw new Error('Invalid PNG frame index');
+}
+
 export interface RecipeOptions {
+  /** Zero-based frame captured by a PNG, within the source loop. */
+  frameIndex?: number;
   design: DesignConfig;
   output: Omit<OutputSpec, 'format'> & { format: RecipeV1['output']['container'] };
   look: LookManifest; finish: FinishManifest; palette: PaletteManifest;
@@ -170,6 +178,7 @@ export function buildRecipeV1(o: RecipeOptions): RecipeV1 & { readonly shareCode
   const expectedFps = RATIONAL_FPS_MAP[out.fps.label];
   if (!expectedFps || expectedFps.num !== out.fps.num || expectedFps.den !== out.fps.den) throw new Error('Frame rate label does not match rational num/den');
   const frames = computeTotalFrames(out.loopSeconds, out.fps);
+  assertRecipeFrame(out.format, frames, o.frameIndex);
   return { kind: 'worshipframes.recipe', recipeVersion: 1,
     engine: { name: '@worshipframes/engine', version: o.engineVersion ?? ENGINE_VERSION, commit: o.engineCommit ?? 'unknown' },
     design: { look: { id: look.id, slug: look.slug, version: look.version }, seed: d.seed,
@@ -178,6 +187,7 @@ export function buildRecipeV1(o: RecipeOptions): RecipeV1 & { readonly shareCode
       finish: { id: finish.id, slug: finish.slug, version: finish.version, params: Object.fromEntries(finish.params.map((p, i) => [p.key, d.finishParams[i] ?? p.defaultQuant])) },
       motion: { speed: d.speed, complexity: d.complexity ?? 128 }, grade: structuredClone(d.grade) },
     output: { width: out.width, height: out.height, fps: { ...out.fps }, frames, exactDurationSec: computeExactDuration(frames, out.fps), codec: o.codec ?? (out.format === 'png' ? 'png' : 'unknown'), bitrate: out.bitrate, container: out.format,
+      ...(o.frameIndex && d.speed !== 0 ? { frameIndex: o.frameIndex } : {}),
       ...(out.format === 'mp4' && out.videoTransfer ? { videoTransfer: out.videoTransfer } : {}) },
     shareCode: encodeFrameCode(d, look, finish), createdAt: o.createdAt ?? new Date().toISOString(),
     rights: { engine: 'Apache-2.0', presets: 'CC0-1.0', outputs: 'worshipframes-output-grant-1.0' } };
@@ -205,6 +215,7 @@ export function parseRecipeV1(input: unknown, lookup: ManifestLookup = BUILT_IN_
   if (!expectedFps || expectedFps.num !== out.fps.num || expectedFps.den !== out.fps.den) throw new Error('Invalid recipe frame rate');
   if (!Number.isSafeInteger(out.frames) || !Number.isFinite(out.bitrate) || typeof out.bitrate !== 'number') throw new Error('Invalid recipe output frames or bitrate');
   assertOutputLimits({ width: out.width, height: out.height, fps: out.fps, frames: out.frames, bitrate: out.bitrate });
+  assertRecipeFrame(out.container, out.frames, out.frameIndex);
   if (typeof out.exactDurationSec !== 'number' || !Number.isFinite(out.exactDurationSec) || out.exactDurationSec <= 0) throw new Error('Invalid recipe output duration: expected finite positive exactDurationSec');
   if (Math.abs(out.exactDurationSec - computeExactDuration(out.frames, out.fps)) > 1e-9) throw new Error('Invalid recipe output duration');
   if (typeof r.createdAt !== 'string' || !Number.isFinite(Date.parse(r.createdAt)) || r.rights?.engine !== 'Apache-2.0' || r.rights?.presets !== 'CC0-1.0' || r.rights?.outputs !== 'worshipframes-output-grant-1.0') throw new Error('Invalid recipe metadata');
@@ -212,7 +223,9 @@ export function parseRecipeV1(input: unknown, lookup: ManifestLookup = BUILT_IN_
     if (typeof r.shareCode !== 'string' || !SAFE_SHARECODE_RE.test(r.shareCode)) throw new Error('Invalid recipe share code');
     assertRecipeShareCode(r.shareCode, d, lookup);
   }
-  return JSON.parse(JSON.stringify({ ...r, design: { ...d, motion: { ...d.motion, complexity: d.motion.complexity ?? 128 } } })) as RecipeV1;
+  const output = { ...out };
+  if (output.frameIndex === 0 || d.motion.speed === 0) delete output.frameIndex;
+  return JSON.parse(JSON.stringify({ ...r, output, design: { ...d, motion: { ...d.motion, complexity: d.motion.complexity ?? 128 } } })) as RecipeV1;
 }
 
 function assertRecipeShareCode(code: string, d: RecipeV1['design'], lookup: ManifestLookup): void {
@@ -288,6 +301,7 @@ export async function buildRightsReceiptText(
   const safeCode = sanitizeReceiptField(recipe.shareCode ?? '', '');
   const safeCodec = sanitizeReceiptField(o.codec, 'unknown');
   const safeContainer = sanitizeReceiptField(o.container, 'unknown').toUpperCase();
+  const stillFrame = o.container === 'png' && d.motion.speed !== 0 && uint(o.frameIndex, o.frames - 1) && o.frameIndex > 0 ? ` · frame ${o.frameIndex}` : '';
   return `WORSHIP FRAMES RIGHTS RECEIPT                                      receipt v1
 -------------------------------------------------------------------------------
 File         ${safeFile}
@@ -295,7 +309,7 @@ Rendered     ${sanitizeReceiptField(recipe.createdAt, '')}, ${sanitizeReceiptFie
 Design       ${safeLook} (v${d.look.version}) · palette ${safePal} · seed ${d.seed}
 Share code   ${safeCode}
 Recipe       sha256:${hash}  (${safeFile.replace(/\.[^.]+$/, '')}.recipe.json)
-Output       ${o.width} x ${o.height} · ${o.fps.num}/${o.fps.den} fps · ${o.frames} frames (${o.exactDurationSec.toFixed(3)} s) · ${safeCodec} · ${safeContainer}${o.videoTransfer === 'srgb' ? ' · sRGB transfer' : ''}
+Output       ${o.width} x ${o.height} · ${o.fps.num}/${o.fps.den} fps · ${o.frames} frames (${o.exactDurationSec.toFixed(3)} s) · ${safeCodec} · ${safeContainer}${stillFrame}${o.videoTransfer === 'srgb' ? ' · sRGB transfer' : ''}
 Engine       ${sanitizeReceiptField(recipe.engine.name, '@worshipframes/engine')} ${sanitizeReceiptField(recipe.engine.version, ENGINE_VERSION)} (${sanitizeReceiptField(recipe.engine.commit, 'unknown')}) · Apache-2.0
 
 ${OUTPUT_GRANT_V1}
