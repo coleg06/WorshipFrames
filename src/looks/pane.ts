@@ -1,166 +1,88 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
-
-/**
- * Family III — Pane. Light seen through architectural glass. The glass is the
- * subject and the light behind it is secondary. Refraction is physically
- * plausible. Pitch guards (L10) are mandatory.
- */
-
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import { GLASS, STUDIO_LIGHT } from './glass.js';
 
-// ---------------------------------------------------------------------------
-// 6 · Reeded
-// ---------------------------------------------------------------------------
-
-const REEDED_SOURCE = glsl`
-  // Reeded — vertical reeded glass over a slowly moving warm field.
-  // u_p.x flute width (fraction of the output short side; floor 24 output px)
-  // u_p.y refraction  u_p.z field brightness  u_p.w sheen
-  float reeded_pools(vec2 p, vec2 view) {
-    float n = clamp(floor(view.x / 0.9 + 0.5), 1.0, 7.0);
-    float acc = 0.0;
-    for (int i = 0; i < 7; i++) {
-      float fi = float(i);
-      if (fi >= n) break;
-      vec2 rnd = hash22(vec2(fi + 4.21, u_seed.y + 0.5));
-      float x = -0.5 * view.x + (fi + 0.5 + (rnd.x - 0.5) * 0.6) * view.x / n;
-      x += 0.05 * sin(u_osc * u_theta + 6.2831853 * rnd.y);
-      float y = -0.22 * view.y + (rnd.y - 0.5) * 0.3;
-      vec2 d = (p - vec2(x, y)) / vec2(0.34, 0.5);
-      acc += mix(0.6, 1.0, rnd.x) * exp(-dot(d, d));
-    }
-    return acc;
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float uvPerOutPx = 1.0 / (u_pxScale * min(u_resolution.x, u_resolution.y));
-    float minPx = mix(24.0, 32.0, step(0.5, u_cameraSafe));
-    float fluteOutPx = max(u_p.x / wfDensity() * min(u_outputRes.x, u_outputRes.y), minPx);
-    float flute = fluteOutPx * uvPerOutPx;
-    float k = u_p.y;
-    float bright = u_p.z;
-    float sheenAmt = u_p.w;
-
-    // Flute-local coordinate in [-1, 1]. Flutes are centred on the frame.
-    float xf = uv.x / flute + 0.5;
-    float xl = fract(xf) * 2.0 - 1.0;
-    // Cylindrical lens: offset k * x * sqrt(1 - x^2); zero at both flute edges,
-    // so the refracted field is continuous across seams.
-    float bend = xl * sqrt(max(1.0 - xl * xl, 0.0));
-    float sx = uv.x - k * bend * flute;
-    // Per-flute dispersion <= 1 output px.
-    float disp = bend * uvPerOutPx * min(1.0, k / 2.0);
-
-    float hz = pfbm(vec2(sx, uv.y) * vec2(0.7, 0.9), u_theta, u_R, 2, 1.15, u_seed.xy);
-    float h = clamp(0.5 + 0.65 * hz, 0.0, 1.0);
-    vec3 pool = vec3(reeded_pools(vec2(sx - disp, uv.y), view),
-                     reeded_pools(vec2(sx, uv.y), view),
-                     reeded_pools(vec2(sx + disp, uv.y), view));
-    vec3 lit = pool * (0.45 + 0.55 * h);
-    lit = lit * (1.25 - 0.25 * min(lit, vec3(1.0)));
-    vec3 t = clamp(lit * 0.54 * bright + 0.04 * h, 0.0, 1.0);
-    t = t * (1.0 - 0.16 * t);
-    vec3 col = vec3(samplePalette(t.r).r, samplePalette(t.g).g, samplePalette(t.b).b);
-
-    // Glass: darker toward each flute edge (grazing angle), soft seam, faint sheen.
-    // Each flute reads as a cylinder: brighter body, soft dark seam (>= 1.5 render px).
-    float fluteRender = flute * min(u_resolution.x, u_resolution.y);
-    float seamW = max(3.0 / fluteRender, 0.04) * (1.0 + 0.5 * step(0.5, u_cameraSafe));
-    float body = sqrt(max(1.0 - xl * xl, 0.0));
-    float edgeShade = (0.74 + 0.26 * body) * mix(0.5, 1.0, smoothstep(0.0, seamW * 2.0, 1.0 - abs(xl)));
-    float sheenW = mix(0.13, 0.2, step(0.5, u_cameraSafe));
-    float sd = (xl + 0.42) / sheenW;
-    float sheen = sheenAmt * exp(-sd * sd);
-    vec3 lightStop = samplePalette(0.9);
-    col = col * edgeShade + sheen * lightStop * (0.025 + 0.35 * t.g);
-    return (col) * wfLayer;
+// A clear fluted panel looking through to a second, much broader cylinder.
+// Trace the transmitting ray and the rim reflection independently so the
+// strips of light change width as they run over a flute.
+const REEDED_SOURCE = GLASS + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=u_osc*u_theta;
+    vec2 m=orbit(t)*reach();
+    float aa=1.0/u_resolution.y;
+    float scale=(0.72+0.53*u_complexity)/u_p.x;
+    float shift=0.19*m.x+u_seed.y;
+    float offset=(p.x+0.042*p.y)*scale+shift;
+    float x=2.0*fract(offset)-1.0;
+    float falloff=max(0.006,1.0-x*x);
+    vec3 n=normalize(vec3(x,0.032,sqrt(falloff)));
+    vec3 ray=refract(vec3(0,0,-1),n,0.657);
+    vec2 v=ray.xy/min(-0.23,ray.z);
+    vec2 q=p+vec2(-0.062*m.x,0.18*sin(2.82*p.x+0.52+t));
+    q+=v*vec2(-0.202,-0.083)*u_p.y;
+    vec3 c=splitRay(q,0.011*v*u_p.y);
+    vec3 spill=lamp(p*vec2(-1.23,0.81)+vec2(0.61*x,-0.051-m.y*0.057));
+    float edge=pow(max(0.0,1.0-n.z),2.6);
+    c=mix(c,spill,0.04+edge*0.94);
+    float shimmer=(0.096+0.92*bell(3.6*(q.y+0.28*sin(3.56*p.x+t))));
+    float width=0.064+1.34*aa*scale;
+    float stripe=bell((x+0.76)/width)*0.078/width;
+    float key=bell((x-0.24-0.21*sin(3.74*p.y-t))*7.16);
+    c*=0.39+0.71*smoothstep(0.013,0.29,falloff);
+    c+=u_pal[3]*shimmer*u_p.w*(0.26+2.8*spill)*(9.1*stripe+3.4*key);
+    c+=mix(gel(u_pal[1]),gel(u_pal[2]),n.z)*0.029;
+    float keyLevel=0.66+0.34*smoothstep(0.24,0.5,abs(p.y));
+    return glassLight(c*u_p.z*keyLevel,fn);
   }
 `;
 
-// ---------------------------------------------------------------------------
-// 7 · Frosted
-// ---------------------------------------------------------------------------
-
-const FROSTED_SOURCE = glsl`
-  // Frosted — large soft colour shapes moving behind acid-etched glass.
-  // u_p.x frost (blur radius, short-side units)  u_p.y shape size
-  // u_p.z brightness  u_p.w etch
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float radius = u_p.x;
-    float size = u_p.y;
-    float bright = u_p.z;
-    float etch = u_p.w;
-
-    // Shapes: ultrawide gets more shapes at the same size.
-    float n = clamp(floor(view.x * 1.5 * wfDensity() + 0.5), 1.0, 10.0);
-    vec2 centre[10];
-    vec2 radii[10];
-    vec2 axis[10];
-    vec3 tint[10];
-    for (int i = 0; i < 10; i++) {
-      float fi = float(i);
-      vec2 rnd = hash22(vec2(fi + 2.71, u_seed.z + 0.5));
-      vec2 rnd2 = hash22(vec2(fi + 9.13, u_seed.w + 0.5));
-      vec2 c = vec2(-0.5 * view.x + (fi + 0.5 + (rnd.x - 0.5) * 0.7) * view.x / n,
-                    (rnd.y - 0.5) * 0.5 * view.y);
-      // W-channel orbit (integer winding, alternating direction) closes exactly.
-      float dir = (mod(fi, 2.0) < 0.5) ? 1.0 : -1.0;
-      float ang = 6.2831853 * (dir * u_wind * u_phase + rnd2.x);
-      c += mix(0.07, 0.13, rnd2.y) * vec2(cos(ang), sin(ang) * 0.8);
-      // O-channel breathing of each shape's size.
-      float s = size * mix(0.75, 1.2, rnd.x) * (1.0 + 0.06 * sin(u_osc * u_theta + 6.2831853 * rnd2.y));
-      centre[i] = c;
-      // Long soft panels of colour at a slant, not round bokeh.
-      radii[i] = s * vec2(1.55, 0.8);
-      float tilt = (rnd2.x - 0.5) * 1.6;
-      axis[i] = vec2(cos(tilt), sin(tilt));
-      float tone = mix(0.45, 0.92, fract(rnd.x * 3.7 + rnd2.y));
-      tint[i] = (fi < n) ? samplePalette(tone) * bright * mix(0.55, 1.0, rnd2.x) : vec3(0.0);
-    }
-
-    // Blue-noise-like rotation per pixel (interleaved gradient noise). Static in
-    // time, so it never flickers; anchored to render pixels.
-    vec2 px = floor(fragNorm * u_resolution);
-    float ign = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
-    float rot = 6.2831853 * ign;
-
-    // 12-tap rotated Vogel disk: the etched glass scatters what is behind it.
-    vec3 acc = vec3(0.0);
-    float wsum = 0.0;
-    for (int k = 0; k < 12; k++) {
-      float fk = float(k);
-      float r = sqrt((fk + 0.5) / 12.0);
-      float a = fk * 2.39996323 + rot;
-      vec2 p = uv + r * radius * vec2(cos(a), sin(a));
-      vec3 tap = vec3(0.0);
-      for (int i = 0; i < 10; i++) {
-        vec2 rel = p - centre[i];
-        vec2 d = vec2(dot(rel, axis[i]), dot(rel, vec2(-axis[i].y, axis[i].x))) / radii[i];
-        float shape = 1.0 - smoothstep(-0.85, 0.45, length(d) - 1.0);
-        tap += tint[i] * shape;
+// Frosted, gilt-edged disks pass in front of one another. The scattered
+// light has the same source as the thin polished rim revealed at grazing angles.
+const FROSTED_SOURCE = GLASS + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    float t=TAU*drift();
+    float w=u_theta*u_osc;
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(t);
+    float aspect=u_resolution.x/u_resolution.y;
+    float aa=1.0/u_resolution.y;
+    vec2 tex=p*min(548.0,0.43*u_resolution.y)+u_seed.yw;
+    float grain=brush(tex);
+    float etch=u_p.w*(1.0-0.61*u_cameraSafe);
+    vec2 scatter=vec2(grain,brush(tex+47.2))*u_p.x*0.28*etch;
+    vec3 c=lamp(p+scatter)*0.55+gel(u_pal[1])*0.082;
+    for(int i=0;i<5;i++){
+      float k=float(i);
+      float side=i%2==0?-1.0:1.0;
+      float sweep=t+2.4*k+u_seed.z;
+      vec2 centre=vec2(side*aspect*(0.26+0.054*k),0.47*cos(k*2.21+0.7));
+      centre+=vec2(0.146*cos(sweep),0.175*sin(sweep))+0.07*m;
+      vec2 v=p-centre;
+      float radius=u_p.y*(1.39+0.31*sin(4.3*k+w)+0.24*u_complexity);
+      float d=length(v)-radius;
+      vec2 n=v/max(length(v),0.63*radius);
+      float bevel=exp(-abs(d)*61.0);
+      vec2 q=p+scatter-v*0.31-n*(bevel*0.197+0.081);
+      vec3 blur=lamp(q)*0.28;
+      for(int j=0;j<6;j++){
+        float a=2.4*float(j)+k;
+        blur+=lamp(q+vec2(cos(a),sin(a))*sqrt(0.18+float(j))*u_p.x*0.56)*0.12;
       }
-      float w = 1.0 - 0.45 * r * r;
-      acc += tap * w;
-      wsum += w;
+      float light=dot(n,vec2(cos(w+0.31*k),sin(w+0.31*k)));
+      vec3 hue=mix(gel(u_pal[1]),gel(u_pal[2]),0.5+0.5*light);
+      vec3 opal=blur+0.066*hue*(1.0+0.47*grain*etch);
+      opal+=hue*exp(-abs(d)*9.42)*(0.12+0.1*light);
+      float shadow=exp(-abs(d-0.026)*19.0);
+      c*=1.0-0.58*shadow;
+      c=mix(c,opal,0.81*(1.0-smoothstep(-aa,aa,d)));
+      float rim=bell(d/(0.002+aa))*0.0026/(0.002+aa);
+      c+=u_pal[3]*(0.13+0.69*light*light)*(0.77*rim+0.25*bevel)*max(0.3,1.0+grain*etch);
     }
-    vec3 col = u_pal[0] + 0.58 * acc / wsum;
-
-    // Faint acid-etch texture (static), softened in camera-safe mode.
-    float grain = hash12(px + u_seed.xy) - 0.5;
-    col *= 1.0 + etch * 0.05 * grain * (1.0 - 0.6 * step(0.5, u_cameraSafe));
-    return (col) * wfLayer;
+    c*=1.0+0.32*grain*etch;
+    return glassLight(c*u_p.z*3.8,fn);
   }
 `;
 
@@ -170,7 +92,7 @@ export const PANE_LOOKS: readonly LookManifest[] = [
     slug: 'reeded',
     name: 'Reeded',
     family: 'pane',
-    version: 2,
+    version: 3,
     composition: 'columns',
     channels: ['E', 'O'],
     nativeRate: 0.14,
@@ -187,6 +109,7 @@ export const PANE_LOOKS: readonly LookManifest[] = [
       param('brightness', 'Light behind', 0.5, 1.3, 1.0, false),
       param('sheen', 'Glass sheen', 0, 0.2, 0.08, false),
     ],
+    lightSource: STUDIO_LIGHT,
     fragmentSource: REEDED_SOURCE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'architectural', 'warm', 'ultrawide'],
@@ -196,7 +119,7 @@ export const PANE_LOOKS: readonly LookManifest[] = [
     slug: 'frosted',
     name: 'Frosted',
     family: 'pane',
-    version: 2,
+    version: 3,
     composition: 'field',
     channels: ['W', 'O'],
     nativeRate: 0,
@@ -213,6 +136,7 @@ export const PANE_LOOKS: readonly LookManifest[] = [
       param('brightness', 'Brightness', 0.12, 0.5, 0.23, false),
       param('etch', 'Etch', 0, 1, 0.5, false),
     ],
+    lightSource: STUDIO_LIGHT,
     fragmentSource: FROSTED_SOURCE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'soft', 'lyric-friendly', 'any'],

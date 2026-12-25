@@ -1,2 +1,2 @@
 // SPDX-License-Identifier: Apache-2.0
-export const ENGINE_VERSION = '0.6.4';
+export const ENGINE_VERSION = '0.8.0';

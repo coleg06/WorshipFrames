@@ -219,8 +219,11 @@ function assertRecipeShareCode(code: string, d: RecipeV1['design'], lookup: Mani
   const paramsMatch = (recipe: Record<string, number>, specs: LookManifest['params'], values: readonly number[]) =>
     Object.keys(recipe).length === specs.length && specs.every(({ key }, i) => Object.hasOwn(recipe, key) && recipe[key] === values[i]);
 
-  if (d.look.id !== look.id || d.look.slug !== look.slug || d.look.version !== look.version ||
-      d.finish.id !== finish.id || d.finish.slug !== finish.slug || d.finish.version !== finish.version ||
+  // WF1 records controls and stable IDs. A recipe also records the renderer
+  // revisions that produced the original output. Keep that history intact
+  // when all the controls still agree, and reject unknown future revisions.
+  if (d.look.id !== look.id || d.look.slug !== look.slug || d.look.version > look.version ||
+      d.finish.id !== finish.id || d.finish.slug !== finish.slug || d.finish.version > finish.version ||
       d.seed !== config.seed || d.palette.id !== config.paletteId || d.palette.slug !== (palette?.slug ?? null) ||
       !stops.every((stop, i) => stop.toUpperCase() === d.palette.stops[i]!.toUpperCase()) ||
       !paramsMatch(d.params, look.params, config.lookParams) || !paramsMatch(d.finish.params, finish.params, config.finishParams) ||

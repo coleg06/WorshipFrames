@@ -22,7 +22,7 @@ export const PRISM_CORRIDOR = ATMOSPHERE + glsl`
   vec3 renderLook(vec2 uv, vec2 fn) {
     float t = u_theta*u_osc;
     vec2 orbit = vec2(cos(t+0.68),sin(t+0.68));
-    vec2 wind = airWind(u_theta)*min(1.4,u_R);
+    vec2 wind = airWind(u_theta*u_osc)*min(1.4,u_R);
     float camera = 0.58*sin(u_seed.x)+u_p.w*orbit.x;
     vec2 ray = airFrame(fn)-vec2(-0.23*camera+0.04*sin(u_seed.w),-0.13+0.012*cos(u_seed.y));
     float eye = 0.63+0.07*sin(u_seed.z);
@@ -164,7 +164,7 @@ export const LED_CURTAINS = ATMOSPHERE + glsl`
   vec3 renderLook(vec2 uv, vec2 fn) {
     vec2 p = airFrame(fn);
     float t = u_theta*u_osc;
-    vec2 wind = airWind(u_theta)*min(1.3,u_R);
+    vec2 wind = airWind(u_theta*u_osc)*min(1.3,u_R);
     vec3 key = airTint(u_pal[1]);
     vec3 fill = airTint(u_pal[2]);
     vec3 accent = airTint(u_pal[3]);

@@ -17,7 +17,26 @@ npm run test
 npm run test:browser
 ```
 
-## Version 0.6.4 and reproducibility
+## Version 0.8.0 and reproducibility
+
+Sixteen new Looks include depth-layered landscapes, macro materials, refractive glass
+and stage lighting. The renderer can draw a half-resolution light field before the
+full-resolution surface. Both passes use the same time and seed so seeking requires
+no frame history. Bloom, anamorphic streaks and diffusion now operate on scene-linear
+light. Lyric Room feathers its defocus and brightness across the chosen zone.
+
+This release revises 325 older Looks, three Finishes and 116 existing Sunday
+presets. Their WF1 controls and IDs stay stable. Rendering an older Frame Code
+with this version gives the updated artwork. Compatible Recipe JSON from an
+older renderer opens with its saved controls. Newer component revisions and
+inconsistent IDs or controls are still rejected. Keep the original engine build
+to reproduce earlier pixels exactly.
+
+Six of the new Looks carry a default lens treatment. Use `createDefaultDesign`
+when starting a Look to pick up its authored Finish parameters. On reload,
+always use the values stored in the design.
+
+### Version 0.6.4
 
 Ten mesh gradients now use the chosen stops without generating complementary
 hues. Obsidian Prism Bevel and Chromatic Contour Drift use new relief patterns.
@@ -66,10 +85,12 @@ and export of textured designs.
 
 ## Catalog
 
-`LOOKS`, `PALETTES`, and `FINISHES` contain 336 Looks, 112 Palettes, and 10
-Finishes. `CURATED_PRESETS` provides 116 CC0 Sunday Presets in seven
-categories. Apply `structuredClone(preset.design)` to keep an editable copy;
-the output screen, frame rate, and dimensions remain the caller's choice.
+`LOOKS`, `PALETTES`, and `FINISHES` contain 352 Looks, 128 Palettes, and 10
+Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
+categories. `CURATED_LOOKS` contains the 240 Looks selected for the Studio.
+Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
+IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
+an editable copy. The caller sets screen, frame rate and dimensions.
 Catalog `tier` labels are advisory metadata. Every Look renders and exports
 under Apache-2.0 without an account, payment check, or feature gate.
 

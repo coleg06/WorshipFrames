@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { LIGHT_RESPONSE, RADIANCE } from './radiance.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
 // Each field is expressed in fractions of the stage aperture so its negative
 // space survives a change from a portrait display to a panoramic LED wall.
-const optics = glsl`
+const optics = RADIANCE + LIGHT_RESPONSE + glsl`
   float vgTime() { return u_theta * u_wind + 0.04 * u_seed.x; }
   float vgTravel() {
     // The torus displacement vanishes at the loop anchor at every speed.
-    float travel = u_R * (1.0 - cos(u_theta));
+    float travel = reach() * (1.0 - cos(u_theta*u_wind));
     return 0.68 + 0.32 * travel / (0.30 + travel);
   }
   float vgBell(float x) { return exp(-x * x); }
@@ -18,25 +19,24 @@ const optics = glsl`
     vec2 q = d / radii;
     return exp(-dot(q, q));
   }
-  vec3 vgGel(vec3 stop) {
-    float peak = max(stop.r, max(stop.g, stop.b));
-    return stop / max(0.045, peak);
-  }
-  vec3 vgExpose(vec3 light, vec2 p) {
-    // Compress the shoulder within the horizontal lyric band. Keep the
-    // chromaticity of the light and let the outer crests reach full color.
-    float peak = max(light.r, max(light.g, light.b));
-    float toe = mix(0.075, 1.0, smoothstep(0.02, 0.34, peak));
-    vec3 c = u_pal[0] * 0.70 + light * (toe * u_p.w);
-    float shoulder = mix(0.130, 1.0, smoothstep(0.58, 0.88, abs(p.y)));
-    return c / (1.0 + luma709(c) / shoulder);
+  vec3 vgGel(vec3 stop){return gel(stop);}
+  vec3 vgExpose(vec3 light,vec2 p){
+    // Keep the corners chromatic even when the key leaves the frame.
+    // A low-frequency moving fill links the different lamps together.
+    vec2 q=p*vec2(1.13,1.62)+u_seed.yz;
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float air=brush(q+0.33*m)+0.38*brush(2.18*q-0.21*m);
+    float edge=smoothstep(-0.84,0.87,0.50*p.x-0.38*p.y+0.53*air);
+    float phase=0.44+0.42*sin(2.21*p.x+1.61*p.y+vgTime()+0.51*air);
+    vec3 tint=dye(gel(u_pal[1]),gel(u_pal[2]),phase);
+    vec3 c=tint*(0.037+0.046*edge)*exp2(1.79*air)+u_pal[0];
+    c+=max(light,vec3(0))*(0.62+0.31*edge)*u_p.w;
+    return exposeLight(balanceGel(c,tint,0.5*p+0.5),0.5*p+0.5);
   }
   vec3 vgLight(vec3 lobes, vec2 p) {
-    // Square the smooth field intensities before addition. Overlapping tails
-    // fall into a colored valley instead of filling it with equal-energy gels.
-    vec3 w = lobes * lobes;
-    return vgExpose(w.x * vgGel(u_pal[1]) + w.y * vgGel(u_pal[2])
-                  + w.z * vgGel(u_pal[3]), p);
+    vec3 w=max(lobes,vec3(0.0));
+    w=w*(0.42+0.63*w);
+    return vgExpose(w.x*gel(u_pal[1])+w.y*gel(u_pal[2])+w.z*gel(u_pal[3]),p);
   }
 `;
 
@@ -52,7 +52,10 @@ const triColorSilk = glsl`
       vec2 d = p - radial * (u_p.x + 0.035 * travel * sin(2.0*a + 0.4));
       vec2 local = vec2(dot(d, tangent), dot(d, radial));
       local.y += u_p.z * local.x * local.x;
-      silk[i] = vgSpot(local, vec2(0.46 + 0.23*u_complexity, u_p.y));
+      float fold=local.y+0.11*sin(3.72*local.x+t+float(i));
+      float broad=vgBell(fold/(2.59*u_p.y))*vgBell(local.x/0.91);
+      float rim=vgBell((fold+u_p.y)*28.3)*vgBell(local.x*1.69);
+      silk[i]=0.58*vgSpot(local,vec2(0.66+0.26*u_complexity,u_p.y))+0.47*broad+0.28*rim;
     }
     return vgLight(silk, p);
   }
@@ -88,7 +91,7 @@ const liquidPrism = glsl`
                   + 0.14*sin(2.7*q.x+1.4*q.y) - 0.085*cos(4.0*q.y-1.4*q.x);
     float ribbon = vgBell(contour/(0.51*u_p.x));
     float sheen = 0.76 + 0.24*sin(3.1*q.x-2.5*q.y+t);
-    return vgExpose(mesh * (0.018 + ribbon*ribbon*sheen), p);
+    return vgExpose(mesh * (0.047 + 0.74*ribbon*ribbon*sheen)+gel(u_pal[3])*0.24*vgBell((contour-0.89*u_p.x)*12.4)*sheen, p);
   }
 `;
 
@@ -115,7 +118,7 @@ const velvetCorners = glsl`
       vec2 corner = vec2(i%2 == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0);
       float breath = sin(t + k*1.57 + 0.18*sin(t+k));
       vec2 d = p - corner*(0.96+vgTravel()*u_p.z*vec2(breath,cos(t+1.8*k)));
-      float wash = vgSpot(d, vec2(u_p.x*(0.81+0.40*u_complexity), u_p.y))
+      float wash = vgSpot(d, vec2(u_p.x*(0.97+0.51*u_complexity), u_p.y*1.23))
                  * (0.77 + 0.23*breath);
       if (i == 3) lobes += wash*vec3(0.83,0.30,0.0);
       else lobes[i] += wash;
@@ -170,7 +173,11 @@ const iridescentCurtain = glsl`
     float rightVeil=vgBell(right/(u_p.z*1.18))*(0.64+0.36*sin(3.3*p.y+t));
     float rims=(vgBell((left-0.07)/0.030)+vgBell((right+0.08)/0.034))
               *(0.54+0.42*sin(a+0.7));
-    return vgLight(vec3(leftVeil,rightVeil,rims),p);
+    float striation=brush(vec2(x*12.19,p.y*0.78)+u_seed.yz);
+    float pool=vgBell((p.y-0.48*cos(t))*1.79);
+    float gauze=vgBell((abs(x)-u_p.x+0.19)/(1.83*u_p.z))*exp2(1.53*striation);
+    vec3 veil=vec3(leftVeil,rightVeil,rims)+gauze*vec3(0.16,0.07,0.36*pool);
+    return vgLight(veil,p);
   }
 `;
 
@@ -202,9 +209,13 @@ const auroraSilk = glsl`
       arc+=vgTravel()*u_p.y*sin(a);
       float d=p.y-arc;
       float skirt=vgBell((d+0.60*u_p.z)/u_p.z);
-      crests[i]=(0.58*skirt+0.42*vgBell(d/0.035))*(0.65+0.35*cos(a+1.4));
+      float striation=brush(vec2(p.x*16.42,d*1.05)+orbit(t)+u_seed.wz);
+      float veil=0.43*vgBell((d-0.03)/(u_p.z*2.11))*exp2(1.73*striation);
+      crests[i]=(0.53*skirt+0.36*vgBell(d/0.035)+veil)*(0.64+0.34*cos(a+1.4));
     }
-    return vgLight(crests,p);
+    // The three veils can meet on a single crest. Diffuse the strongest
+    // shafts before the quadratic lamp response, keeping the skirt lit.
+    return vgLight(crests*inversesqrt(1.0+0.68*crests*crests),p);
   }
 `;
 
@@ -267,13 +278,15 @@ const liquidPool = glsl`
     vec3 pools;
     for (int i=0; i<3; ++i) {
       float k=float(i), a=t+2.1*k;
-      vec2 center=vec2(-0.78+0.76*k,-0.69+0.09*cos(a));
+      vec2 center=vec2(-0.74+0.76*k,-0.46+0.18*cos(a));
       vec2 d=p-center-vgTravel()*0.14*vec2(sin(a),0.53*cos(a));
       float curl=u_p.y*vgBell(length(d)/0.53)+0.35*sin(a);
       vec2 q=mat2(cos(curl),sin(curl),-sin(curl),cos(curl))*d;
-      float r=length(q/vec2(0.48,u_p.x));
+      vec2 st=q*vec2(4.16,5.41)+u_seed.xz;
+      float water=brush(st+0.37*orbit(a));
+      float r=length(q/vec2(0.57,1.28*u_p.x))+0.24*water;
       float ripple=cos((9.0+8.0*u_complexity)*r-a)*exp(-r);
-      pools[i]=exp(-r*r)*(0.79+u_p.z*ripple);
+      pools[i]=exp(-r*r)*(0.79+u_p.z*ripple)+0.21*vgBell((r-1.31)*5.13);
     }
     return vgLight(pools,p);
   }
@@ -303,7 +316,8 @@ const satinWave = glsl`
       float k=float(i), a=f*along+t+k*0.59;
       float crest=(-0.51+0.28*k)+vgTravel()*u_p.y*sin(a);
       float d=(crossBand-crest)/u_p.z;
-      float sheen=vgBell(d)*(0.58+0.42*cos(a+0.91*k));
+      float gleam=vgBell((d-0.61)*5.37);
+      float sheen=(vgBell(d)+0.36*gleam)*(0.58+0.42*cos(a+0.91*k));
       satin[i]=sheen*(0.79+0.21*tanh(2.0*d));
     }
     return vgLight(satin,p);
@@ -320,7 +334,7 @@ function gradient(
 ): LookManifest {
   return {
     id, slug, name, family, composition, defaultPaletteId, tier: 'supporter',
-    version: 1, channels: ['W', 'E'], nativeRate: 0.18, nativeWinding: 1, nativeOsc: 0,
+    version: 2, channels: ['W', 'E'], nativeRate: 0.18, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.05, boilThreshold: 3.2, bitrateBoost: 1.25, defaultFinishId: 0,
     params: [
       ...controls.map(([key,label,min,max,value], i) => param(key,label,min,max,value,i < 2)),

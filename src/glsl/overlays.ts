@@ -41,18 +41,23 @@ float flakes(vec2 p, float px, float density) {
 `;
 
 const material: Record<OverlayConfig['id'], string> = {
-  // Ink breaks first along the irregular boundary of the worn areas.
+  // Dry ink follows the drag of a squeegee. Abrasion modulates the
+  // density of the ink, with paper visible only through small chips.
   1: `
-    float broad = paper(p*4.1,px*4.1);
-    float scuff = paper(turn*p*42.0,px*42.0);
-    float grit = tooth(p*430.0)*fine;
-    float wear = broad + scuff*0.75 + grit*0.5;
-    float bare = smoothstep(0.28,0.51,wear);
-    float pits = smoothstep(0.32,0.51,-wear);
-    float chip = flakes(p*89.0,px*89.0,0.18);
-    float fleck = flakes(turn*p*47.0,px*47.0,0.075);
-    vec3 ink = c*max(0.06,0.91 + 0.53*scuff + grit*0.43 - 0.65*pits - chip*0.85);
-    return ink + vec3(1.0,0.91,0.75)*(0.09*bare + 0.31*fleck + 0.003);
+    vec2 q = turn*p;
+    float pressure = paper(q*vec2(3.1,9.7),px*9.7);
+    q.y += 0.018*pressure;
+    float drag = paper(q*vec2(10.4,89.0),px*89.0);
+    float grit = tooth(p*367.0)*fine;
+    float grain = paper(turn*q*93.0,px*93.0);
+    float stress = smoothstep(-0.14,0.47,pressure+0.57*drag);
+    float pinhole = flakes(p*71.0,px*71.0,0.27);
+    float scuff = flakes(q*vec2(27.0,162.0),px*162.0,0.22);
+    float bare = smoothstep(0.41,0.65,grain+0.68*grit+0.27*drag)*stress;
+    float worn = stress*(0.83*scuff+0.51*pinhole)+0.71*bare;
+    vec3 ink = c*exp2(0.41*pressure+0.67*grain+0.83*drag+0.53*grit-0.18);
+    vec3 stock = vec3(1.0,0.91,0.79);
+    return mix(ink,stock*0.37,clamp(worn,0.0,1.0)) + stock*0.0018;
   `,
   // Short cotton fibers with sloping edges catching a grazing key light.
   2: `
@@ -76,17 +81,22 @@ const material: Record<OverlayConfig['id'], string> = {
     float dirt = flakes(p*vec2(29.0,23.0),px*29.0,0.064);
     return c*(1.0-0.77*dirt) + vec3(1.0,0.92,0.83)*(0.32*holes+0.13*scratch);
   `,
-  // Overlapping plaster strokes, ridges of dry pigment and exposed substrate.
+  // Curved limewash strokes. Small changes in relief catch light on
+  // opposite sides of a brush mark without painting a solid white patch.
   4: `
+    float plaster = paper(p*11.6,px*11.6);
     vec2 q = turn*p;
-    float wall = paper(p*6.2,px*6.2);
-    q.y += 0.035*wall;
-    float brush = paper(q*vec2(3.0,46.0),px*46.0);
-    float chalk = paper(p*112.0,px*112.0);
-    float ridge = smoothstep(0.16,0.21,wall+0.36*brush+0.35*chalk);
-    float streak = tooth(q*vec2(12.0,290.0))*fine;
-    float h = 0.65*wall+0.45*brush+0.33*streak+0.52*chalk;
-    return c*max(0.18,0.92+h) + vec3(0.92,0.95,1.0)*(0.012+0.045*ridge+0.012*h);
+    q.y += 0.071*plaster + 0.044*sin(4.1*q.x+u_seed.w);
+    float drag = paper(q*vec2(3.86,39.7),px*39.7);
+    float cross = paper(turn*q*vec2(8.6,28.3),px*28.3);
+    float bristles = tooth(q*vec2(14.2,214.0))*fine;
+    float grit = tooth(p*386.0)*fine;
+    float chalk = paper(p*76.3,px*76.3);
+    float height = 0.38*plaster+0.4*drag+0.26*cross+0.23*chalk;
+    float slope = clamp((dFdx(height)-dFdy(height))*shortSide/83.0,-0.34,0.34);
+    float relief = 0.88*height+0.43*slope+0.22*grit+0.36*bristles;
+    vec3 lime = vec3(0.92,0.96,1.0);
+    return c*exp2(relief) + lime*max(0.0,0.006+0.011*relief+0.008*chalk);
   `,
   // Three focal planes. Near motes resolve as soft discs. Far ones are sharp.
   5: `

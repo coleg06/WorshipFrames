@@ -1,103 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
-
-/**
- * Family II — Current. Slow fluid motion: fabric, deep water, smoke. Large
- * folds that move like heavy material, not liquid splashes. Light comes from
- * one direction and gives sheen, not glitter. Flow uses direct periodic domain
- * warps evaluated per frame (never integrated advection).
- */
-
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import { RADIANCE } from './radiance.js';
+import { STARS } from './cosmos.js';
 
-// ---------------------------------------------------------------------------
-// 4 · Silk
-// ---------------------------------------------------------------------------
-
-const SILK_SOURCE = glsl`
-  // Silk — a large folded sheet catching a soft sheen.
-  // u_p.x fold scale  u_p.y sheen  u_p.z fold depth  u_p.w light angle (radians)
-  float silk_height(vec2 q) {
-    return pfbm(q, u_theta, u_R, 3, 1.1, u_seed.xy);
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float scale = u_p.x;
-    float sheenAmt = u_p.y;
-    float depth = u_p.z;
-    float lightAng = u_p.w;
-
-    // Folds run on a diagonal and are long along their axis (feature >= 1/3 short side).
-    float a = 0.62;
-    mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
-    vec2 q = (rot * uv) * vec2(0.3, 0.85) / scale;
-    // Gentle bend so folds drape instead of running dead straight.
-    vec2 bend = vec2(pnoise(q * 0.55 + vec2(3.1, 0.7), u_theta, u_R * 0.7, u_seed.zw),
-                     pnoise(q * 0.55 + vec2(8.4, 5.2), u_theta, u_R * 0.7, u_seed.wz));
-    q += 0.45 * bend;
-
-    float e = 0.012;
-    float h0 = silk_height(q);
-    float hx = silk_height(q + vec2(e, 0.0));
-    float hy = silk_height(q + vec2(0.0, e));
-    vec2 grad = vec2(hx - h0, hy - h0) / e;
-    vec3 n = normalize(vec3(-grad * depth, 1.0));
-
-    vec3 L = normalize(vec3(cos(lightAng), sin(lightAng), 0.75));
-    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-    float diffuse = max(dot(n, L), 0.0);
-    // Broad sheen lobe: long highlights along the folds, never glitter.
-    float nh = max(dot(n, H), 0.0);
-    float sheen = pow(nh, 14.0);
-    // Valleys hold shadow.
-    float cavity = smoothstep(-0.55, 0.45, h0);
-
-    float t = 0.04 + 0.2 * diffuse * cavity + 0.7 * sheenAmt * sheen * cavity;
-    t = clamp(t, 0.0, 1.0);
-    t = t * (1.0 - 0.16 * t);
-    return (samplePalette(t)) * wfLayer;
+// A low-angle key skims the fold, then slowly rolls onto the next face.
+const SILK_SOURCE = RADIANCE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=turn(0.53)*framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(t)*reach();
+    vec2 q=(p+0.074*m)/u_p.x;
+    float roll=sin(2.61*q.x+0.72*q.y+t+u_seed.y);
+    float wrinkle=brush(q*vec2(1.31,2.7)+u_seed.wz+0.31*orbit(t+u_seed.w));
+    float wave=15.6*(q.y+u_p.z*(0.29*roll+0.16*wrinkle));
+    float bias=0.46*sin(0.67*wave+q.x*3.7);
+    float a=wave+bias+0.56*sin(1.68*wave+0.49*roll);
+    float key=0.61+0.42*cos(0.43*wave+q.x*2.84+u_p.w+t);
+    float fold=0.51+0.49*cos(a);
+    float skirt=bell((sin(a+u_p.w-1.35)-0.14)*2.71);
+    float crease=bell((sin(a+u_p.w-1.91)-0.41)*9.2)*fold;
+    vec3 low=gel(u_pal[1]),hot=gel(u_pal[2]),gold=gel(u_pal[3]);
+    vec3 c=low*(0.022+0.068*fold);
+    c+=hot*key*fold*(0.151+0.31*skirt*u_p.y);
+    c+=gold*key*fold*(0.032+0.19*crease+0.102*skirt)*u_p.y;
+    float fiber=brush(q*vec2(13.6,272.0)+u_seed.xy+wave*0.81);
+    c*=exp2(0.61*wrinkle+0.35*roll+0.36*u_complexity*fiber);
+    c*=diffuseKey(fn);
+    return u_pal[0]+balanceGel(c,hot,fn);
   }
 `;
 
-// ---------------------------------------------------------------------------
-// 5 · Undertow
-// ---------------------------------------------------------------------------
-
-const UNDERTOW_SOURCE = glsl`
-  // Undertow — deep water seen from above. Dark, layered, slow. No caustics.
-  // u_p.x depth (darker when higher)  u_p.y swirl (warp amplitude <= 1.5)
-  // u_p.z feature scale
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float depth = u_p.x;
-    float swirl = u_p.y;
-    float scale = u_p.z;
-    vec2 p = uv * 1.05 / scale;
-
-    // Two-level periodic domain warp: q = F(p), r = F(p + swirl q).
-    vec2 q = vec2(pfbm(p, u_theta, u_R, 3, 1.15, u_seed.xy),
-                  pfbm(p + vec2(5.2, 1.3), u_theta, u_R, 3, 1.15, u_seed.zw));
-    vec2 r = vec2(pfbm(p + swirl * q + vec2(1.7, 9.2), u_theta, u_R * 1.1, 3, 1.15, u_seed.yx),
-                  pfbm(p + swirl * q + vec2(8.3, 2.8), u_theta, u_R * 1.1, 3, 1.15, u_seed.wz));
-    float f = pfbm(p + swirl * r, u_theta, u_R * 1.2, 3, 1.15, u_seed.xw);
-
-    float lr = length(r);
-    float body = clamp(0.5 + 0.85 * f, 0.0, 1.0);
-    // Light reaching down through the water: broad, soft, never a web.
-    float lightDepth = mix(0.78, 0.46, depth);
-    float crest = smoothstep(0.55, 0.95, body);
-    float t = 0.035 + lightDepth * body * body * (0.5 + 0.7 * lr) + 0.22 * crest * lr + 0.04 * clamp(q.x + 0.5, 0.0, 1.0);
-    t = clamp(t, 0.0, 1.0);
-    t = t * (1.0 - 0.15 * t);
-    return (samplePalette(t)) * wfLayer;
+// A rolling curl of suspended sediment. The two sides of the current
+// travel at different depths. The surface throws small flecks of light.
+const UNDERTOW_SOURCE = STARS + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    float t=TAU*drift();
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(t)*reach();
+    vec2 q=turn(0.32)*(p-vec2(0.36,0.13)+0.047*m)*u_p.z;
+    float r=length(q);
+    vec2 v=turn(u_p.y*(3.16*bell(r*1.54)+0.23*sin(t+u_seed.y)))*q;
+    vec2 field=v*vec2(3.7,5.3)+u_seed.xy;
+    float front=stream(field,vec2(1.52,-0.19),drift()+0.18);
+    float turbulence=stream(field*2.07+front,vec2(2.17,0.86),drift());
+    float sediment=billow(4.73*field+1.52*front+0.46*m);
+    float shell=v.y-0.086+0.107*front+0.035*turbulence;
+    float rim=bell(shell*13.72);
+    float tide=bell((shell+0.076)*4.41);
+    float scattering=tide*exp2(2.4*front+1.29*turbulence+1.56*sediment);
+    float air=exp(-abs(p.y-0.43)*3.42);
+    vec3 ink=gel(u_pal[1]),slate=gel(u_pal[2]),light=gel(u_pal[3]);
+    vec3 c=ink*(0.022+0.034*air)+slate*0.11*air*exp2(front*1.9);
+    c+=slate*(0.039+0.15*scattering)+light*0.19*rim*scattering;
+    c*=1.13-0.56*u_p.x;
+    c+=stars(p+0.073*orbit(t+u_seed.x),13.7,3.28,t,0.49*u_complexity,0.41,light);
+    c*=diffuseKey(fn);
+    c=balanceGel(c,slate,fn);
+    // Retain texture as the silver crest crosses a narrow frame.
+    float lightLevel=luma709(c);
+    return u_pal[0]+c/(1.0+0.89*lightLevel);
   }
 `;
 
@@ -107,11 +70,11 @@ export const CURRENT_LOOKS: readonly LookManifest[] = [
     slug: 'silk',
     name: 'Silk',
     family: 'current',
-    version: 1,
+    version: 2,
     composition: 'field',
-    channels: ['E'],
+    channels: ['E', 'W'],
     nativeRate: 0.13,
-    nativeWinding: 0,
+    nativeWinding: 1,
     nativeOsc: 0,
     breatheThreshold: 0.3,
     boilThreshold: 1.8,
@@ -133,11 +96,11 @@ export const CURRENT_LOOKS: readonly LookManifest[] = [
     slug: 'undertow',
     name: 'Undertow',
     family: 'current',
-    version: 1,
+    version: 2,
     composition: 'field',
-    channels: ['E'],
+    channels: ['E', 'W'],
     nativeRate: 0.12,
-    nativeWinding: 0,
+    nativeWinding: 1,
     nativeOsc: 0,
     breatheThreshold: 0.3,
     boilThreshold: 1.8,

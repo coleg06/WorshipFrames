@@ -16,6 +16,7 @@
  */
 
 import type { LookFamily, LookManifest } from '../types.js';
+import { MOTION_STUDIES } from './motion-studies.js';
 import { CURRENT_LOOKS } from './current.js';
 import { FORM_LOOKS } from './form.js';
 import { HAZE_LOOKS } from './haze.js';
@@ -91,10 +92,20 @@ export const LOOK_FAMILIES: readonly LookFamilyInfo[] = Object.freeze([
   },
 ] satisfies LookFamilyInfo[]);
 
-/** Visually verified B-grade classics retained in default Studio curation. */
+/** Visually reviewed classics, including the 12 free Looks. */
 const VISUAL_QC_KEEP_IDS = new Set<number>([
-  2, 4, 5, 19, 26, 34, 37, 40, 53, 69, 87, 92, 95, 97,
-  103, 107, 109, 113, 116, 125, 128, 129, 162, 170, 193, 218, 220, 235, 244,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+  13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+  25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
+  37, 39, 40, 41, 42, 44, 45, 49, 53, 54, 55, 59,
+  62, 68, 69, 70, 71, 72, 73, 74, 75, 77, 79, 82,
+  84, 87, 89, 91, 92, 95, 97, 100, 101, 102, 103, 104,
+  105, 106, 107, 108, 109, 113, 116, 121, 122, 123, 124, 125,
+  126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137,
+  138, 139, 140, 156, 157, 159, 160, 162, 164, 168, 170, 171,
+  173, 175, 182, 183, 185, 191, 193, 195, 201, 202, 204, 207,
+  208, 211, 212, 217, 218, 220, 221, 225, 234, 235, 238, 239,
+  241, 244, 257, 261, 263, 265, 273, 276, 277, 292,
 ]);
 
 /** Visually verified shader rebuilds (preserving immutable IDs and slugs). */
@@ -115,6 +126,7 @@ const NEW_SHOWCASE_LOOKS: readonly LookManifest[] = [
   ...WAVE_NEON_OPTICAL_GLASS,
   ...WAVE_NEON_FLUID_SILK,
   ...WAVE_NEON_MODERN_STAGE,
+  ...MOTION_STUDIES,
 ].map((look): LookManifest => Object.freeze({ ...look, featured: true, archived: false }));
 
 /** All shipping Looks, ordered by immutable ID (1..12 are the P0 collection). */
@@ -175,7 +187,7 @@ export function getLooksByFamily(family: LookFamily): readonly LookManifest[] {
   return LOOKS.filter((l) => l.family === family);
 }
 
-/** The Look a fresh Studio opens on (Christmas is close: Lantern in Candlelight). */
+/** Stable free fallback when a player has no saved scene. */
 export const DEFAULT_LOOK_ID = 1;
 
 export {
@@ -191,6 +203,7 @@ export {
   WAVE_MILESTONE_300_LOOKS,
   WAVE_BLURRY_MESH_GRADIENTS, WAVE_NEON_OPTICAL_GLASS,
   WAVE_NEON_FLUID_SILK, WAVE_NEON_MODERN_STAGE,
+  MOTION_STUDIES,
   WAVE_REBUILD_STAINED_GLASS_LOOKS, WAVE_REBUILD_CHRISTMAS_LOOKS,
   WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS, WAVE_REBUILD_MILESTONE_F_LOOKS,
 };

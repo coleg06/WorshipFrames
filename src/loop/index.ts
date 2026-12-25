@@ -89,7 +89,12 @@ export function createDefaultGrade(): GradeConfig {
   return { exposure: 128, contrast: 128, saturation: 128, warmth: 128, lyricRoom: 0, lyricZone: 'center', grain: 0, vignette: 0, cameraSafe: false };
 }
 export function createDefaultDesign(look: LookManifest): DesignConfig {
-  return { lookId: look.id, seed: 3141592653, paletteId: look.defaultPaletteId, lookParams: look.params.map(p => p.defaultQuant), finishId: look.defaultFinishId, finishParams: [], speed: 128, complexity: 128, grade: createDefaultGrade() };
+  return {
+    lookId: look.id, seed: 3141592653, paletteId: look.defaultPaletteId,
+    lookParams: look.params.map(p => p.defaultQuant),
+    finishId: look.defaultFinishId, finishParams: [...(look.defaultFinishParams ?? [])],
+    speed: 128, complexity: 128, grade: createDefaultGrade(),
+  };
 }
 export function recommendedBitrate(width: number, height: number, fps: RationalFps, bitrateBoost = 1, quality: 'standard' | 'high' = 'standard'): number {
   validFps(fps);

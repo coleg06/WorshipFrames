@@ -1,465 +1,354 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
-/**
- * Original stage studies, IDs 13-24. Aspect-correct geometry stays in short-side
- * units; horizon placement stays in frame fractions. Motion is evaluated from
- * closed E/W/O paths, never accumulated. No frame-random shimmer or grain.
- *
- * The color helpers preserve palette hue while bounding OKLab L to 0.235 over
- * at least 72% of the canvas. Only a narrow top, floor, or side-light region
- * can exceed that value. Linear RGB stays below the 0.80 highlight knee.
- */
-
+import { GLASS, STUDIO_LIGHT } from './glass.js';
+import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
+import { LENS } from './lens.js';
+import { STARS } from './cosmos.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
 // 13 - Sanctuary Beams. Ceiling light caught by slow, large-scale dust.
-const SANCTUARY_BEAMS_SOURCE = glsl`
-  vec3 wf13_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float cap = 0.235 + 0.34 * room;
-    float gain = min(1.0, cap / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float px = 1.0 / max(outShort, 1.0);
-    float guard = mix(20.0, 32.0, u_cameraSafe) * px;
-    float n = clamp(floor(view.x / max(0.66 / wfDensity(), guard) + 0.5), 1.0, 12.0);
-    float down = 0.54 * view.y - uv.y;
-    float beams = 0.0;
-    for (int i = 0; i < 12; i++) {
-      float fi = float(i);
-      if (fi >= n) break;
-      vec2 rnd = hash22(vec2(fi + 3.0, u_seed.x));
-      float x = ((fi + 0.5) / n - 0.5) * view.x;
-      float angle = 0.01745329252 * u_p.z * sin(u_osc * u_theta + TAU * rnd.x);
-      float width = max(guard, u_p.x * (0.065 + 0.075 * down));
-      float d = (uv.x - x - tan(angle) * down) / width;
-      float cone = exp(-0.5 * d * d) * exp(-down / (0.66 * view.y));
-      beams += cone * mix(0.7, 1.0, rnd.y);
+const SANCTUARY_BEAMS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    vec2 m=reach()*orbit(t);
+    float a=u_resolution.x/u_resolution.y;
+    float air=stream(p*vec2(3.16,5.04)+u_seed.xy+0.19*m,vec2(1.55,0.29),u_phase*u_osc+0.16);
+    float fog=exp2(1.43*air);
+    vec3 cool=gel(u_pal[1]),warm=gel(u_pal[2]),key=gel(u_pal[3]);
+    vec3 c=u_pal[0]+cool*(0.013+0.031*fog);
+    float h=0.65-p.y;
+    float field=0.0;
+    for(int i=0;i<5;i++){
+      float k=float(i);
+      float x=p.x-a*(k-2.0)*0.19;
+      float sway=sin(t+0.43*k+u_seed.z)*radians(u_p.z);
+      float center=(2.0-k)*0.155+sway*2.13;
+      float u=x/h-center;
+      float width=(0.102+0.058*sin(2.53*k))*u_p.x;
+      float wash=bell(u/(2.6*width+0.08));
+      float keyRay=bell(u/(width+0.025));
+      float flutes=brush(vec2(17.2*u+0.083*m.x,u_seed.w+k));
+      float rays=exp2(1.84*flutes+0.63*brush(vec2(47.5*u+0.34*m.x,k)));
+      float beam=(0.19*wash+0.46*keyRay)*rays*fog*exp(-2.74*h);
+      float lamp=spot(vec2(x-0.17*center,h-0.083)*vec2(11.4,9.1));
+      c+=mix(warm,key,0.46+0.27*cos(k))*u_p.y*beam;
+      c+=key*lamp*(0.21+1.4*keyRay);
+      field+=beam;
     }
-    float air = pfbm(uv * vec2(0.9, 1.1), u_theta, u_R, 3, 1.1, u_seed.zw);
-    float dust = clamp(0.63 + 0.38 * air, 0.25, 0.95);
-    float top = smoothstep(0.76, 0.98, fragNorm.y);
-    float center = 1.0 - 0.62 * exp(-dot((fragNorm - 0.5) * vec2(3.5, 4.0),
-                                               (fragNorm - 0.5) * vec2(3.5, 4.0)));
-    float beamWidth = max(guard, 0.065 * u_p.x);
-    float resolve = smoothstep(1.0, 3.5, beamWidth * outShort / max(u_pxScale, 0.001));
-    float t = 0.028 + resolve * u_p.y * beams * dust * center * (0.24 + 0.41 * top);
-    return (wf13_color(t, top)) * wfLayer;
+    c+=stars(p-0.06*m,23.6,6.02,t,0.52*u_complexity,0.83,key)*(0.1+3.29*field);
+    return exposeLight(c*(0.49+0.78*smoothstep(-0.22,0.48,p.y)),fn);
   }
 `;
 
 // 14 - Candlelight Motes. Defocused embers with flat, invisible lifetime joins.
-const CANDLELIGHT_MOTES_SOURCE = glsl`
-  float wf14_lifetime(float age) {
-    if (age <= 0.0 || age >= 1.0) return 0.0;
-    // The exponential is flat to all orders at the wrapped endpoints.
-    float bump = exp(4.0 - 1.0 / (age * (1.0 - age)));
-    return bump * smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.85, 1.0, age));
-  }
-
-  vec3 wf14_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float n = clamp(floor(10.0 * view.x * u_p.x * wfDensity()), 3.0, 28.0);
-    float glow = 0.0;
-    for (int i = 0; i < 28; i++) {
-      float fi = float(i);
-      if (fi >= n) break;
-      vec2 rnd = hash22(vec2(fi + 1.3, u_seed.x + 9.1));
-      vec2 rnd2 = hash22(vec2(fi + 19.7, u_seed.z));
-      float age = fract(u_wind * u_phase + rnd.y);
-      float x = (rnd.x - 0.5) * view.x;
-      x += 0.045 * sin(TAU * age + TAU * rnd2.y);
-      float y = (-0.60 + 0.94 * age) * view.y;
-      float radius = max(mix(0.027, 0.065, rnd2.x) * u_p.y,
-                         mix(5.0, 8.0, u_cameraSafe) / max(outShort, 1.0));
-      vec2 d = (uv - vec2(x, y)) / radius;
-      // A Gaussian lens blur with a broad halo; no hard disc or bright center pixel.
-      float bokeh = 0.73 * exp(-dot(d, d)) + 0.27 * exp(-0.22 * dot(d, d));
-      float resolve = smoothstep(1.5, 3.5, radius * outShort / max(u_pxScale, 0.001));
-      glow += resolve * wf14_lifetime(age) * bokeh * mix(0.38, 0.72, rnd2.y);
+const CANDLELIGHT_MOTES_SOURCE = LENS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec3 ember=gel(u_pal[2]),key=gel(u_pal[3]);
+    float air=stream(p*vec2(4.25,2.04)+u_seed.xz,vec2(-0.27,1.37),drift()+0.17);
+    vec3 c=u_pal[0]+gel(u_pal[1])*(0.026+0.057*exp2(2.71*air));
+    float flicker=brush(vec2(5.61*p.x+0.143*m.x,0.27*sin(2.0*t)+u_seed.z));
+    float skirt=exp(-3.48*(p.y+0.5));
+    c+=ember*skirt*exp2(1.48*air+flicker)*u_p.z;
+    for(int i=0;i<7;i++){
+      float k=float(i),z=k/6.0;
+      float pitch=16.8*exp(-2.46*z);
+      vec2 cell=p*pitch+u_seed.yz+6.72*k;
+      cell.x+=0.16*sin(4.17*p.y+t+0.51*k)+0.14*m.x;
+      cell.y-=drift()*(4.0-floor(2.2*z));
+      cell.y+=hash12(vec2(floor(cell.x),u_seed.x));
+      vec2 h=hash22(vec2(floor(cell.x),mod(floor(cell.y),4.0-floor(2.2*z)))+k);
+      vec2 v=fract(cell)-0.5-0.41*(h-0.5);
+      float radius=(0.046+0.067*z*z)*(0.75+0.79*h.y)*u_p.y;
+      float blur=0.16+0.27*z;
+      float level=pupil(v/radius,fn-0.5,blur)+0.36*spot(v/(radius*1.52));
+      float fade=1.0-smoothstep(0.18,0.27,length(v));
+      float pick=smoothstep(0.96,1.17,h.x+u_p.x*(0.42+0.78*u_complexity));
+      vec3 hue=mix(ember,key,h.y);
+      c+=level*fade*pick*hue*u_p.z*(1.32-z)*(0.64+0.33*sin(t+11.97*h.x));
     }
-    float haze = pfbm(uv * vec2(0.65, 0.8), u_theta, u_R, 3, 1.1, u_seed.zw);
-    float floorLight = exp(-pow((fragNorm.y + 0.06) / 0.22, 2.0));
-    float room = 1.0 - smoothstep(0.06, 0.23, fragNorm.y);
-    return (wf14_color(0.035 + 0.24 * floorLight * (0.65 + haze * 0.3) + u_p.z * glow, room)) * wfLayer;
+    return exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
 // 15 - Velvet Dusk. Three broad cloud veils above a quiet, dark stage floor.
-const VELVET_DUSK_SOURCE = glsl`
-  vec3 wf15_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float floorY = u_p.x;
-    float y = fragNorm.y - floorY;
-    float cloud = pfbm(uv * vec2(0.32, 1.2), u_theta, u_R, 3, 1.08, u_seed.xy);
-    float veil = pfbm(uv * vec2(0.55, 1.7) + vec2(8.1, 2.3), u_theta,
-                      u_R * 0.6, 2, 1.1, u_seed.zw);
-    float foldedY = y + u_p.z * 0.026 * cloud;
-    float low = exp(-pow((foldedY - 0.035) / 0.055, 2.0));
-    float middle = exp(-pow((foldedY - 0.12) / 0.11, 2.0));
-    float high = exp(-pow((foldedY - 0.31) / 0.22, 2.0));
-    float air = clamp(0.65 + 0.26 * cloud + 0.1 * veil, 0.2, 0.95);
-    float stage = smoothstep(-0.045, 0.035, y);
-    float light = (0.43 * low + 0.24 * middle + 0.09 * high) * air;
-    float room = 1.0 - smoothstep(0.10, 0.24, fragNorm.y);
-    return (wf15_color(0.025 + stage * u_p.y * light, room)) * wfLayer;
+const VELVET_DUSK_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(TAU*drift())*reach();
+    float y=fn.y-u_p.x;
+    vec2 st=vec2(p.x+0.26*m.x,y+0.028*m.y)+u_seed.xy;
+    float breeze=stream(st*vec2(2.03,8.31),vec2(2.63,0.02),drift()+0.157);
+    float fold=stream(st*vec2(4.57,18.34)+0.89*breeze,vec2(1.91,-0.06),drift()+0.28);
+    float cloud=u_p.z*(breeze+0.33*fold);
+    float outline=bell((cloud-0.11)*6.7);
+    float hot=bell((p.x+0.391-0.24*m.x)*2.5);
+    vec3 cool=gel(u_pal[1]),rose=gel(u_pal[2]),lamp=gel(u_pal[3]);
+    float sunset=exp(-abs(y)*3.34);
+    vec3 c=cool*(0.034+0.12*exp2(2.64*cloud));
+    c+=rose*(0.21+0.14*hot+0.43*outline*sunset)*sunset*u_p.y;
+    c+=lamp*(0.12+hot)*sunset*sunset*u_p.y;
+    c*=1.0-0.67*smoothstep(0.07,0.43,cloud);
+    float mesa=brush(vec2(4.71*p.x+0.061*m.x,u_seed.x));
+    float ridge=0.041*mesa+0.016*brush(vec2(12.3*p.x+0.068*m.x,u_seed.w));
+    float ridge2=0.027*brush(vec2(6.91*p.x+0.129*m.x,u_seed.y));
+    c=mix(cool*(0.067+0.28*hot*exp(-abs(y)*11.42)),c,smoothstep(ridge-0.004,ridge+0.005,y));
+    c=mix(cool*(0.017+0.052*hot),c,smoothstep(ridge2-0.04,ridge2-0.036,y));
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
-// 16 - Silent Sky. Fixed stars, a deep wash, and one gentle shared sky rhythm.
-const NORTH_STAR_SOURCE = glsl`
-  vec3 wf16_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float stars = 0.0;
-    float n = clamp(floor(u_p.x * view.x * view.y * 9.0 * wfDensity()), 3.0, 32.0);
-    // Duration is a static rate guard, never a running clock. Integer O only;
-    // very short loops hold the stars steady rather than exceed 0.3 Hz.
-    float harmonic = min(u_osc, floor(0.3 * u_loopSec));
-    for (int i = 0; i < 32; i++) {
-      float fi = float(i);
-      if (fi >= n) break;
-      vec2 rnd = hash22(vec2(fi + 9.1, u_seed.x + 0.7));
-      vec2 point = (vec2(rnd.x, 0.26 + 0.70 * rnd.y) - 0.5) * view;
-      // Gentle closed sky drift remains resolvable after H.264 quantization;
-      // twinkle stays independently rate-limited, with no flashing on short loops.
-      float origin = TAU * rnd.x;
-      float drift = u_osc * u_theta + origin;
-      point += 0.025 * (vec2(cos(drift), sin(drift)) - vec2(cos(origin), sin(origin)));
-      float radius = max(mix(0.0035, 0.0075, rnd.y),
-                         mix(2.5, 4.0, u_cameraSafe) / max(outShort, 1.0));
-      vec2 d = (uv - point) / radius;
-      float core = exp(-0.5 * dot(d, d)) + 0.13 * exp(-0.07 * dot(d, d));
-      float twinkle = 0.92 + 0.08 * sin(harmonic * u_theta + TAU * rnd.x);
-      float resolve = smoothstep(1.0, 2.5, radius * outShort / max(u_pxScale, 0.001));
-      stars += resolve * core * twinkle;
-    }
-    float air = pfbm(uv * vec2(0.22, 0.48), u_theta, u_R, 2, 1.05, u_seed.zw);
-    float hazeDrift = cos(TAU * fragNorm.x - u_osc * u_theta);
-    float dusk = exp(-pow((fragNorm.y - 0.12 - 0.045 * hazeDrift) / 0.18, 2.0));
-    float room = smoothstep(0.76, 0.98, fragNorm.y);
-    return (wf16_color(0.022 + 0.13 * dusk * (0.8 + 0.15 * air) + u_p.y * stars, room)) * wfLayer;
+// 16 - Silent Sky. Fine stars, a deep wash, and one gentle shared sky rhythm.
+const NORTH_STAR_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    vec2 m=orbit(t)*reach();
+    vec2 q=p+0.056*m;
+    vec3 ice=gel(u_pal[2]),ink=gel(u_pal[1]),white=gel(u_pal[3]);
+    vec2 v=turn(0.39)*(p+0.014*m);
+    float air=billow(v*vec2(3.17,7.05)+u_seed.xz+0.27*m);
+    float milk=billow(v*vec2(2.49,13.42)+0.68*air+u_seed.yx);
+    vec3 c=u_pal[0]+ink*(0.027+0.061*exp2(air*2.71));
+    c+=ice*0.065*exp2(air*2.4+1.49*milk)*bell((v.y-0.169)*4.63);
+    float dust=u_p.x*(0.46+u_complexity);
+    vec3 sky=stars(q,84.0,3.8,t,0.53*dust,0.28,ice);
+    sky+=stars(q,31.0,6.6,t,0.49*dust,0.73,white);
+    sky+=stars(q,15.1,9.7,t,0.34*dust,1.24,white);
+    vec2 polar=q-vec2(0.228*u_resolution.x/u_resolution.y,0.251);
+    float line=starburst(polar,0.392,0.046*sin(t));
+    float glint=1.14+0.32*sin(2.0*t);
+    c+=sky*u_p.y*1.76;
+    c+=ice*spot(polar*5.1)*0.33*u_p.y;
+    c*=diffuseKey(fn);
+    return exposeLight(c,fn)+line*white*glint*u_p.y;
   }
 `;
 
-// 17 - Rising Mist. Curl bends a periodic vertical noise cylinder into fog.
-const RISING_MIST_SOURCE = glsl`
-  vec3 wf17_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float pitch = max(u_p.z, mix(24.0, 36.0, u_cameraSafe) / max(outShort, 1.0));
-    float a = TAU * (uv.y / pitch - u_wind * u_phase);
-    vec2 cylinder = 0.45 * vec2(cos(a), sin(a));
-    vec2 q = vec2(uv.x * 1.1, 0.0) + cylinder;
-    vec2 curl = pcurl(q * 0.65, u_theta, u_R * 0.6, u_seed.zw);
-    float body = pfbm(q + u_p.y * 0.13 * curl, u_theta, u_R, 3, 1.1, u_seed.xy);
-    float veil = pfbm(q * vec2(0.6, 0.8) + vec2(7.0, 3.1), u_theta,
-                      u_R * 0.6, 2, 1.1, u_seed.wz);
-    float fog = pow(clamp(0.50 + 0.70 * body + 0.14 * veil, 0.0, 1.0), 2.0);
-    float lower = exp(-pow((fragNorm.y + 0.025) / 0.17, 2.0));
-    float resolve = smoothstep(3.0, 6.0, pitch * outShort / max(u_pxScale, 0.001));
-    float room = 1.0 - smoothstep(0.08, 0.24, fragNorm.y);
-    return (wf17_color(0.024 + resolve * u_p.x * lower * (0.19 + 0.81 * fog), room)) * wfLayer;
+// 17 - Rising Mist. Curl bends advected billows into fog.
+const RISING_MIST_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec2 q=p*vec2(2.74,1.83)/u_p.z+u_seed.zw;
+    vec2 eddy=vec2(stream(q,vec2(0.16,2.82),drift()+0.18),
+                   stream(q+17.5,vec2(-0.33,1.42),drift()+0.39));
+    vec2 curl=q+eddy*u_p.y*1.83+0.28*m;
+    float folds=stream(curl*vec2(1.06,1.93),vec2(0.44,2.13),drift());
+    float detail=billow(curl*2.72+1.57*folds);
+    float light=exp2(2.32*folds+0.82*detail+1.23*eddy.x);
+    float veil=bell((p.x+0.52*sin(2.73*p.y+0.81)+0.19*m.x)*2.84);
+    float window=0.53+0.27*sin(3.76*p.x+2.3*p.y+1.45*folds);
+    vec3 dyeA=gel(u_pal[1]),dyeB=gel(u_pal[2]),key=gel(u_pal[3]);
+    float energy=light*(0.16+1.24*veil+0.54*window)*u_p.x;
+    vec3 c=dyeA*(0.019+0.037*exp2(1.76*eddy.y));
+    c+=mix(dyeB,key,smoothstep(1.25,3.8,energy)*0.69)*0.169*energy;
+    return u_pal[0]+exposeLight(c*(0.29+0.84*window),fn);
   }
 `;
 
 // 18 - Still Waters. Long swells, dark water, and a distant reflected sky.
-const STILL_WATERS_SOURCE = glsl`
-  vec3 wf18_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float pitch = max(u_p.y, mix(28.0, 42.0, u_cameraSafe) / max(outShort, 1.0));
-    float horizon = u_p.z;
-    float dy = (fragNorm.y - horizon) * view.y;
-    float warp = pfbm(uv * vec2(0.28, 0.6), u_theta, u_R, 2, 1.05, u_seed.xy);
-    float a = TAU * (dy / pitch + u_wind * u_phase) + 0.24 * sin(uv.x * 1.4) + 0.15 * warp;
-    float swell = 0.5 + 0.5 * cos(a);
-    float reflection = exp(-pow(uv.x / (0.28 + 0.15 * view.x), 2.0));
-    float lake = 1.0 - smoothstep(-0.015, 0.02, dy);
-    float coreWidth = max(0.012 * view.y, 4.0 / max(outShort, 1.0));
-    float line = exp(-pow(dy / coreWidth, 2.0));
-    float sheen = exp(-pow(dy / (0.08 * view.y), 2.0));
-    float resolve = smoothstep(3.0, 6.0, pitch * outShort / max(u_pxScale, 0.001));
-    float water = lake * (0.055 + 0.18 * reflection) * swell * swell;
-    float t = 0.025 + u_p.x * (0.32 * line + 0.15 * sheen + resolve * water);
-    float room = 1.0 - smoothstep(0.08, 0.24, fragNorm.y);
-    return (wf18_color(t, room)) * wfLayer;
+const STILL_WATERS_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    float y=p.y-u_p.z;
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float blue=bell((p.x-0.48+0.089*m.x)*1.37);
+    vec3 dark=gel(u_pal[1]),pool=gel(u_pal[2]),key=gel(u_pal[3]);
+    vec2 st=p*vec2(2.76,14.61)+u_seed.xy;
+    float cloud=stream(st,vec2(2.11,0.21),drift()+0.173);
+    float sky=exp2(1.58*cloud);
+    vec3 c=dark*(0.025+0.074*sky)+pool*(0.018+0.139*sky*blue);
+    c+=key*exp(-abs(y)*12.7)*(0.079+0.82*blue);
+    if(y<0.0){
+      float z=-y;
+      vec2 water=vec2(p.x/(z+0.29),0.41/(z+0.21))*0.26/u_p.y;
+      vec2 q=water*vec2(0.84,12.12)+u_seed.wz;
+      float swell=brush(q+0.92*m+0.61*orbit(t));
+      float ripple=brush(q*vec2(2.31,3.21)+swell+1.14*orbit(t+1.71));
+      float small=brush(q*vec2(6.5,8.3)+0.61*orbit(2.0*t));
+      float grad=(swell+0.49*ripple+0.26*small*(0.55+u_complexity))*smoothstep(0.0,0.25,z);
+      float sheen=exp2(1.92*grad);
+      float reflection=bell((p.x-0.38+0.36*grad+0.089*m.x)*3.43);
+      float line=bell((grad-0.32+0.21*y)*12.42)*reflection;
+      c=dark*(0.017+0.029*sheen)+pool*(0.01+0.139*sheen*blue)*exp(-1.82*z);
+      c+=key*(reflection*0.24*sheen+line*0.92)*exp(-3.6*z)*u_p.x;
+      c+=key*(0.046+0.129*blue)*exp(-z*28.4);
+    }
+    c+=key*(0.23+blue)*bell(y*136.8)*0.33;
+    c*=diffuseKey(fn);
+    return u_pal[0]+exposeLight(c,fn);
   }
 `;
 
 // 19 - Ribbon Fold. Analytic satin normals and a grazing, directional rim.
-const RIBBON_FOLD_SOURCE = glsl`
-  vec3 wf19_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float pitch = max(u_p.x, mix(32.0, 48.0, u_cameraSafe) / max(outShort, 1.0));
-    vec2 across = vec2(0.86, 0.51);
-    vec2 along = vec2(-across.y, across.x);
-    float drape = pfbm(uv * vec2(0.42, 0.3), u_theta, u_R, 3, 1.08, u_seed.xy);
-    float a = TAU * (dot(uv, across) / pitch + 0.18 * drape);
-    float b = dot(uv, along) * 1.3;
-    float slope = cos(a) + 0.30 * cos(2.0 * a + 0.45 * sin(b));
-    vec3 normal = normalize(vec3(-across * slope * u_p.z, 1.0));
-    vec3 light = normalize(vec3(cos(u_p.w), sin(u_p.w), 0.25));
-    vec3 halfVector = normalize(light + vec3(0.0, 0.0, 1.0));
-    float rim = pow(max(dot(normal, halfVector), 0.0), 14.0);
-    float cavity = 0.35 + 0.65 * (0.5 + 0.5 * sin(a));
-    float resolve = smoothstep(3.0, 7.0, pitch * outShort / max(u_pxScale, 0.001));
-    float edge = smoothstep(0.36, 0.50, abs(fragNorm.x - 0.5));
-    float t = 0.035 + resolve * (0.12 * cavity + u_p.y * 0.58 * rim * cavity);
-    return (wf19_color(t, edge)) * wfLayer;
+const RIBBON_FOLD_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(t)*reach();
+    float seed=sin(u_seed.z);
+    vec2 q=turn(0.47+0.081*seed)*(p+0.061*m);
+    float shape=0.31*sin(q.x*1.98+0.83*m.x)+0.108*sin(5.08*q.x-0.53*m.y);
+    vec3 base=gel(u_pal[1]),weft=gel(u_pal[2]),white=gel(u_pal[3]);
+    vec3 c=base*0.026;
+    float aa=1.0/u_resolution.y;
+    for(int i=0;i<5;i++){
+      float k=float(i);
+      float y=q.y-0.61*u_p.x*(k-2.0)-shape;
+      y+=0.13*u_p.z*sin(2.51*q.x+0.89*k+t);
+      float d=y/(u_p.x*0.36);
+      float curve=d+0.71*sin(1.78*q.x+t+1.23*k);
+      float lobe=sin(4.26*q.x+1.74*k+u_p.w+0.46*m.x);
+      float arc=bell((curve+0.42*lobe)*2.15);
+      float shimmer=bell((d-0.91)/(0.043+aa))*0.68;
+      float thread=brush(vec2(q.x*3.1,y*(164.0+241.0*u_complexity))+u_seed.xw);
+      float edge=1.0-smoothstep(0.84,1.01+aa,abs(d));
+      vec3 silk=mix(base,weft,0.43+0.43*lobe)*(0.071+0.43*arc);
+      silk+=white*u_p.y*(0.46*pow(arc,4.0)+shimmer)*(0.47+0.42*lobe);
+      silk*=1.0+0.153*thread;
+      c*=1.0-0.83*bell((d+1.02)*2.73);
+      c=mix(c,silk,edge);
+    }
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
 // 20 - Cathedral Glass. Organic thickness, seeded air, broad refracted light.
-const CATHEDRAL_GLASS_SOURCE = glsl`
-  float wf20_height(vec2 q) {
-    return pfbm(q, 0.0, 0.0, 3, 1.0, u_seed.xy);
-  }
-
-  vec3 wf20_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float scale = max(u_p.z, mix(18.0, 28.0, u_cameraSafe) * 4.0 / max(outShort, 1.0));
-    vec2 q = uv / scale;
-    float e = max(0.014, u_pxScale / max(outShort * scale, 1.0));
-    float h = wf20_height(q);
-    vec2 grad = vec2(wf20_height(q + vec2(e, 0.0)) - wf20_height(q - vec2(e, 0.0)),
-                     wf20_height(q + vec2(0.0, e)) - wf20_height(q - vec2(0.0, e))) / (2.0 * e);
-    // Static glass refracts the evolving light behind it; the wall never boils.
-    vec2 lens = uv + u_p.x * 0.10 * grad;
-    float air = pfbm(lens * vec2(0.7, 0.5), u_theta, u_R, 3, 1.08, u_seed.zw);
-    float x = lens.x + 0.23 * sin(u_osc * u_theta);
-    float window = exp(-pow((x - 0.38 * view.x) / 0.27, 2.0));
-    window += 0.56 * exp(-pow((x + 0.42 * view.x) / 0.43, 2.0));
-    vec3 normal = normalize(vec3(-0.22 * grad, 1.0));
-    float spec = pow(max(dot(normal, normalize(vec3(-0.3, 0.5, 1.0))), 0.0), 9.0);
-    float seedy = pnoise(q * 1.7 + vec2(3.0, 8.0), 0.0, 0.0, u_seed.wz);
-    float resolve = smoothstep(3.0, 6.0, scale * outShort / (4.0 * max(u_pxScale, 0.001)));
-    float t = 0.038 + window * (0.30 + 0.12 * air) + resolve * u_p.y * 0.12 * spec * (0.7 + 0.3 * seedy);
-    float edge = smoothstep(0.36, 0.50, abs(fragNorm.x - 0.5));
-    return (wf20_color(t, edge)) * wfLayer;
+const CATHEDRAL_GLASS_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    vec2 st=p/u_p.z;
+    vec2 q=st*vec2(1.94,0.91)+u_seed.xy;
+    float ripple=billow(q);
+    vec2 normal=vec2(brush(q*5.3+ripple),brush(q*7.16-ripple));
+    float bubbles=brush(st*49.7+3.7*ripple);
+    vec2 tile=turn(PI*0.25)*(st*vec2(1.26,0.74));
+    vec2 h=hash22(floor(tile)+u_seed.zw);
+    vec2 v=fract(tile)-0.5;
+    float d=0.5-max(abs(v.x),abs(v.y));
+    float px=1.0/(u_resolution.y*u_p.z);
+    vec2 lens=(0.14*normal+0.087*v+0.021*bubbles)*u_p.x;
+    vec3 c=splitRay(p+lens,0.026*normal*u_p.x);
+    vec3 tint=mix(gel(u_pal[1]),gel(u_pal[2]),h.x);
+    c=mix(c,c*tint*1.41,0.61);
+    float sheen=bell((ripple+0.42*normal.x+0.34*sin(t+p.y))*5.8);
+    c+=tint*0.043*(0.43+h.y);
+    c+=gel(u_pal[3])*sheen*u_p.y*(0.11+0.21*h.x);
+    c*=exp2(1.12*ripple+0.22*bubbles);
+    c*=0.04+0.96*smoothstep(0.005-px,0.015+px,d);
+    float rim=bell((d-0.023)/(0.005+px))*0.012/(0.012+px);
+    c+=gel(u_pal[3])*rim*(0.14+0.104*normal.x)*u_p.y;
+    return exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
-// 21 - Glass Block. Continuous pillow lenses meet softly at opaque mortar.
-const GLASS_BLOCK_SOURCE = glsl`
-  vec3 wf21_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float minPitch = mix(28.0, 40.0, u_cameraSafe);
-    float pitchOut = max(max(0.10, u_p.x) * outShort, minPitch);
-    vec2 cell = (fragNorm - 0.5) * u_outputRes / pitchOut;
-    // Cosine pillow height and its gradient are periodic across every seam.
-    vec2 angle = TAU * cell;
-    vec2 pillow = 0.5 + 0.5 * cos(angle);
-    vec2 slope = -0.5 * sin(angle) * pillow.yx;
-    vec2 refractUv = uv + u_p.y * 0.11 * slope;
-    float phase = u_osc * u_theta;
-    float windowX = 0.48 + 0.20 * sin(phase);
-    float light = exp(-pow((refractUv.x - windowX) / 0.35, 2.0));
-    light += 0.45 * exp(-pow((refractUv.x + 0.70 + 0.12 * cos(phase)) / 0.52, 2.0));
-    float haze = pfbm(refractUv * 0.65, u_theta, u_R, 2, 1.05, u_seed.xy);
-    float bevel = pow(0.5 + 0.5 * cos(angle.x + 0.45), 5.0) * pillow.y;
-    float edgeDistance = min(pillow.x, pillow.y);
-    float mortar = smoothstep(0.001, 0.028, edgeDistance);
-    float resolve = smoothstep(4.0, 8.0, pitchOut / max(u_pxScale, 0.001));
-    float body = (0.07 + 0.40 * light * (0.7 + 0.15 * haze) + 0.13 * u_p.z * bevel);
-    float t = mix(0.05 + 0.24 * light, body * mix(0.28, 1.0, mortar), resolve);
-    float edge = smoothstep(0.36, 0.50, abs(fragNorm.x - 0.5));
-    return (wf21_color(t, edge)) * wfLayer;
+// 21 - Glass Block. Individual pillow lenses meet softly at opaque mortar.
+const GLASS_BLOCK_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_osc*u_theta;
+    vec2 q=p/u_p.x+0.5;
+    vec2 h=hash22(floor(q)+u_seed.wy);
+    vec2 v=fract(q)-0.5;
+    float px=0.9/u_resolution.y/u_p.x;
+    vec2 corner=abs(v)-0.407;
+    float dist=length(max(corner,0.0))+min(max(corner.x,corner.y),0.0)-0.071;
+    float ripple=brush(3.7*v+12.41*h);
+    vec2 n=vec2(v.x*abs(v.x),v.y*abs(v.y))*3.1;
+    n+=vec2(ripple,brush(v*4.97+ripple))*0.19;
+    vec2 lens=(n+v*exp(-abs(dist)*16.0))*u_p.y;
+    vec3 transmitted=splitRay(p+0.31*lens,0.029*lens);
+    vec3 reflection=lamp(p*vec2(-1,1)-0.43*lens+0.086*ripple);
+    float shine=bell((dist+0.036)/(0.014+px))*0.023/(0.023+px);
+    float caustic=bell((v.x+v.y-0.39*sin(t+h.y*5.2)+0.072*ripple)*6.1);
+    vec3 c=transmitted+0.021*gel(u_pal[1]);
+    c=mix(c,reflection+gel(u_pal[2])*0.19,0.72*exp(-abs(dist)*14.0));
+    c+=gel(u_pal[3])*u_p.z*(shine*(0.46+0.42*sin(6.1*v.x+t))+0.23*caustic);
+    c*=1.0+0.23*ripple*(0.58+u_complexity);
+    c*=0.063+0.937*(1.0-smoothstep(-px,px,dist));
+    return exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
 // 22 - Warm Louvers. Angled timber shadows, softly lit through frosted gaps.
-const STAINED_VEIL_SOURCE = glsl`
-  vec3 wf22_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float pitchOut = max(u_p.x * outShort, mix(28.0, 42.0, u_cameraSafe));
-    vec2 across = vec2(cos(u_p.z), sin(u_p.z));
-    vec2 op = (fragNorm - 0.5) * u_outputRes;
-    float a = TAU * (dot(op, across) / pitchOut - u_wind * u_phase);
-    // A low-pass cosine lobe gives timber edges a large penumbra.
-    float shaft = pow(0.5 + 0.5 * cos(a), 3.0);
-    float wash = pfbm(uv * vec2(0.4, 0.55), u_theta, u_R, 2, 1.05, u_seed.xy);
-    float window = exp(-pow((uv.x - 0.38) / 0.85, 2.0));
-    float floor = 0.3 + 0.7 * (1.0 - fragNorm.y);
-    float resolve = smoothstep(4.0, 9.0, pitchOut / max(u_pxScale, 0.001));
-    float light = mix(0.3125, shaft, resolve) * (0.7 + 0.18 * wash);
-    float t = 0.035 + u_p.y * (0.47 * light * window * floor + 0.045 * window);
-    float edge = smoothstep(0.36, 0.50, abs(fragNorm.x - 0.5));
-    return (wf22_color(t, edge)) * wfLayer;
+const STAINED_VEIL_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec2 q=turn(u_p.z)*(p+0.04*m);
+    float h=0.83+0.27*fn.y;
+    float x=q.y/u_p.x/h+0.21*sin(t)+u_seed.y;
+    float rib=fract(x);
+    float air=stream(p*vec2(4.42,3.91)+u_seed.xw,vec2(-0.97,0.46),drift()+0.19);
+    float width=0.34+0.12*cos(t);
+    float lit=smoothstep(0.002,0.061,rib)*(1.0-smoothstep(width-0.042,width,rib));
+    float key=bell((q.x-0.26*m.x)*1.39);
+    float sheen=bell((rib-width-0.014)*23.18);
+    vec3 amber=gel(u_pal[2]),timber=gel(u_pal[1]),warm=gel(u_pal[3]);
+    float wood=brush(vec2(q.x*5.31,x*21.9)+u_seed.zy);
+    vec3 c=timber*(0.051+0.074*key)*exp2(0.77*wood);
+    c+=amber*(0.041+0.094*key)*exp2(air*2.37);
+    c+=warm*(lit+0.39*sheen)*key*u_p.y*0.71*exp2(0.96*air);
+    c+=stars(p+0.051*m,24.81,14.9,t,0.43*u_complexity,1.4,warm)*(0.23+lit);
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
 // 23 - Warm Plaster Sweep. Stationary trowel relief under wrapped raking light.
-const PARCHMENT_LIGHT_SOURCE = glsl`
-  float wf23_height(vec2 q) {
-    float broad = pfbm(q * vec2(0.65, 1.1), 0.0, 0.0, 3, 1.0, u_seed.xy);
-    float stroke = pnoise(q * vec2(0.45, 2.8) + vec2(2.0, 7.0), 0.0, 0.0, u_seed.zw);
-    return 0.78 * broad + 0.22 * stroke;
+const PARCHMENT_LIGHT_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  float grain(vec2 q){
+    float trough=billow(q);
+    vec2 u=turn(-0.69)*(q+0.53*trough);
+    float score=brush(u*vec2(9.72,43.7));
+    return 0.6*trough+0.16*score+0.26*brush(q*19.1);
   }
-
-  vec3 wf23_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    float gain = min(1.0, (0.235 + 0.34 * room) / max(linearToOklab(c).x, 0.00001));
-    return min(c * gain * gain * gain, vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float scale = max(u_p.z, mix(16.0, 24.0, u_cameraSafe) * 4.0 / max(outShort, 1.0));
-    vec2 q = uv / scale;
-    float e = max(0.015, u_pxScale / max(outShort * scale, 1.0));
-    float h = wf23_height(q);
-    vec2 grad = vec2(wf23_height(q + vec2(e, 0.0)) - wf23_height(q - vec2(e, 0.0)),
-                     wf23_height(q + vec2(0.0, e)) - wf23_height(q - vec2(0.0, e))) / (2.0 * e);
-    vec3 normal = normalize(vec3(-u_p.y * 0.42 * grad, 1.0));
-    float diffuse = max(dot(normal, normalize(vec3(-0.8, 0.45, 0.4))), 0.0);
-    float position = fragNorm.x + 0.17 * (fragNorm.y - 0.5);
-    // A circular Gaussian crosses either frame edge with identical velocity.
-    // No spatial noise is translated through a discontinuous fract coordinate.
-    float angle = TAU * (position - u_wind * u_phase - 0.31);
-    float sun = exp((cos(angle) - 1.0) / (u_p.x * u_p.x));
-    float resolve = smoothstep(3.0, 7.0, scale * outShort / (4.0 * max(u_pxScale, 0.001)));
-    float relief = mix(0.66, 0.48 + 0.42 * diffuse + 0.12 * h, resolve);
-    float t = 0.045 + 0.63 * sun * relief;
-    float edge = smoothstep(0.36, 0.50, abs(fragNorm.x - 0.5));
-    return (wf23_color(t, edge)) * wfLayer;
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 q=p*1.75/u_p.z+u_seed.yz;
+    vec2 axis=vec2(0.44*cos(t),0.58*sin(t));
+    float height=grain(q);
+    float delta=height-grain(q+axis*0.041);
+    float rake=exp2((1.21*height+2.11*delta)*u_p.y);
+    float x=p.x+0.54*p.y+0.37*sin(t);
+    float beam=bell(x*1.73/u_p.x);
+    float slit=bell((x-0.293)*9.6);
+    float post=1.0-0.79*bell((x+0.21)*13.1);
+    vec3 clay=mix(gel(u_pal[1]),gel(u_pal[2]),0.49+0.36*height);
+    vec3 c=clay*(0.045+0.26*beam*post);
+    c+=gel(u_pal[3])*(0.16*slit+0.106*beam)*post;
+    return u_pal[0]+exposeLight(c*rake*diffuseKey(fn),fn);
   }
 `;
 
-// 24 - Pentecost Glow. Restrained, low charcoal warmth; no flames or sparks.
-const EMBER_ASH_SOURCE = glsl`
-  vec3 wf24_color(float t, float room) {
-    vec3 c = samplePalette(clamp(t, 0.0, 0.80));
-    vec3 lab = linearToOklab(c);
-    float chroma = length(lab.yz);
-    lab.yz *= min(1.0, 0.12 / max(chroma, 0.00001));
-    lab.x = min(lab.x, 0.235 + 0.34 * room);
-    return clamp(oklabToLinear(lab), vec3(0.0), vec3(0.80));
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float outShort = min(u_outputRes.x, u_outputRes.y);
-    float pitch = max(0.42, mix(24.0, 36.0, u_cameraSafe) / max(outShort, 1.0));
-    float a = TAU * (uv.y / pitch - u_wind * u_phase);
-    vec2 q = vec2(uv.x * 0.75, 0.0) + 0.38 * vec2(cos(a), sin(a));
-    float plume = pfbm(q, u_theta, u_R, 3, 1.08, u_seed.xy);
-    float air = pfbm(q + vec2(7.0, 1.8), u_theta, u_R * 0.65, 2, 1.08, u_seed.zw);
-    float y = fragNorm.y + 0.022 * u_p.y * plume;
-    float coal = exp(-pow((y + 0.02) / u_p.x, 2.0));
-    float shoulder = exp(-pow((y - 0.025) / (u_p.x * 0.40), 2.0));
-    float bank = 0.65 + 0.18 * cos(uv.x * 1.8 + u_seed.z) + 0.15 * air;
-    float resolve = smoothstep(3.0, 6.0, pitch * outShort / max(u_pxScale, 0.001));
-    float t = 0.024 + u_p.z * (0.48 * coal * bank + 0.20 * shoulder) * mix(0.8, 1.0, resolve);
-    float room = 1.0 - smoothstep(0.07, 0.24, fragNorm.y);
-    return (wf24_color(t, room)) * wfLayer;
+// 24 - Pentecost Glow. Smoke and ash lit from below.
+const EMBER_ASH_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    float t=TAU*drift();
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec2 st=p*vec2(4.91,2.56)+u_seed.zy;
+    float smoke=stream(st+0.36*m,vec2(0.21,2.33),drift()+0.181);
+    float curl=stream(st*2.49+smoke*1.65,vec2(-0.26,2.74),drift()+0.39);
+    float y=fn.y/u_p.x;
+    float energy=exp2(2.91*u_p.y*smoke+1.43*curl);
+    float heat=exp(-y*0.93)*u_p.z*energy;
+    vec3 ember=gel(u_pal[2]),gold=gel(u_pal[3]);
+    vec3 c=u_pal[0]+gel(u_pal[1])*(0.019+0.096*exp2(1.41*smoke));
+    c+=glow(ember,1.1*heat);
+    c+=gold*bell((y-0.08-0.17*smoke)*1.58)*heat;
+    c+=stars(p+0.084*m,23.7,4.8,t,0.33*u_complexity,1.59,gold)*min(1.0,5.0*heat);
+    return exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
@@ -470,7 +359,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'sanctuary-beams',
     name: 'Sanctuary Beams',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'columns',
     channels: ['E', 'O'],
     nativeRate: 0.085,
@@ -495,7 +384,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'candlelight-motes',
     name: 'Candlelight Motes',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'W'],
     nativeRate: 0.065,
@@ -520,11 +409,11 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'velvet-dusk',
     name: 'Velvet Dusk',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'horizon',
-    channels: ['E'],
+    channels: ['E', 'W'],
     nativeRate: 0.075,
-    nativeWinding: 0,
+    nativeWinding: 1,
     nativeOsc: 0,
     breatheThreshold: 0.24,
     boilThreshold: 1.6,
@@ -545,7 +434,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'north-star',
     name: 'Silent Sky',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'O'],
     nativeRate: 0.035,
@@ -569,7 +458,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'rising-mist',
     name: 'Rising Mist',
     family: 'current',
-    version: 1,
+    version: 2,
     composition: 'horizon',
     channels: ['E', 'W'],
     nativeRate: 0.065,
@@ -594,7 +483,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'still-waters',
     name: 'Still Waters',
     family: 'current',
-    version: 1,
+    version: 2,
     composition: 'horizon',
     channels: ['E', 'W'],
     nativeRate: 0.035,
@@ -619,11 +508,11 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'ribbon-fold',
     name: 'Ribbon Fold',
     family: 'current',
-    version: 1,
+    version: 2,
     composition: 'field',
-    channels: ['E'],
+    channels: ['E', 'W'],
     nativeRate: 0.07,
-    nativeWinding: 0,
+    nativeWinding: 1,
     nativeOsc: 0,
     breatheThreshold: 0.23,
     boilThreshold: 1.5,
@@ -645,7 +534,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'cathedral-glass',
     name: 'Cathedral Glass',
     family: 'pane',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'O'],
     nativeRate: 0.045,
@@ -661,7 +550,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('glassSheen', 'Glass sheen', 0.1, 0.9, 0.45, true),
       param('hammerScale', 'Hammer scale', 0.25, 0.65, 0.4, false),
     ],
-    fragmentSource: CATHEDRAL_GLASS_SOURCE,
+    lightSource: STUDIO_LIGHT, fragmentSource: CATHEDRAL_GLASS_SOURCE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'architectural', 'antique', 'warm'],
   },
@@ -670,7 +559,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'glass-block',
     name: 'Glass Block',
     family: 'pane',
-    version: 1,
+    version: 2,
     composition: 'columns',
     channels: ['E', 'O'],
     nativeRate: 0.04,
@@ -686,7 +575,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('lensDepth', 'Lens depth', 0.2, 1.0, 0.65, true),
       param('bevelLight', 'Bevel light', 0.1, 0.8, 0.4, false),
     ],
-    fragmentSource: GLASS_BLOCK_SOURCE,
+    lightSource: STUDIO_LIGHT, fragmentSource: GLASS_BLOCK_SOURCE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'mid-century', 'architecture', 'columns'],
   },
@@ -695,7 +584,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'stained-veil',
     name: 'Warm Louvers',
     family: 'pane',
-    version: 1,
+    version: 2,
     composition: 'columns',
     channels: ['E', 'W'],
     nativeRate: 0.04,
@@ -720,7 +609,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'parchment-light',
     name: 'Warm Plaster Sweep',
     family: 'material',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['W'],
     nativeRate: 0,
@@ -745,7 +634,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     slug: 'ember-ash',
     name: 'Pentecost Glow',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'horizon',
     channels: ['E', 'W'],
     nativeRate: 0.055,

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import {
-  ENGINE_VERSION, WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS,
+  ENGINE_VERSION, MOTION_STUDIES, LIGHTING_PALETTES, evaluatePaletteWarnings, getLookById, WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS,
   WAVE_ELEMENTS_NATURE_LOOKS, WAVE_TACTILE_GRAPHIC_LOOKS, WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS,
   BT709, I420FrameUnsupported, I420Readback, exportFastMp4, exportMp4WithWorker, exportRenderedMp4,
   WAVE_BOLD_ARC_A_LOOKS, WAVE_BOLD_ARC_B_LOOKS, WAVE_HIGH_CONTRAST_PALETTES, WAVE_MULTIHUE_PALETTES,
@@ -97,21 +98,21 @@ describe('Loop Contract',()=>{
   });
 });
 describe('Frame Code and canonical recipes',()=>{
-  it('round-trips every shipping Look with every Finish',()=>{
+  it.each(FINISHES)('round-trips every shipping Look with the $slug finish', finish => {
     const registry={looks:LOOKS,finishes:FINISHES,palettes:PALETTES};
-    for(const look of LOOKS)for(const finish of FINISHES){
+    for(const look of LOOKS){
       const d=createDefaultDesign(look);d.finishId=finish.id;d.finishParams=finish.params.map(p=>p.defaultQuant);
       const code=encodeFrameCode(d,look,finish);expect(decodeFrameCode(code,registry)).toEqual({ok:true,design:d});
       const changed={...d,lookParams:d.lookParams.map(q=>(q+17)%256),finishParams:d.finishParams.map(q=>(q+31)%256)};
       expect(decodeFrameCode(encodeFrameCode(changed,look,finish),registry)).toEqual({ok:true,design:changed});
     }
   });
-  it('resolves and round-trips all 112 palette IDs, including dark-ground and full-color jewel waves', () => {
+  it('resolves and round-trips all 128 palette IDs, including dark-ground and full-color jewel waves', () => {
     const registry = { looks: LOOKS, finishes: FINISHES, palettes: PALETTES };
     const look = LOOKS[0]!, finish = FINISHES.find(f => f.id === look.defaultFinishId)!;
     const d = createDefaultDesign(look);
     d.finishParams = finish.params.map(p => p.defaultQuant);
-    expect(PALETTES.length).toBe(112);
+    expect(PALETTES.length).toBe(128);
     expect(WAVE_FULLCOLOR_MESH_PALETTES.length).toBe(12);
     for (const palette of PALETTES) {
       d.paletteId = palette.id;
@@ -141,6 +142,21 @@ describe('Frame Code and canonical recipes',()=>{
   });
   it('keeps screen settings out of Frame Code',()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette});const different=buildRecipeV1({design:design(),output:{...output,width:5760,fps:RATIONAL_FPS_MAP['59.94'],loopSeconds:60},look,finish,palette});expect(recipe.shareCode).toBe(different.shareCode);});
   it('round-trips RecipeV1 and rejects broken metadata',()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette,createdAt:'2026-12-10T23:41:07Z',engineCommit:'abcdef1'});expect(parseRecipeV1(canonicalRecipeJson(recipe))).toEqual(recipe);expect(()=>parseRecipeV1({...recipe,recipeVersion:2})).toThrow();expect(()=>parseRecipeV1({...recipe,output:{...recipe.output,exactDurationSec:22}})).toThrow();expect(canonicalRecipeJson(recipe)).toBe(canonicalRecipeJson(JSON.parse(JSON.stringify(recipe))));});
+  it('preserves older recipe revisions only when the Frame Code and controls still agree', () => {
+    const recipe = buildRecipeV1({ design: design(), output, look, finish, palette });
+    const newer = { ...lookup, looks: [{ ...look, version: 3 }], finishes: [{ ...finish, version: 2 }] };
+    expect(parseRecipeWithLookup(canonicalRecipeJson(recipe), newer)).toEqual(recipe);
+    for (const change of [
+      { params: { scale: 129 } },
+      { look: { ...recipe.design.look, slug: 'other' } },
+      { finish: { ...recipe.design.finish, params: { strength: 101 } } },
+      { look: { ...recipe.design.look, version: 4 } },
+      { finish: { ...recipe.design.finish, version: 3 } },
+    ]) {
+      const edited = { ...recipe, design: { ...recipe.design, ...change } };
+      expect(() => parseRecipeWithLookup(edited, newer)).toThrow(/share code does not match/);
+    }
+  });
   it('validates a recipe share code against the decoded design and manifest defaults', () => {
     const recipe = buildRecipeV1({ design: design(), output, look, finish, palette });
     const { shareCode, ...withoutCode } = recipe;
@@ -282,32 +298,68 @@ describe('accelerated MP4 exports', () => {
   });
 });
 
-describe('v0.6 catalog and portable complexity', () => {
+describe('v0.8 catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.6.4');
-    expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:336},(_,i)=>i+1));
-    expect(CURATED_LOOKS.length).toBe(111);
+    expect(ENGINE_VERSION).toBe('0.8.0');
+    expect(LOOKS.map(l => l.id)).toEqual([
+      ...Array.from({ length: 336 }, (_, i) => i + 1),
+      ...Array.from({ length: 16 }, (_, i) => i + 371),
+    ]);
+    expect(getLookById(337)).toBeUndefined();
+    for (const look of LOOKS) expect(getLookById(look.id)).toBe(look);
+    expect(CURATED_LOOKS.length).toBe(240);
     expect(CURATED_LOOKS.every(l => !l.archived)).toBe(true);
-    expect(CURATED_LOOKS.filter(l => l.featured).length).toBe(82);
-    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:112},(_,i)=>i+1));
+    expect(CURATED_LOOKS.filter(l => l.featured).length).toBe(98);
+    expect(PALETTES.map(p => p.id)).toEqual(Array.from({length:128},(_,i)=>i+1));
     expect(FINISHES.map(f => f.id)).toEqual(Array.from({length:10},(_,i)=>i));
     expect(new Set([...LOOKS, ...PALETTES].map(item => item.slug)).size).toBe(LOOKS.length + PALETTES.length);
     expect(new Set(FINISHES.map(finish => finish.slug)).size).toBe(FINISHES.length);
     for (const l of LOOKS) expect(l.tier).toBe(l.id <= 12 ? 'free' : 'supporter');
     for (const p of PALETTES) { expect(p.tags?.length).toBeGreaterThan(0); expect(p.tier).toBe(p.id <= 12 ? 'free' : 'supporter'); }
   });
-  it('versions the new lighting without changing the Arena control layout', () => {
-    const v2 = [34,103,107,220,235,301,302,303,304,305,306,307,308,309,310,312,333,311,313,315,317,320,322,327,332,335];
-    const v3 = [117,118,119,120,186,187,188,189,190,193,237,318,329,334];
-    for (const id of [325,326]) expect(LOOKS[id-1]!.version).toBe(4);
-    for (const id of [...v2,...v3]) {
-      const look = CURATED_LOOKS.find(l => l.id === id)!;
-      expect(look.version).toBe(v3.includes(id) ? 3 : 2);
+  it('starts new optical studies with editable lens settings and restores them exactly from WF1', () => {
+    const finished = LOOKS.filter(l => l.defaultFinishId !== 0);
+    expect(finished.map(l => l.id)).toEqual([373,375,377,378,379,383]);
+    for (const look of finished) {
+      const design = createDefaultDesign(look);
+      const finish = FINISHES.find(f => f.id === design.finishId)!;
+      expect(design.finishParams).toHaveLength(finish.params.length);
+      const code = encodeFrameCode(design, look, finish);
+      expect(decodeFrameCode(code, { looks: LOOKS, palettes: PALETTES, finishes: FINISHES }))
+        .toEqual({ ok: true, design });
+      design.finishParams[0] = 0;
+      expect(createDefaultDesign(look).finishParams[0]).toBeGreaterThan(0);
     }
-    expect(LOOKS[328]!.params.map(p => p.key)).toEqual(['sweep','beamWidth','hazeDensity','washGlow']);
-    for (const preset of CURATED_PRESETS.filter(p => v2.includes(p.lookId) || v3.includes(p.lookId))) {
-      expect(preset.revision).toBe([318,329].includes(preset.lookId) ? 3 : 2);
+  });
+  it('pins Look, Finish and preset revisions and the existing Arena controls', () => {
+    const v3 = new Set([
+      3,6,7,10,38,103,107,110,111,112,114,115,120,141,142,143,144,145,146,147,148,149,150,151,
+      187,193,196,197,198,199,200,215,223,224,226,237,251,253,258,272,278,279,280,282,299,300,
+      301,302,303,305,306,307,308,309,310,312,313,315,317,318,320,322,327,332,333,335,336,
+    ]);
+    const v4 = new Set([117,118,119,186,188,189,190,326,329,334]);
+    for (const { id, version } of LOOKS) {
+      expect(version).toBe(id >= 371 ? 1 : id === 325 ? 5 : v4.has(id) ? 4 : v3.has(id) ? 3 : 2);
     }
+    expect(FINISHES.map(f => f.version)).toEqual([1,1,1,2,1,1,2,2,1,1]);
+    expect(getLookById(329)!.params.map(p => p.key)).toEqual(['sweep','beamWidth','hazeDensity','washGlow']);
+    const third = [34,103,117,118,119,186,188,189,190,301,302,303,305,307,308,309,310,313,322,327,332];
+    for (const p of CURATED_PRESETS.slice(0, 116)) {
+      expect(p.revision).toBe([318,329].includes(p.lookId) ? 4 : third.includes(p.lookId) ? 3 : 2);
+    }
+  });
+
+  it('preserves WF1 bytes for all 3,360 legacy combinations and all 116 original Sunday designs', () => {
+    // Snapshots of the 0.6.4 package. Round trips alone would miss a change to both encoder and decoder.
+    const fingerprint = (values: string[]) => createHash('sha256').update(values.join('\n')).digest('hex');
+    const designs = LOOKS.slice(0, 336).flatMap(look => FINISHES.map(finish =>
+      encodeFrameCode({
+        ...createDefaultDesign(look), finishId: finish.id, finishParams: finish.params.map(p => p.defaultQuant),
+      }, look, finish)));
+    expect(fingerprint(designs)).toBe('785f23efe224214844dea1bcbb23685b809bdfdde011bd205612419de2dc5b44');
+    const recipes = CURATED_PRESETS.slice(0, 116).map(p =>
+      p.recipeId + '=' + encodeFrameCode(p.design, getLookById(p.lookId)!, FINISHES[p.finishId]!));
+    expect(fingerprint(recipes)).toBe('485bbbde47033d6e0ce794d16bfd92dcd09f4ee1337e48693b5e8a08cfb1fe8a');
   });
   it('exports the catalog waves from the package entry point', () => {
     const waves = [WAVE_SACRED_LIGHT_LOOKS, WAVE_ARCHITECTURAL_KINETIC_LOOKS, WAVE_ELEMENTS_NATURE_LOOKS,
@@ -315,39 +367,49 @@ describe('v0.6 catalog and portable complexity', () => {
       WAVE_STAINED_GLASS_LOOKS, WAVE_VIBRANT_GRADIENTS_LOOKS, WAVE_COMPLEX_GEOMETRY_LOOKS, WAVE_NATURE_FESTIVE_LOOKS,
       WAVE_MODERN_STAGE_LOOKS, WAVE_SEASONAL_KINETIC_LOOKS, WAVE_STAGE_PRISM_LOOKS, WAVE_SIGNATURE_280_LOOKS,
       WAVE_MILESTONE_300_LOOKS, WAVE_BLURRY_MESH_GRADIENTS, WAVE_NEON_OPTICAL_GLASS, WAVE_NEON_FLUID_SILK,
-      WAVE_NEON_MODERN_STAGE];
-    expect(waves.map(wave => wave.length)).toEqual([16, 16, 16, 16, 20, 10, 10, 15, 15, 15, 15, 20, 20, 20, 20, 20, 12, 8, 8, 8]);
+      WAVE_NEON_MODERN_STAGE, MOTION_STUDIES];
+    expect(waves.map(wave => wave.length)).toEqual([16, 16, 16, 16, 20, 10, 10, 15, 15, 15, 15, 20, 20, 20, 20, 20, 12, 8, 8, 8, 16]);
     expect(waves.flat().map(look => look.id)).toEqual(LOOKS.slice(36).map(look => look.id));
     expect(WAVE_HIGH_CONTRAST_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(48, 60).map(palette => palette.id));
     expect(WAVE_MULTIHUE_PALETTES.map(palette => palette.id)).toEqual(PALETTES.slice(60, 72).map(palette => palette.id));
-    const paletteWaves = [WAVE_STAGE_VIBRANT_PALETTES, WAVE_PALETTES_96, WAVE_PALETTES_100, WAVE_FULLCOLOR_MESH_PALETTES];
-    expect(paletteWaves.map(wave => wave.length)).toEqual([12, 12, 4, 12]);
+    const paletteWaves = [WAVE_STAGE_VIBRANT_PALETTES, WAVE_PALETTES_96, WAVE_PALETTES_100, WAVE_FULLCOLOR_MESH_PALETTES, LIGHTING_PALETTES];
+    expect(paletteWaves.map(wave => wave.length)).toEqual([12, 12, 4, 12, 16]);
     expect(paletteWaves.flat().map(palette => palette.id)).toEqual(PALETTES.slice(72).map(palette => palette.id));
     for (const palette of PALETTES.slice(72)) {
       expect(palette.provenance.license).toBe('CC0-1.0');
-      expect(palette.tags).toEqual(expect.arrayContaining(['vibrant', 'multicolor']));
+      if (palette.id <= 112) expect(palette.tags).toEqual(expect.arrayContaining(['vibrant', 'multicolor']));
+      else expect(palette.tags!.length).toBeGreaterThanOrEqual(3);
     }
   });
-  it('ships 116 distinct authored Sunday recipes with all references and share codes valid', () => {
-    expect(CURATED_PRESETS).toHaveLength(116);
-    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(116);
+  it('ships 140 distinct authored Sunday recipes with all references and share codes valid', () => {
+    expect(CURATED_PRESETS).toHaveLength(140);
+    expect(new Set(CURATED_PRESETS.map(p=>p.recipeId)).size).toBe(140);
     expect(new Set(CURATED_PRESETS.map(p=>p.category)).size).toBe(7);
     expect(CURATED_PRESETS.slice(36, 48).map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(48, 60).map(p => p.id));
     const arcPresets = CURATED_PRESETS.slice(48, 60);
     expect(arcPresets.map(p => p.paletteId).sort((a, b) => a - b)).toEqual(PALETTES.slice(60, 72).map(p => p.id));
     expect(new Set(arcPresets.map(p => p.lookId)).size).toBe(12);
     expect(arcPresets.every(p => p.lookId >= 121 && p.lookId <= 140)).toBe(true);
-    const releasePresets = CURATED_PRESETS.slice(60);
+    const releasePresets = CURATED_PRESETS.slice(60, 116);
     expect(new Set(releasePresets.map(preset => preset.lookId)).size).toBe(56);
     expect(releasePresets.every(preset => preset.lookId >= 141)).toBe(true);
-    expect(releasePresets.map(preset => preset.paletteId)).toEqual(expect.arrayContaining(PALETTES.slice(72).map(palette => palette.id)));
+    expect(releasePresets.map(preset => preset.paletteId)).toEqual(expect.arrayContaining(PALETTES.slice(72, 112).map(palette => palette.id)));
     expect(releasePresets.find(preset => preset.recipeId === 'tricentennial-crown')).toMatchObject({
       title: 'Tricentennial Crown', lookId: 300, paletteId: 100,
     });
     expect(LOOKS[299]!.name).toBe('Tricentennial Crown');
     expect(PALETTES[99]!.name).toBe('Centennial Prism');
     expect(PALETTES[111]!.name).toBe('Sanctuary Prism Full');
+    const studies = CURATED_PRESETS.slice(116);
+    expect(new Set(studies.map(p => p.lookId)).size).toBe(24);
+    expect(studies.map(p => p.lookId)).toEqual(expect.arrayContaining(MOTION_STUDIES.map(l => l.id)));
+    expect(new Set(studies.map(p => p.paletteId))).toEqual(new Set(LIGHTING_PALETTES.map(p => p.id)));
+    for (const palette of LIGHTING_PALETTES) {
+      expect(evaluatePaletteWarnings(palette.stops), palette.name).toEqual([]);
+    }
+    expect(studies.every(p => p.revision === 1 && p.design.grade.cameraSafe)).toBe(true);
     for (const p of CURATED_PRESETS) {
+      expect(getLookById(p.lookId)?.archived).toBe(false);
       const l=LOOKS.find(l=>l.id===p.lookId)!, f=FINISHES.find(f=>f.id===p.finishId)!;
       expect(l.version).toBe(p.lookVersion); expect(f.version).toBe(p.finishVersion);
       expect(PALETTES.some(v=>v.id===p.paletteId)).toBe(true);

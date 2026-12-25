@@ -44,6 +44,7 @@ try {
   await cdp('Page.navigate', { url: 'file:///dev/null' }, sessionId);
   await pageLoaded;
   const expression = bundle.outputFiles[0].text + `;(async () => {
+    (${opticsChecks.toString()})();
     await (${acceleratedChecks.toString()})(${JSON.stringify(workerBundle.outputFiles[0].text)});
     return (${browserChecks.toString()})(${process.env.WF_SMOKE_NATIVE1080 === '1'});
   })()`;
@@ -51,25 +52,32 @@ try {
   if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
   const findings = response.result.value;
   console.log(JSON.stringify(findings, null, 2));
-  assert.equal(findings.lookCount, 336); assert.equal(findings.finishCount, 10);
-  assert.equal(findings.paletteCount, 112); assert.equal(findings.paletteRoundTrips, 112);
-  assert.equal(findings.presetCount, 116);
-  assert.equal(findings.lookFinishChecks, 3360);
+  assert.equal(findings.lookCount, 352); assert.equal(findings.finishCount, 10);
+  assert.equal(findings.paletteCount, 128); assert.equal(findings.paletteRoundTrips, 128);
+  assert.equal(findings.presetCount, 140);
+  assert.equal(findings.presetChecks, 420);
+  assert.equal(findings.lookFinishChecks, 3520);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
-  assert.equal(findings.seedChecks, 111);
+  assert.equal(findings.seedChecks, 240);
   assert.deepEqual(findings.seedFailures, []);
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 15);
-  assert.equal(findings.speedClosureChecks, 1344);
+  assert.equal(findings.recolorChecks, 31);
+  assert.equal(findings.monochromeFinishes, findings.finishCount);
+  assert.equal(findings.speedClosureChecks, 1408);
   assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
   assert.equal(findings.seamMax, 0); assert.equal(findings.fileOpenCancel.error, 'AbortError'); assert.equal(findings.fileOpenCancel.lateStreamAborted, true);
   assert.equal(findings.writeFailure.error, 'disk full'); assert.equal(findings.writeFailure.aborted, true);
   assert.equal(findings.loupeDifferentComponents, 0); assert.equal(findings.glError, 0);
   assert.ok(findings.contrast.contrastRatio >= 4.5);
-  assert.equal(findings.recovery.identical, true); assert.equal(findings.fallback.floatFbo, false); assert.equal(findings.fallback.glError, 0);
+  assert.deepEqual(findings.recovery, { lost: true, identical: true, lightIdentical: true });
+  assert.equal(findings.fallback.floatFbo, false);
+  assert.equal(findings.fallback.glError, 0);
+  assert.equal(findings.fallback.visible, true);
+  assert.ok(findings.fallback.lampLevels.every((level, i) =>
+    Math.abs(level - [225, 137, 46][i]) < 6), JSON.stringify(findings.fallback));
   for (const mode of ['look', 'test-card']) {
     assert.equal(findings.exports[mode].frames, 6); assert.ok(findings.exports[mode].bytes > 0);
     assert.deepEqual(findings.exports[mode].stts, [1, 6, 1001]);
@@ -84,6 +92,106 @@ try {
   clearTimeout(deadline);
   if (!chrome.killed && chrome.exitCode === null) await Promise.race([cdp('Browser.close').catch(() => {}), new Promise(resolve => setTimeout(resolve, 1000))]);
   chrome.kill('SIGTERM');
+}
+
+// A single lamp over black isolates each lens response from the Look artwork.
+// Use odd dimensions to expose off-by-one and half-resolution target bugs.
+function opticsChecks() {
+  const width = 255, height = 149;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const lamp = {
+    ...WF.getLookById(1), id: 900,
+    fragmentSource: `vec3 renderLook(vec2 uv, vec2 fn) {
+      float d = length((fn-0.5)*u_resolution);
+      return u_pal[0]+u_pal[3]*(1.0-smoothstep(2.5,3.5,d));
+    }`,
+  };
+  const renderer = new WF.WorshipFramesRenderer(canvas, {
+    preserveDrawingBuffer: true, lookup: { ...WF.DEFAULT_LOOKUP, looks: [lamp, WF.getLookById(373)] },
+  });
+  const gl = renderer.gl;
+  const design = WF.createDefaultDesign(lamp);
+  design.paletteId = null;
+  design.customStops = ['#000000', '#000000', '#000000', '#8C8C8C'];
+  const draw = (d, finishId, frame = 37) => {
+    const finishParams = WF.getFinishById(finishId).params.map(p => p.defaultQuant);
+    renderer.setScene({
+      design: { ...d, finishId, finishParams }, loopSeconds: 20,
+      fps: WF.RATIONAL_FPS_MAP['30'], outputWidth: width, outputHeight: height,
+    });
+    renderer.render(frame);
+    const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('GL error in optical pass ' + finishId);
+    return pixels;
+  };
+  const red = (pixels, x, y) => pixels[4 * ((74 + y) * width + 127 + x)];
+  const clean = draw(design, 0);
+  for (const id of [3, 6, 7]) {
+    const lit = draw(design, id);
+    let across = 0, up = 0;
+    for (let r = 5; r <= 18; r++) {
+      across += red(lit, r, 0) - red(clean, r, 0);
+      up += red(lit, 0, r) - red(clean, 0, r);
+    }
+    if (across < 20 || (id === 6 ? across <= 4 * up : up < 20)) {
+      throw new Error('Missing or misdirected light ' + JSON.stringify({ id, across, up }));
+    }
+  }
+  // The bright core of a candle should fade progressively, with no
+  // hollow outline when defocus reaches the engraved edge of a subject.
+  design.customStops[3] = '#FFFFFF';
+  const core = [0, 128, 192, 255].map(room => {
+    design.grade.lyricRoom = room;
+    const pixels = draw(design, 0);
+    const centre = red(pixels, 0, 0);
+    for (let dx = 1; dx <= 5; dx++) {
+      if (red(pixels, dx, 0) > centre + 1) throw new Error('Hollow light at Lyric Room ' + room);
+    }
+    return centre;
+  });
+  if (!(core[0] > core[1] && core[1] > core[2] && core[2] >= core[3] + 36)) {
+    throw new Error('Lost highlight separation ' + JSON.stringify(core));
+  }
+  // Fill the screen with white to stress the limiter, including the maximum
+  // amount of grain. Check actual output pixels, independently of the probe.
+  design.customStops.fill('#FFFFFF');
+  design.grade.exposure = 255;
+  design.grade.lyricRoom = 255;
+  design.grade.grain = 255;
+  for (const zone of ['whole', 'center', 'lower-third']) {
+    design.grade.lyricZone = zone;
+    const frame = draw(design, 0);
+    const measured = renderer.measureContrast(zone);
+    let peak = 0;
+    for (let y = 0; y < height; y++) {
+      const v = (y + 0.5) / height;
+      if (zone === 'center' && Math.abs(v - 0.5) > 0.29) continue;
+      if (zone === 'lower-third' && (v < 0.02 || v > 0.36)) continue;
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        peak = Math.max(peak, 0.2126 * WF.srgbToLinear(frame[i] / 255)
+          + 0.7152 * WF.srgbToLinear(frame[i + 1] / 255) + 0.0722 * WF.srgbToLinear(frame[i + 2] / 255));
+      }
+    }
+    if (1.05 / (peak + 0.05) < 4.5 || measured.contrastRatio < 4.5) {
+      throw new Error('Lyric Room ' + JSON.stringify({ zone, peak, measured }));
+    }
+    if (zone !== 'whole' && red(frame, 0, 74) < 232) throw new Error('Lost top margin in ' + zone);
+  }
+  // Rebuild all temporary textures, switch passes, and re-seek after a resize.
+  const glass = WF.createDefaultDesign(WF.getLookById(373));
+  glass.grade.lyricRoom = 150;
+  const reference = draw(glass, 6);
+  renderer.resize(1, 1);
+  draw(design, 3);
+  draw(glass, 7);
+  renderer.resize(width, height);
+  const replay = draw(glass, 6, 637);
+  if (!reference.every((v, i) => v === replay[i])) throw new Error('Light-field seek changed pixels');
+  renderer.dispose(true);
 }
 
 async function browserChecks(native1080) {
@@ -104,6 +212,28 @@ async function browserChecks(native1080) {
   const fps = WF.RATIONAL_FPS_MAP['30'];
   const read = () => { const a = new Uint8Array(canvas.width * canvas.height * 4); renderer.gl.readPixels(0, 0, canvas.width, canvas.height, renderer.gl.RGBA, renderer.gl.UNSIGNED_BYTE, a); return a; };
   const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  // Presets combine a palette, Finish and Lyric Room strength that the
+  // default Look audit never sees. Check the reading displayed by Studio.
+  findings.presetChecks = 0;
+  for (const { recipeId, design } of WF.CURATED_PRESETS) {
+    renderer.setScene({ design, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
+    for (const frame of [0, 150, 450]) {
+      renderer.render(frame);
+      const { contrastRatio, meanLuma } = renderer.measureContrast(design.grade.lyricZone);
+      if (!(contrastRatio >= 4.5 && meanLuma > 0.001)) {
+        throw new Error('Preset contrast ' + JSON.stringify({ recipeId, frame, contrastRatio, meanLuma }));
+      }
+      findings.presetChecks++;
+    }
+  }
+  // A full gallery pass must release old GPU programs, including the
+  // separate light field. Returning to that scene must give identical pixels.
+  const firstGlass = { design: WF.createDefaultDesign(WF.getLookById(373)), loopSeconds: 20, fps,
+    outputWidth: 1920, outputHeight: 1080 };
+  renderer.setScene(firstGlass);
+  renderer.render(94);
+  const glassFrame = read();
+  const oldPasses = ['look:373', 'light:373'].map(key => renderer.programs.get(key).gl);
   // Exercise the same renderer across edits. The seed must change visible
   // pixels and survive unsigned Frame Code encoding, seeking and restoration.
   findings.seedChecks = 0;
@@ -127,10 +257,20 @@ async function browserChecks(native1080) {
     findings.seedChecks++;
   }
 
+  if (oldPasses.some(program => renderer.gl.isProgram(program))) {
+    throw new Error('Renderer retained old GPU programs after browsing the catalog');
+  }
+  if ([...renderer.programs.keys()].filter(key => key.startsWith('look:')).length > 16) {
+    throw new Error('Unbounded Look program cache');
+  }
+  renderer.setScene(firstGlass);
+  renderer.render(94);
+  if (!same(glassFrame, read())) throw new Error('Evicted Look changed after recompilation');
+
   // An achromatic custom palette must remove the authored colors. Check
   // pixels after grading, not only the saved palette or editor swatches.
   findings.recolorChecks = 0;
-  for (const id of [193,220,301,302,303,305,306,307,308,309,310,312,325,326,333]) {
+  for (const id of [193,220,301,302,303,305,306,307,308,309,310,312,325,326,333, ...WF.MOTION_STUDIES.map(l => l.id)]) {
     const look = WF.getLookById(id);
     const design = WF.createDefaultDesign(look);
     const draw = d => {
@@ -149,6 +289,36 @@ async function browserChecks(native1080) {
     if (changed < canvas.width*canvas.height*0.1) throw new Error(look.slug + ': palette ignored');
     findings.recolorChecks++;
   }
+
+  // Bright points reveal a red halo or a dispersed streak more clearly
+  // than a smooth gradient. Max saturation must still preserve neutral ink.
+  const mono = WF.createDefaultDesign(WF.getLookById(377));
+  mono.paletteId = 57;
+  mono.grade.saturation = 255;
+  function monoSpread() {
+    renderer.setScene({ design: mono, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
+    renderer.render(87);
+    const bytes = read();
+    let spread = 0;
+    for (let i = 0; i < bytes.length; i += 4) {
+      const r = bytes[i], g = bytes[i + 1], b = bytes[i + 2];
+      spread = Math.max(spread, Math.max(r, g, b) - Math.min(r, g, b));
+    }
+    return spread;
+  }
+  findings.monochromeFinishes = 0;
+  for (const finish of WF.FINISHES) {
+    mono.finishId = finish.id;
+    mono.finishParams = finish.params.map(p => p.defaultQuant);
+    if (monoSpread() > 3) throw new Error(finish.slug + ' tinted a monochrome palette');
+    findings.monochromeFinishes++;
+  }
+  mono.grade.warmth = 255;
+  if (monoSpread() <= 3) throw new Error('Monochrome suppressed explicit warmth');
+  mono.grade.warmth = 128;
+  mono.grade.backgroundColor = '#00CCFF';
+  mono.grade.backgroundMix = 128;
+  if (monoSpread() < 32) throw new Error('Monochrome suppressed the background fill');
 
   // Haze is an independent, persistent control. Verify the actual pixels
   // across the range, including seeking back to the same frame from a code.
@@ -193,6 +363,42 @@ async function browserChecks(native1080) {
       }
       previous = pixels;
       findings.hazeChecks++;
+    }
+  }
+
+  // These controls must be legible even in a small Studio preview. Test
+  // the rendered result, since a working binding can still be lost to
+  // antialiasing or move the light along the wrong axis.
+  for (const [id, key] of [[181, 'beads'], [206, 'pulse-length'], [295, 'source'], [314, 'frost']]) {
+    const look = WF.getLookById(id);
+    const index = look.params.findIndex(p => p.key === key);
+    if (index < 0) throw new Error('Missing ' + key);
+    const design = WF.createDefaultDesign(look);
+    const [low, high] = [0, 255].map(q => {
+      design.lookParams[index] = q;
+      renderer.setScene({ design, fps, loopSeconds: 20, outputWidth: 1920, outputHeight: 1080 });
+      renderer.render(131);
+      return read();
+    });
+    const delta = high.reduce((sum, value, i) => sum + Math.abs(value - low[i]), 0);
+    if (delta < 0.24 * high.length) throw new Error(look.slug + ' lost ' + key);
+    if (id === 295) {
+      // WebGL reads from the bottom left, so a higher sun has a larger y.
+      const sun = pixels => {
+        let peak = -1, point;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const luma = pixels[i] + pixels[i+1] + pixels[i+2];
+          if (luma > peak) {
+            peak = luma;
+            point = { x: (i / 4) % canvas.width, y: Math.floor(i / 4 / canvas.width) };
+          }
+        }
+        return point;
+      };
+      const a = sun(low), b = sun(high);
+      if (b.y - a.y < canvas.height * 0.35 || Math.abs(b.x - a.x) > 3) {
+        throw new Error('Sun elevation must raise the sun in place');
+      }
     }
   }
 
@@ -272,14 +478,77 @@ async function browserChecks(native1080) {
   for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) for (let c = 0; c < 4; c++) if (crop[(y * 32 + x) * 4 + c] !== native[((y + 9) * 64 + x + 16) * 4 + c]) cropDiff++;
   renderer.setSeamDifference(true); renderer.render(0); const difference=read(); findings.seamMax=Math.max(...difference.filter((_,i)=>i%4!==3)); renderer.setSeamDifference(false); renderer.render(0);
   findings.loupeDifferentComponents = cropDiff; findings.glError = renderer.gl.getError(); findings.gpu = renderer.gpuRenderer; findings.floatFbo = renderer.supportsFloatFbo;
+  // A square loupe on a landscape scene must use the output aspect
+  // when projecting the six mountain profiles.
+  renderer.setLoupe({ enabled: false, normX: 0.5, normY: 0.5 });
+  renderer.resize(160, 90);
+  renderer.setScene({ ...smallScene, design: WF.createDefaultDesign(WF.getLookById(376)), outputWidth: 160, outputHeight: 90 });
+  renderer.render(107);
+  const skyline = read();
+  const field = renderer.targets.get('light');
+  if (field.width !== 160 || field.height !== 6) throw new Error('Mountain profile allocation changed');
+  renderer.resize(64, 64);
+  renderer.setLoupe({ enabled: true, normX: 0.5, normY: 0.5 });
+  renderer.render(107);
+  const zoom = read();
+  for (let y = 0; y < 64; y++) {
+    const line = ((y + 13) * 160 + 48) * 4;
+    if (!same(zoom.subarray(y * 256, (y + 1) * 256), skyline.subarray(line, line + 256))) {
+      throw new Error('Mountain profile moved under the loupe');
+    }
+  }
+  renderer.resize(32, 18);
+  // Recovery must recreate the light pass, spread targets and lyric pyramid,
+  // even if the caller changes its copy while the context is lost.
+  const glass = WF.createDefaultDesign(WF.getLookById(373));
+  glass.finishId = 6;
+  glass.finishParams = WF.getFinishById(6).params.map(p => p.defaultQuant);
+  glass.grade.lyricRoom = 173;
+  const glassScene = { ...smallScene, design: glass };
+  renderer.setScene(glassScene);
+  renderer.render(182);
+  const lightFrame = read();
   const ext = renderer.gl.getExtension('WEBGL_lose_context');
   canvas.addEventListener('webglcontextlost', () => setTimeout(() => ext.restoreContext(), 50), { once: true });
-  ext.loseContext(); await recovered; renderer.render(0); findings.recovery = { lost, identical: same(crop, read()) }; renderer.dispose(true);
+  ext.loseContext();
+  glass.grade.lyricRoom = 0;
+  await recovered;
+  const lightIdentical = same(lightFrame, read());
+  renderer.setScene(smallScene);
+  renderer.render(0);
+  findings.recovery = { lost, identical: same(crop, read()), lightIdentical };
+  renderer.dispose(true);
   const fallbackCanvas = document.createElement('canvas'); fallbackCanvas.width = 32; fallbackCanvas.height = 18;
   const gl = fallbackCanvas.getContext('webgl2'), originalExtension = gl.getExtension.bind(gl);
-  gl.getExtension = name => name === 'EXT_color_buffer_float' ? null : originalExtension(name);
-  const fallback = new WF.WorshipFramesRenderer(fallbackCanvas); fallback.setScene(smallScene); fallback.render(0);
-  findings.fallback = { floatFbo: fallback.supportsFloatFbo, glError: gl.getError() }; fallback.dispose(true);
+  gl.getExtension = name => ['EXT_color_buffer_float', 'EXT_color_buffer_half_float'].includes(name) ? null : originalExtension(name);
+  // A 6:2 light and a dim blue fill must survive refraction, then exposure.
+  // Clipping either intermediate to 1.0 would lose the red/green difference.
+  const hdrLamp = {
+    ...WF.getLookById(373), id: 912, defaultFinishId: 0, defaultFinishParams: [],
+    lightSource: 'vec3 renderLook(vec2 uv,vec2 fn){return wfPackRadiance(vec3(6,2,0.22));}',
+    fragmentSource: 'vec3 renderLook(vec2 uv,vec2 fn){return wfUnpackRadiance(texture(u_lightField,fn).rgb)*0.25;}',
+  };
+  const fallback = new WF.WorshipFramesRenderer(fallbackCanvas, {
+    lookup: { ...WF.DEFAULT_LOOKUP, looks: [...WF.LOOKS, hdrLamp] },
+  });
+  fallback.setScene(smallScene);
+  fallback.render(0);
+  const hdrDesign = WF.createDefaultDesign(hdrLamp);
+  hdrDesign.grade.exposure = 43; // One stop below neutral.
+  fallback.setScene({ ...smallScene, design: hdrDesign });
+  fallback.render(0);
+  const lamp = new Uint8Array(4);
+  gl.readPixels(16, 9, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, lamp);
+  glass.grade.lyricRoom = 198;
+  fallback.setScene(glassScene);
+  fallback.render(182);
+  const fallbackPixels = new Uint8Array(32 * 18 * 4);
+  gl.readPixels(0, 0, 32, 18, gl.RGBA, gl.UNSIGNED_BYTE, fallbackPixels);
+  findings.fallback = {
+    floatFbo: fallback.supportsFloatFbo, glError: gl.getError(), lampLevels: [...lamp.slice(0, 3)],
+    visible: fallbackPixels.some((v, i) => i % 4 !== 3 && v > 35),
+  };
+  fallback.dispose(true);
   const ntsc = WF.RATIONAL_FPS_MAP['29.97'];
   const scene = { design: WF.createDefaultDesign(WF.LOOKS[0]), loopSeconds: 0.2, fps: ntsc, outputWidth: 320, outputHeight: 180 };
   const output = { width: 320, height: 180, fps: ntsc, loopSeconds: 0.2, bitrate: 2_000_000, format: 'mp4' };

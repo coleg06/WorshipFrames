@@ -112,7 +112,21 @@ export interface LookManifest {
   readonly bitrateBoost: number;
   readonly defaultPaletteId: number;
   readonly defaultFinishId: number;
+  /** Optional quantized lens settings authored for the light levels of this Look. */
+  readonly defaultFinishParams?: readonly number[];
   readonly params: readonly ParamSpec[];
+  /**
+   * Optional pass at half resolution by default, with the same renderLook
+   * signature and time as the final pass. The final shader can sample
+   * u_lightField to refract or integrate this field. No history.
+   * Use wfPackRadiance / wfUnpackRadiance for HDR light fields so highlights
+   * survive RGBA8 fallback. Read and write normalized vector fields directly.
+   */
+  readonly lightSource?: string;
+  /** For data that varies only across the screen, use one texel per column
+   * for each row of data instead of a half-resolution image. The profile
+   * shader may use uniform float u_frameAspect for the final frame aspect. */
+  readonly lightProfileRows?: number;
   readonly fragmentSource: string;
   readonly provenance: ProvenanceRecord;
   readonly tags: readonly string[];
@@ -131,6 +145,8 @@ export interface FinishManifest {
   readonly name: string;
   readonly version: number;
   readonly usesBloom: boolean;
+  /** Horizontal glare keeps the highlight's height. Width is param 2 in short-side units. */
+  readonly bloomShape?: 'radial' | 'horizontal';
   readonly minPitchPx?: number;
   readonly params: readonly ParamSpec[];
   readonly fragmentSource: string;

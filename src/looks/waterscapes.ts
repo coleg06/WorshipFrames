@@ -1,126 +1,118 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Beam Networks — Worship Frames Engine
-
-import { SKY } from './skies.js';
+import { RADIANCE } from './radiance.js';
 import { glsl } from './shared.js';
 
-// Advect in one direction around the loop. The two fields trade places
-// at zero weight so both position and velocity match across the seam.
-const WATER = SKY + glsl`
-  float waterFlow(vec2 q, vec2 travel, float t) {
-    float f = fract(t);
-    float w = smoothstep(0.0,1.0,f);
-    float sampleA = airCloud(q+travel*f);
-    float sampleB = airCloud(q+travel*(f-1.0));
-    return mix(sampleA,sampleB,w)*inversesqrt(w*w+(1.0-w)*(1.0-w));
+// The waterfall has three depth planes. Strands travel down the rock face,
+// mist drifts across the pool and their reflections shear over the ripples.
+export const FALLS_MIST = RADIANCE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    p.x+=0.007*orbit(TAU*drift()).x*reach();
+    float mist=stream(p*vec2(4.0,7.16)+u_seed.yz,vec2(1.82,0.73),drift()+0.21);
+    float plume=stream(p*vec2(10.3,16.3)+u_seed.xw,vec2(1.26,3.84),drift()+0.42);
+    return clamp(vec3(0.5+0.25*mist,0.5+0.25*plume,0),0.0,1.0);
   }
 `;
-
-export const OCEAN_BIOLUMINESCENCE = WATER + glsl`
-  float oceanHeight(vec2 q, float t) {
-    float h = waterFlow(q,vec2(0.77,3.5),t);
-    return h+0.32*waterFlow(q*2.9+vec2(1.4*h,0.0),vec2(-2.9,5.7),t);
+export const WATERFALL_SILK_VEIL = RADIANCE + glsl`
+  float fallingWater(vec2 grid,float phase){
+    vec2 age=fract(phase+vec2(0,0.5))-0.5;
+    vec2 speed=vec2(0.14,3.87);
+    float a=0.5-0.5*cos(TAU*phase);
+    vec2 v=grid-age.x*speed+vec2(37.0,19.0);
+    vec2 w=grid-age.y*speed;
+    mat2 fine=mat2(1.63,1.275,-1.275,1.63);
+    vec2 turbulence=0.62*vec2(brush(v),brush(w))
+      +0.34*vec2(brush(fine*v+vec2(9.1,5.7)),brush(fine*w+vec2(9.1,5.7)));
+    return dot(normalize(vec2(a,1.0-a)),turbulence);
   }
-
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 p = airFrame(fn);
-    float t = u_phase*u_wind;
-    vec3 night = mix(airTint(u_pal[1]),airTint(u_pal[2]),0.41);
-    vec3 blue = airTint(u_pal[2]);
-    vec3 silver = mix(airTint(u_pal[3]),vec3(1.0),0.68);
-    vec2 moon = p-vec2(-min(0.32,0.3*u_resolution.x/u_resolution.y),0.34);
-    float depth = 0.11-p.y;
-    if (depth <= 0.0) {
-      vec3 sky = skyLight(moon,airWind(u_theta*u_wind)*0.19,night,night,silver*0.35);
-      float stars = skyStars(p,29.0,u_seed.x)+0.27*skyStars(p,61.0,u_seed.z);
-      sky = sky*0.31 + silver*stars*smoothstep(0.0,0.31,-depth);
-      return airExpose(sky,fn)+skySun(moon,silver);
-    }
-
-    // Intersect the view ray with the sea and displace it towards the
-    // camera on the upwind face. Broaden the footprint near the horizon.
-    float z = 1.0/(0.058+depth);
-    vec2 q = vec2(p.x,1.7)*z*u_p.z*0.38+u_seed.xy;
-    q.y -= u_p.x*7.0*waterFlow(q,vec2(0.77,3.5),t);
-    float h = oceanHeight(q,t);
-    float stepSize = 0.046+0.00068*z*z;
-    vec2 slope = vec2(oceanHeight(q+vec2(stepSize,0),t),oceanHeight(q+vec2(0,stepSize),t))-h;
-    slope *= u_p.x/stepSize;
-    float glitter = exp(-80.0*abs(slope.y+0.14*depth-0.022)-60.0*abs(slope.x+moon.x*0.29));
-    float reflection = exp(-moon.x*moon.x*13.0);
-    float crest = smoothstep(0.01,0.34,h+0.52*slope.y);
-    float froth = waterFlow(q*6.0+4.0*h,vec2(0.84,9.0),t);
-    float lace = smoothstep(0.06,0.32,froth+h*0.39);
-    vec3 col = night*(0.018+0.046*exp(-abs(slope.y)*30.0));
-    col += silver*reflection*(0.021+glitter*0.78);
-    col += blue*u_p.y*crest*(0.24+lace*0.76);
-    col += silver*u_p.w*crest*lace*lace*0.48;
-    col = mix(col,night*0.089+silver*reflection*0.021,exp(-depth*20.0));
-    return airExpose(col,fn);
+  float cliff(vec2 p,float depth){
+    vec2 q=p*vec2(7.26,5.1)+u_seed.zy+depth*13.4;
+    float groove=brush(q*vec2(1.47,0.38));
+    float slab=brush(q+0.67*groove);
+    float grain=billow(q*vec2(3.26,2.16)+slab);
+    return 0.54*slab+0.46*groove+0.121*grain;
   }
-`;
-
-export const WATERFALL_SILK_VEIL = WATER + glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 p = airFrame(fn);
-    float t = u_phase*u_wind;
-    vec3 river = airTint(u_pal[1]);
-    vec3 shade = mix(river,airTint(u_pal[2]),0.32);
-    vec3 light = mix(airTint(u_pal[3]),vec3(1.0),0.41);
-    float pool = -0.29-p.y;
-    vec2 q = p*vec2(7.0,4.6)+u_seed.xy;
-    float crack = airCloud(q);
-    float stratum = airCloud(q*vec2(0.9,6.2)+crack*1.3);
-    float edge = airCloud(q*vec2(5.1,2.3)+stratum*0.72);
-    float ridge = abs(crack+edge*0.24)+stratum*0.22;
-    float ledge = airCloud(q*vec2(8.8,19.0)+ridge);
-    float lit = exp2(5.3*edge+4.1*stratum+3.3*ledge)*smoothstep(0.03,0.22,ridge);
-    vec3 col = shade*0.009+(shade+light*0.42)*lit*0.036;
-    col *= 0.15+0.85*exp(-p.x*p.x*4.8);
-    // Split the lip into separate channels. Horizontal velocity carries
-    // each sheet out from its ledge as it accelerates under gravity.
-    float spill = 0.0;
-    for (int i=0; i<3; i++) {
-      float n = float(i);
-      float lip = 0.56+0.12*n;
-      float fall = lip-p.y;
-      float flight = sqrt(fall);
-      if (pool > 0.0) break;
-      float x = p.x+(i==0 ? 0.40 : (i==1 ? 0.21 : -0.17))-0.094*flight;
-      float span = u_p.x*(i==0 ? 0.22 : (i==1 ? 0.89 : 0.11));
-      if (abs(x) > span*4.0) continue;
-      vec2 stream = vec2(x*62.0+u_seed.x,5.3*flight+u_seed.y+n);
-      float spray = waterFlow(stream*vec2(0.72,2.8),vec2(0,-12.0),t);
-      float strands = airCloud(vec2(stream.x,17.7*n+u_seed.z)+1.8*fall*spray);
-      float body = waterFlow(stream*vec2(2.4,0.76),vec2(0,-7.4),t);
-      float distanceToSheet = abs(x)/(span*(1.0+0.35*fall));
-      float veil = 1.0-smoothstep(0.24,1.01,distanceToSheet+1.56*strands+fall*spray*2.7);
-      veil *= 1.0-smoothstep(2.0,4.0,abs(x)/span);
-      float silk = exp2(4.1*strands+3.6*body+2.8*spray);
-      spill += veil*(0.015+0.21*silk*u_p.y);
+  vec3 rock(vec2 p,float depth,float cloud,vec3 shade,vec3 sky){
+    float h=cliff(p,depth);
+    vec2 slope=vec2(dFdx(h),dFdy(h))*min(u_resolution.y,720.0);
+    float y=dot(normalize(vec3(slope*0.036,1.0)),vec3(-0.38,0.82,0.38));
+    float wet=smoothstep(0.44,0.94,y);
+    float moss=0.49+0.44*brush(p*vec2(6.4,13.8)+u_seed.xz+h);
+    vec3 c=shade*(0.014+0.034*wet)*exp2(4.78*h);
+    c+=sky*0.029*wet*moss*exp2(2.47*h+cloud);
+    return c;
+  }
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float t=TAU*drift();
+    float aa=0.68/u_resolution.y;
+    float aspect=u_resolution.x/u_resolution.y;
+    float fit=clamp(aspect/1.78,0.42,1.46);
+    vec2 p=framePoint(fn);
+    vec2 wind=orbit(t)*reach();
+    p.x+=0.007*wind.x;
+    vec3 river=gel(u_pal[1]),rockLight=gel(u_pal[2]);
+    vec3 pearl=mix(gel(u_pal[3]),vec3(peak3(u_pal[3])),0.53);
+    vec3 blue=dye(river,rockLight,0.26);
+    vec2 humidity=(texture(u_lightField,fn).rg-0.5)*4.0;
+    float mist=humidity.x;
+    float impact=p.y+0.328;
+    float column=0.211*fit;
+    float spray=bell((p.x-column)*3.81)*exp(-7.3*abs(impact))*exp2(mist*1.77);
+    float top=smoothstep(-0.36,0.54,p.y);
+    vec3 c=u_pal[0]+rock(p,0.0,mist,river,rockLight);
+    float wall=brush(p*vec2(4.06,1.67)+u_seed.xw);
+    c+=blue*0.011*exp2(3.51*wall)*top;
+    c+=pearl*0.023*top*exp2(1.9*mist);
+    float spill=0.0;
+    float highlight=0.0;
+    for(int i=0;i<6;i++){
+      float k=float(i);
+      vec2 h=hash22(vec2(2.63*k,u_seed.y));
+      float broad=i==0?1.04:(i==1?0.48:0.14+0.25*h.x);
+      float offset=i==0?0.0:(i==1?0.143:(i==2?-0.27:(i==3?-0.69:(i==4?0.34:-0.14))));
+      float drop=clamp(0.565-p.y,0.0,1.01);
+      float width=u_p.x*broad*(0.74+0.77*drop)*sqrt(fit);
+      float center=column+fit*offset+(h.x-0.59)*0.17*drop*drop;
+      float bend=0.016*sin(4.47*drop+1.2*k+t)*drop;
+      float flow=0.012*brush(vec2(4.63*p.y,1.2*k+u_seed.z)+0.48*wind);
+      float x=(p.x-center+bend+flow)/width;
+      // The strand mask and its slope are zero outside these bounds.
+      if(abs(x)>3.04 || impact< -0.12)continue;
+      float y=sqrt(drop+0.22)*3.16;
+      vec2 grid=vec2(18.7*x*sqrt(broad),y)-u_seed.zy+k*4.12;
+      float ribbons=brush(grid+0.41*orbit(t+2.05*k));
+      float water=fallingWater(grid*vec2(0.53,1.52)+ribbons*0.21,drift()+0.16*k);
+      float detail=brush(grid*vec2(2.59,3.28)+0.37*wind+water*0.47);
+      float v=abs(x)+0.36*water+0.31*ribbons+0.13*detail;
+      float mask=(1.0-smoothstep(0.46,1.09,v))*smoothstep(-0.044,0.014,impact+0.023*detail);
+      float textureFlow=brush(vec2(grid.x*0.138,grid.y*1.45)+0.81*orbit(t+1.71*k));
+      float body=exp2(ribbons*0.86+water*1.49+detail*0.66*u_complexity+1.14*textureFlow);
+      mask*=0.32+0.68*smoothstep(-0.57,0.18,textureFlow+0.78*broad);
+      spill+=mask*(0.028+0.159*body)*u_p.y;
+      highlight+=mask*bell((water-0.33)*5.6)*body*0.068;
     }
-    col += light*spill;
-    // Backlight scatters off spray on the lee side of the main fall.
-    float drift = airSmoke(p*vec2(5.5,4.0)+u_seed.xy,airWind(u_theta*u_wind)*0.29);
-    col += (river+light)*u_p.z*exp(-9.0*p.x*p.x-5.0*abs(pool)+drift*4.2)*0.076;
-    col += river*exp(-p.x*p.x*6.7)*0.045;
-    if (pool > 0.0) {
-      vec2 surface = vec2(p.x,1.0)/(pool+0.14)*vec2(3.8,8.1)+u_seed.zw;
-      float wave = waterFlow(surface,vec2(0.8,5.2),t);
-      float reflectedX = p.x+0.091+wave*0.39;
-      float reflection = exp(-24.0*reflectedX*reflectedX);
-      col = river*(0.019+0.041*reflection)+light*reflection*exp2(5.2*wave)*(0.046+0.11*u_p.w);
-    }
-    vec2 fog = vec2(p.x*5.4,pool*15.0)+u_seed.yw;
-    float plume = airSmoke(fog,airWind(u_theta*u_wind)*0.55);
-    col += light*u_p.z*exp(-abs(pool)*15.0-p.x*p.x*6.4+plume*3.2)*0.59;
-    // Foam along the impact line gives way to wet foreground rocks.
-    float foam = airCloud(fog*vec2(4.0,6.0)+plume+airWind(u_theta*u_wind));
-    col += light*exp(-abs(pool+foam*0.06)*82.0-p.x*p.x*11.0+foam*4.3)*0.51;
-    float bank = pool-0.21+0.42*abs(p.x+0.031)+0.2*crack+0.044*edge;
-    float rocks = smoothstep(0.0,0.008,bank)*smoothstep(0.28,0.49,abs(p.x));
-    vec3 stone = (river*0.18+light*0.22)*lit*(0.022+0.21*exp(-abs(bank)*41.0));
-    col = mix(col,stone+shade*0.006,rocks);
-    return airShaftExposure(col,fn);
+    c+=mix(river,pearl,0.52)*spill+pearl*highlight;
+    c+=pearl*0.17*spray*u_p.z;
+    c+=pearl*0.048*spot((p-vec2(0.44*fit,0.47))*vec2(2.9,3.61));
+    float streambed=0.019*brush(vec2(5.0*p.x,u_seed.w));
+    vec2 q=vec2(p.x*14.5,149.0*impact)+u_seed.xy;
+    float pool=brush(q+wind)+0.44*brush(2.73*q+2.16*wind);
+    float path=bell((p.x-column+0.09*pool)*4.35);
+    vec3 poolLight=river*(0.019+0.043*path)+pearl*path*0.111*exp2(2.86*pool)*u_p.w;
+    float shore=smoothstep(0.42,0.72,abs(p.x-column));
+    c=mix(c,poolLight,1.0-smoothstep(-aa,aa,impact+streambed*shore));
+    c+=pearl*spray*bell(17.0*impact)*0.157*u_p.z;
+    float plume=humidity.y;
+    c+=pearl*0.061*exp2(2.21*plume)*bell((impact-0.009)*12.56)*bell(3.2*(p.x-column))*u_p.z;
+    c+=blue*0.036*spray;
+    vec3 nearRock=rock(p+vec2(0.24,0.39),1.0,mist,blue,rockLight);
+    float ledge=-0.66+0.478*smoothstep(0.26,0.66,abs(p.x)+0.07+0.27*max(0.0,-p.x));
+    ledge+=0.156*billow(p*vec2(6.29,4.1)+u_seed.wx);
+    float foreground=1.0-smoothstep(-aa,aa,p.y-ledge);
+    c=mix(c,u_pal[0]*0.56+nearRock*0.54,foreground);
+    float slope=smoothstep(0.12,0.57,abs(fn.y-0.5));
+    float y=luma709(c);
+    float knee=0.148+0.32*slope;
+    return c*(0.83+0.17*slope)/sqrt(1.0+y*y/(knee*knee));
   }
 `;

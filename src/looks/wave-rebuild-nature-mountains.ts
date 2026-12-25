@@ -2,11 +2,13 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import {
-  AURORA_OVER_PEAKS, DAWN_CANYON_HORIZON, GLACIER_FJORD_GLOW,
-  MOONLIT_CANYON_MIST, NORTHERN_PINES_AURORA,
+  DAWN_CANYON_HORIZON, GLACIER_FJORD_GLOW,
+  MOONLIT_CANYON_MIST,
 } from './landscapes.js';
-import { ALPINE_LAKE, MISTY_RIDGES, MOUNTAIN_LAKE } from './skies.js';
-import { OCEAN_BIOLUMINESCENCE, WATERFALL_SILK_VEIL } from './waterscapes.js';
+import { AURORA_OVER_PEAKS, NORTHERN_PINES_AURORA } from './polar.js';
+import { ALPINE_LAKE, MISTY_RIDGES, MOUNTAIN_LAKE } from './highlands.js';
+import { BIOLUMINESCENCE } from './ocean.js';
+import { FALLS_MIST, WATERFALL_SILK_VEIL } from './waterscapes.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
@@ -28,7 +30,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   {
     ...BASE_NATURE_LOOK,
     id: 117,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'misty-mountain-ridges',
     name: 'Misty Mountain Ridges',
@@ -41,13 +43,13 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('ridge-scale', 'Ridge Scale', 1.3, 5.5, 2.6, false),
       param('sky-glow', 'Sky Glow', 0.14, 1, 0.76, false),
     ],
-    fragmentSource: MISTY_RIDGES,
+    ...MISTY_RIDGES,
     tags: ['landscape', 'mountains', 'fog', 'stars', 'nature'],
   },
   {
     ...BASE_NATURE_LOOK,
     id: 118,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'mountain-lake-reflection',
     name: 'Mountain Lake Reflection',
@@ -60,13 +62,13 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('shimmer', 'Shimmer', 0, 1, 0.76, false),
       param('mist', 'Mist', 0, 1, 0.58, false),
     ],
-    fragmentSource: MOUNTAIN_LAKE,
+    ...MOUNTAIN_LAKE,
     tags: ['landscape', 'mountains', 'lake', 'reflection', 'nature'],
   },
   {
     ...BASE_NATURE_LOOK,
     id: 119,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'aurora-over-peaks',
     name: 'Aurora Over Peaks',
@@ -104,7 +106,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   {
     ...BASE_NATURE_LOOK,
     id: 186,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'alpine-lake-mirror',
     name: 'Alpine Lake Mirror',
@@ -117,7 +119,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('ripple', 'Surface ripple', 0.1, 1, 0.52, false),
       param('mist', 'Shore mist', 0.15, 1, 0.65, false),
     ],
-    fragmentSource: ALPINE_LAKE,
+    ...ALPINE_LAKE,
     tags: ['nature', 'mountains', 'water', 'lake'],
   },
   {
@@ -142,7 +144,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   {
     ...BASE_NATURE_LOOK,
     nativeWinding: 1,
-    version: 3,
+    version: 4,
     id: 188,
     slug: 'ocean-bioluminescence',
     name: 'Ocean Bioluminescence',
@@ -155,13 +157,13 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('length', 'Wave spacing', 3.0, 8.0, 5.2, false),
       param('foam', 'Sea foam', 0.05, 1, 0.64, false),
     ],
-    fragmentSource: OCEAN_BIOLUMINESCENCE,
+    fragmentSource: BIOLUMINESCENCE,
     tags: ['nature', 'ocean', 'bioluminescence', 'water'],
   },
   {
     ...BASE_NATURE_LOOK,
     nativeWinding: 1,
-    version: 3,
+    version: 4,
     id: 189,
     slug: 'waterfall-silk-veil',
     name: 'Waterfall Silk Veil',
@@ -174,13 +176,14 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('plume', 'Mist plume', 0.1, 1, 0.72, false),
       param('glints', 'Catchlights', 0.15, 1, 0.72, false),
     ],
+    lightSource: FALLS_MIST,
     fragmentSource: WATERFALL_SILK_VEIL,
     tags: ['nature', 'water', 'waterfall'],
   },
   {
     ...BASE_NATURE_LOOK,
     id: 190,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'northern-pines-aurora',
     name: 'Northern Pines Aurora',

@@ -211,7 +211,7 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
   report.gpu = renderer.gpuRenderer; report.floatFbo = renderer.supportsFloatFbo;
   if (!renderer.supportsFloatFbo) report.globalFailures.push('Float FBO unavailable: cannot prove absence of NaN/negative pre-clamp pixels');
   const linear = Float64Array.from({ length: 256 }, (_, i) => WF.srgbToLinear(i/255));
-  let rawLookTarget;
+  let rawLookTarget, rawLightTarget;
   const read = () => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const bytes = new Uint8Array(canvas.width * canvas.height * 4);
@@ -235,16 +235,29 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
     // the same source and engine uniforms into a separate unclamped RGBA16F
     // target as well, so that wrapper cannot hide invalid shader return values.
     // This diagnostic pass never replaces the real renderer's output/program.
-    if (!rawLookTarget || rawLookTarget.width !== canvas.width || rawLookTarget.height !== canvas.height) {
-      if (rawLookTarget) renderer.deleteTarget(rawLookTarget);
-      rawLookTarget = renderer.allocateTarget(canvas.width,canvas.height,true);
-      if (!rawLookTarget) throw new Error('Cannot allocate raw Look float probe');
+    function rawPass(pass, source, reference, target, light) {
+      const { width, height } = reference;
+      if (!target || target.width !== width || target.height !== height) {
+        if (target) renderer.deleteTarget(target);
+        target = renderer.allocateTarget(width, height, true);
+        if (!target) throw new Error(`Cannot allocate raw ${pass} float probe`);
+      }
+      const key = `audit-raw-${pass}:${renderer.look.id}`;
+      renderer.program(key, WF.FRAGMENT_PREAMBLE + WF.GLSL_STDLIB + source +
+        '\nvoid main(){outColor=vec4(renderLook(aspectUv(v_fragNorm),v_fragNorm),1); }');
+      renderer.draw(key, target, undefined, light ? p => renderer.bindTexture(p, 'u_lightField', light, 0) : undefined);
+      return target;
     }
-    const rawKey = `audit-raw-look:${renderer.look.id}`;
-    renderer.program(rawKey,WF.FRAGMENT_PREAMBLE+WF.GLSL_STDLIB+renderer.look.fragmentSource+
-      '\nvoid main(){outColor=vec4(renderLook(aspectUv(v_fragNorm),v_fragNorm),1); }');
-    renderer.draw(rawKey,rawLookTarget);
-    for (const [key, target] of [['raw-renderLook',rawLookTarget],...renderer.targets]) {
+    const probes = [];
+    const light = renderer.targets.get('light');
+    if (renderer.look.lightSource) {
+      if (!light) throw new Error('Missing Look lighting pass');
+      rawLightTarget = rawPass('light', renderer.look.lightSource, light, rawLightTarget);
+      probes.push(['raw-light', rawLightTarget]);
+    }
+    rawLookTarget = rawPass('look', renderer.look.fragmentSource, canvas, rawLookTarget, light);
+    probes.push(['raw-renderLook', rawLookTarget]);
+    for (const [key, target] of [...probes, ...renderer.targets]) {
       if (['out','probe','previous','difference'].includes(key)) continue;
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
       const values = new Float32Array(target.width * target.height * 4);
@@ -513,7 +526,11 @@ async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {
       console.log(`[seam-audit] ${look.slug}: ${row.failures.length} failed gates; seams=${row.motion.map(m => m.seamRatio.toFixed(3)).join('/')}; contrast=${row.contrastRatio?.toFixed(2)}; luma=${row.meanLuma?.toFixed(4)}; dark=${row.darkPercent?.toFixed(1)}%; mp4=${row.mp4?.pass ?? 'not selected'}`);
       await new Promise(resolve => setTimeout(resolve,0));
     }
-  } finally { if (rawLookTarget) renderer.deleteTarget(rawLookTarget); renderer.dispose(true); }
+  } finally {
+    if (rawLookTarget) renderer.deleteTarget(rawLookTarget);
+    if (rawLightTarget) renderer.deleteTarget(rawLightTarget);
+    renderer.dispose(true);
+  }
   report.failureCount = report.globalFailures.length + report.looks.reduce((sum,row) => sum+row.failures.length,0);
   report.pass = report.failureCount === 0;
   return report;

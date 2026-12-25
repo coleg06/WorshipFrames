@@ -1,92 +1,210 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 import type { LookManifest } from '../types.js';
+import { RADIANCE } from './radiance.js';
 import { ATMOSPHERE } from './atmosphere.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
-/**
- * Liquid light, with no masks, edges, rings, outlines, or black background.
- * Radius means the broad Gaussian falloff radius in short-side units (not a
- * geometric disc). Every cloud has infinite support; normalized OKLab weights
- * keep even distant corners colored. Complexity changes spatial arrangement,
- * never loop frequency. All evolution uses integer harmonics of loop phase.
- * The engine grade supplies output-space, triangular ±0.5/255 micro-dither;
- * do not add a second dither here, which would exceed that amplitude budget.
- */
-const LIQUID_LIBRARY = /* glsl */ `
-vec2 meshRotate(vec2 p, float a) {
-  float c=cos(a), s=sin(a); return vec2(c*p.x-s*p.y,s*p.x+c*p.y);
-}
-// Keep the supplied hue and relative lightness, including the ground.
-// A nearly neutral palette must never acquire an invented accent.
-vec3 meshStop(int k) {
-  vec3 lab=linearToOklab(u_pal[k]);
-  lab.x=0.135+0.62*lab.x;
-  lab.yz*=0.88*u_p.w;
-  return lab;
-}
-vec3 meshGamut(vec3 lab) {
-  // Continuous neutral-axis gamut compression: the smooth positive-part
-  // keeps every channel positive without quantized chroma steps or contours.
-  vec3 rgb=oklabToLinear(lab);
-  float gray=lab.x*lab.x*lab.x;
-  float low=min(rgb.r,min(rgb.g,rgb.b));
-  float excess=0.5*(sqrt(low*low+0.000016)-low);
-  rgb=mix(vec3(gray),rgb,gray/(gray+excess));
-  // Smooth high-luminance shoulder, never a dark spatial lyric-zone mask.
-  float y=luma709(rgb);
-  rgb*=0.148/(0.148+max(0.0,y-0.115));
-  return rgb;
-}
-vec3 renderLook(vec2 uv, vec2 fragNorm) {
-  // Explicit endpoint canonicalization also handles a direct phase=1 probe.
-  float t=(u_speed==0.0 || u_phase==1.0) ? 0.0 : u_theta;
-  float wind=max(1.0,abs(u_wind));
-  float osc=max(1.0,abs(u_osc));
-  float seed=u_seed.x*0.071+u_seed.y*0.037+PHASE_BIAS;
-  float depth=u_complexity;
-  float reach=u_p.y*(0.60+0.65*depth);
-  vec2 p=uv;
-  // Broad, analytic liquid displacement, never fine fractal texture.
-  p+=WARP*vec2(sin(2.1*uv.y+t*wind+seed),sin(1.6*uv.x-t*osc-seed));
-  vec3 colors[4];
-  for(int k=0;k<4;k++) colors[k]=meshStop(k);
-  // A tiny colored prior is normalized with ALL clouds, never composited black.
-  vec3 sum=0.002*(colors[0]+colors[1]+colors[2]+colors[3]);
-  float total=0.008;
-  for(int i=0;i<CLOUD_COUNT;i++) {
-    int k=i%4;
-    float f=float(i), a=float(k)*1.57079632679+LAYOUT;
-    float layer=floor(f/4.0);
-    float phi=seed+f*1.713;
-    vec2 anchor;
-    ANCHOR_BODY
-    vec2 orbit=vec2(sin(t*wind+phi),cos(t*osc+phi*1.17));
-    orbit+=0.30*vec2(cos(2.0*t*wind+phi),sin(2.0*t*osc-phi));
-    vec2 center=anchor+reach*orbit*(0.68+0.18*layer);
-    float breathe=0.5+0.5*sin(t*osc+phi+0.45);
-    float radius=clamp(u_p.x*(RADIUS+0.10*layer)*(1.0+0.30*u_p.z*(breathe-0.5)),0.45,1.35);
-    vec2 d=meshRotate(p-center,TILT+0.13*sin(t*wind+phi));
-    d*=vec2(1.0,ELONGATION);
-    float weight=exp(-2.8*dot(d,d)/(radius*radius));
-    weight*=0.68+0.32*(0.5+0.5*cos(t*osc+phi*0.83));
-    weight*=mix(1.0,0.58+0.48*depth,step(0.5,layer));
-    WEIGHT_BODY
-    sum+=weight*colors[k]; total+=weight;
+// Smooth washes are exposed like projected light. Each study has its own
+// geometry and motion. Wide, soft sources can overlap, while the unlit
+// space between them retains the palette ground.
+const WASH = RADIANCE + glsl`
+  vec2 washPoint(vec2 fn){
+    float scale=u_resolution.x/u_resolution.y;
+    vec2 p=(fn-0.5)*vec2(mix(1.78,scale,0.37),1.0);
+    float t=TAU*drift();
+    float breath=1.0+0.06*u_p.z*sin(t+u_seed.x);
+    return p*(0.81+0.38*u_complexity)/(u_p.x*breath);
   }
-  vec3 lab=sum/total;
-  // Raking light along a curved sheet. Its bright side and long soft
-  // falloff move together, leaving space between adjacent folds.
-  float arc=p.y*cos(TILT+0.48)+p.x*sin(TILT+0.48)
-    +0.18*sin(2.6*p.x+seed+t*wind)+0.11*cos(3.0*p.y-t*osc);
-  float sweep=arc*(3.4+1.7*depth)/u_p.x+LAYOUT+0.48*sin(t*osc+seed);
-  float fold=0.5+0.5*cos(sweep+0.26*sin(sweep));
-  float glow=exp(-3.5*pow(abs(sin(0.5*sweep)),2.0));
-  lab.x=0.09+lab.x*(0.28+0.61*fold)+0.095*glow;
-  lab.yz*=0.52+0.58*fold;
-  FINISH_BODY
-  return meshGamut(lab);
-}
+  vec2 washMotion(){
+    float t=TAU*drift();
+    // A shared phase keeps the two axes in quadrature. Independently
+    // seeded axes used to stall and surge on nearly diagonal paths.
+    vec2 arc=turn(u_seed.w)*(vec2(sin(t),cos(t))+0.105*vec2(cos(2.0*t),sin(2.0*t)));
+    return u_p.y*(arc+0.08*reach()*turn(u_seed.w)*orbit(t));
+  }
+  float washHalo(vec2 p, float x,float y){
+    return spot(p*vec2(x,y));
+  }
+  vec3 washPrint(vec3 color,vec2 fn) {
+    vec3 c=max(vec3(0),mix(vec3(luma709(color)),color,u_p.w));
+    // Feather illumination along the direction of the wash. A soft
+    // shoulder controls peaks without stamping an oval into the gradient.
+    c*=0.66+0.24*dot(fn-0.5,vec2(0.43,0.91));
+    float y=luma709(c);
+    float knee=0.159;
+    float soft=1.0/sqrt(1.0+(y*y)/(knee*knee));
+    return u_pal[0]*0.54+c*soft;
+  }
+`;
+const LIQUID_CLOUD = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=washPoint(fn),m=turn(0.62)*washMotion();
+    vec2 q=turn(-0.24)*(p+0.52*m);
+    float atmosphere=brush(q*1.51+u_seed.xz);
+    float plume=brush(q*2.6-1.3*m+u_seed.yx);
+    vec2 v=q+vec2(atmosphere,plume)*0.125;
+    float key=washHalo(v+vec2(0.62,-0.25),1.46,3.7);
+    float fill=washHalo(v-vec2(0.61,0.41)-0.39*m,2.34,3.1);
+    float pool=washHalo(v-vec2(0.39,-0.29)+0.71*m,3.34,5.16);
+    vec3 c=gel(u_pal[1])*(0.063+0.56*key);
+    c+=gel(u_pal[2])*(0.42*fill+0.38*pool);
+    c+=u_pal[3]*pool*pool*0.38;
+    return washPrint(c*exp2(0.72*atmosphere),fn);
+  }
+`;
+const VELVET_AURORA = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 q=turn(0.38)*washPoint(fn),m=washMotion();
+    float t=TAU*drift();
+    vec3 c=gel(u_pal[1])*0.021;
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float wave=sin(q.x*2.56+0.73*k+t+u_seed.w);
+      float base=q.y+0.14*wave+0.43-0.26*k+0.37*m.y;
+      float x=q.x+0.54*sin(t+1.74*k);
+      float w=0.067+0.088*bell(x*1.6);
+      float rim=bell(base/w);
+      vec3 gelColor=dye(gel(u_pal[1]),gel(u_pal[2]),0.46+0.52*cos(3.71*k+1.8*x));
+      c*=0.38+0.62*smoothstep(-0.05,0.29,abs(base));
+      c+=gelColor*(0.017+0.39*rim+0.054*bell((base-0.094)*5.0))*(0.28+0.72*bell(1.2*x));
+      c+=u_pal[3]*0.236*bell((base+0.056)*25.0)*bell(2.55*x);
+    }
+    return washPrint(c,fn);
+  }
+`;
+const COLOR_TIDE = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 q=washPoint(fn),m=washMotion();
+    float t=TAU*drift();
+    vec3 c=gel(u_pal[1])*0.035;
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float x=q.x-0.78*k;
+      float y=q.y-0.24+0.164*k-0.219*sin(2.51*x+t+u_seed.x)-0.073*cos(4.2*x-2.0*t);
+      y+=0.34*m.x;
+      float glow=bell((q.x-0.54*cos(k*1.81+t))*2.15);
+      vec3 tint=mix(gel(u_pal[1]),gel(u_pal[2]),0.32+0.63*glow);
+      float mask=1.0-smoothstep(-0.08,0.047,y);
+      vec3 water=tint*(0.047+0.157*exp(-abs(y)*5.85)+0.2*bell(9.0*y)*glow);
+      water+=u_pal[3]*0.27*glow*bell(y*29.0);
+      c=mix(c,water,mask)+tint*0.046*bell(10.0*y);
+    }
+    return washPrint(c,fn);
+  }
+`;
+const HORIZON_MELT = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=washPoint(fn),m=washMotion();
+    float t=TAU*drift();
+    float line=p.y+0.232+0.057*sin(2.6*p.x+t)+0.24*m.y;
+    float source=bell((p.x-0.41-0.81*m.x)*2.4);
+    vec3 c=gel(u_pal[1])*(0.039+0.16*bell((line-0.18)*4.7));
+    c+=gel(u_pal[2])*bell(line*8.74)*(0.165+0.34*source);
+    c+=u_pal[3]*(0.43*source*bell(line*27.0)+0.098*bell((line+0.046)*11.4));
+    float fill=washHalo(p+vec2(0.61,-0.35)+m,2.04,4.8);
+    c*=0.47+0.58*source;
+    c+=u_pal[3]*0.24*source*bell((line-0.051)*9.6);
+    c+=gel(u_pal[1])*0.12*washHalo(p+vec2(0.74,0.47)+m,2.1,8.6);
+    return washPrint(c+gel(u_pal[2])*fill*0.14,fn);
+  }
+`;
+const TWILIGHT_ORBS = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=washPoint(fn),m=washMotion();
+    float t=TAU*drift();
+    vec3 c=gel(u_pal[1])*0.054;
+    for(int i=0;i<9;i++){
+      float k=float(i);
+      vec2 h=hash22(u_seed.xy+k);
+      vec2 center=0.82*(h-0.5)*vec2(2.5,1.5)+turn(k)*m;
+      float r=0.19+0.24*h.x+0.064*sin(t+u_seed.x+2.4*k);
+      float s=length(p-center)/r;
+      float rim=bell((s-0.60)/(0.39+0.28*h.y));
+      vec3 tint=mix(gel(u_pal[2]),gel(u_pal[3]),h.y);
+      c*=1.0-0.44*bell(1.16*s);
+      c+=tint*(0.059*rim+0.131*bell(s*1.34));
+    }
+    return washPrint(c,fn);
+  }
+`;
+const CATHEDRAL_GLOW = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 q=turn(-0.39)*washPoint(fn),m=washMotion();
+    q.x+=0.16*q.y*q.y+0.08*sin(q.y*3.1+TAU*drift());
+    vec3 c=gel(u_pal[1])*0.023;
+    for(int i=0;i<8;i++){
+      float k=float(i);
+      float phase=k*1.9+TAU*drift();
+      float y=0.48*sin(phase+u_seed.x);
+      float x=(k-3.5)*0.26+0.69*m.x+0.076*cos(phase);
+      float broad=washHalo(q-vec2(x,y),7.0,2.7);
+      float narrow=washHalo(q-vec2(x+0.061,y),24.0,3.1);
+      vec3 tint=i%3==0 ? gel(u_pal[1]) : (i%3==1 ? gel(u_pal[2]) : gel(u_pal[3]));
+      c+=tint*(0.29*broad+0.13*narrow);
+    }
+    return washPrint(c,fn);
+  }
+`;
+const VELVET_BOKEH = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=washPoint(fn),m=washMotion();
+    float t=TAU*drift();
+    float fold=0.51+0.37*sin(3.86*p.x+0.95*sin(3.47*p.y+t));
+    vec3 c=dye(gel(u_pal[1]),gel(u_pal[2]),smoothstep(-0.21,0.64,p.x+0.19*m.x))*(0.034+0.153*fold);
+    for(int i=0;i<13;i++){
+      float k=float(i);
+      vec2 h=hash22(u_seed.yz+1.726*k);
+      vec2 center=vec2(2.35,1.23)*(h-0.5)+0.55*turn(k)*m;
+      float r=0.08+0.18*h.y+0.032*sin(t+k);
+      float d=length(center-p)/r;
+      float lamp=bell(d)*(0.21+0.37*h.x);
+      vec3 light=mix(gel(u_pal[1]),gel(u_pal[3]),0.22+0.76*h.y);
+      c+=light*lamp;
+    }
+    return washPrint(c,fn);
+  }
+`;
+const EASTER_GLOW = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=turn(-0.25)*washPoint(fn),m=washMotion();
+    vec2 v=p+vec2(0.68,-0.74)+0.65*m;
+    float r=length(v*vec2(1,1.26));
+    float ring=bell((r-0.59)*5.2);
+    vec3 c=gel(u_pal[1])*(0.086+0.12*bell((r-1.26)*3.4));
+    c+=gel(u_pal[2])*(0.31*ring+0.24*bell(r*1.36));
+    c+=u_pal[3]*0.65*bell(r*1.91);
+    float reflection=washHalo(p-vec2(0.65,-0.34)-m,2.1,6.2);
+    return washPrint(c+gel(u_pal[2])*0.16*reflection,fn);
+  }
+`;
+const NEON_HAZE = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 q=turn(-0.71)*washPoint(fn),m=washMotion();
+    float t=TAU*drift();
+    float vapor=brush(q*1.87-m+u_seed.xy);
+    q.y+=0.32*m.x+0.069*vapor;
+    float x=q.x*0.31;
+    float spark=bell((q.y+x*0.24-0.22)*12.5)*bell(1.7*(q.x-m.y));
+    vec3 c=gel(u_pal[1])*(0.069+0.38*bell((q.y+0.33)*6.46));
+    c+=gel(u_pal[2])*(0.28*bell((q.y-0.34)*5.5)+0.21*spark);
+    c+=u_pal[3]*(0.21*spark+0.17*washHalo(q-vec2(-0.56,0.43)-m,3.4,6.6));
+    return washPrint(c*exp2(vapor*1.4),fn);
+  }
+`;
+const SPECTRUM = WASH + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=washPoint(fn),m=turn(-0.71)*washMotion();
+    vec2 q=turn(0.59+0.36*m.y)*(p-0.47*m);
+    float d=q.y+0.124*brush(q*1.4+u_seed.xy);
+    float s=0.143+0.185*abs(q.x);
+    vec3 c=u_pal[0]+gel(u_pal[1])*0.047;
+    c+=gel(u_pal[1])*bell((d-0.68*s)/s)*0.38;
+    c+=gel(u_pal[2])*bell((d+0.88*s)/s)*0.42;
+    c+=u_pal[3]*bell(d/(s*0.53))*0.22;
+    float fade=1.0-0.89*washHalo(q-vec2(0.13,0),2.92,3.9);
+    return washPrint(c*fade,fn);
+  }
 `;
 
 // Both studies keep the four liquid controls and the shipped Frame Code
@@ -222,30 +340,9 @@ type WashSpec = {
   tags: readonly string[]; flow?: number; rate?: number; breath?: number;
 };
 
-type LiquidSpec = WashSpec & {
-  clouds: number; radius: number; elongation: number; tilt: number;
-  layout: number; warp: number; anchor: string;
-  finish?: string; weight?: string; phaseBias?: number;
-};
-
-const CORNERS = `anchor=vec2(0.69*cos(a),0.39*sin(a));
-    anchor+=0.12*layer*vec2(cos(phi),sin(phi));`;
-
-function liquid(spec: LiquidSpec | (WashSpec & { shader: string })): LookManifest {
-  const number = (n: number): string => Number.isInteger(n) ? `${n}.0` : String(n);
-  const source = 'shader' in spec ? spec.shader : LIQUID_LIBRARY
-    .replaceAll('PHASE_BIAS', number(spec.phaseBias ?? 0))
-    .replaceAll('WARP', number(spec.warp))
-    .replaceAll('CLOUD_COUNT', String(spec.clouds))
-    .replaceAll('LAYOUT', number(spec.layout))
-    .replaceAll('ANCHOR_BODY', spec.anchor)
-    .replaceAll('RADIUS', number(spec.radius))
-    .replaceAll('ELONGATION', number(spec.elongation))
-    .replaceAll('TILT', number(spec.tilt))
-    .replaceAll('FINISH_BODY', spec.finish ?? '')
-    .replaceAll('WEIGHT_BODY', spec.weight ?? '');
+function liquid(spec: WashSpec & { shader: string; version?: number }): LookManifest {
   return Object.freeze({
-    id: spec.id, slug: spec.slug, name: spec.name, family: 'haze', version: 2,
+    id: spec.id, slug: spec.slug, name: spec.name, family: 'haze', version: spec.version ?? 3,
     composition: 'field', channels: ['E', 'W', 'O'],
     nativeRate: spec.rate ?? 0.035, nativeWinding: 1, nativeOsc: 1,
     breatheThreshold: 0.02, boilThreshold: 1.3, bitrateBoost: 1.35,
@@ -255,75 +352,34 @@ function liquid(spec: LiquidSpec | (WashSpec & { shader: string })): LookManifes
       param('liquid-flow', 'Liquid flow', 0.05, 0.45, spec.flow ?? 0.23, true),
       param('breathing', 'Breathing', 0.1, 0.95, spec.breath ?? 0.60, false),
       param('color-richness', 'Color richness', 0.70, 1.50, 1.12, false),
-    ], fragmentSource: source, provenance: BEAM_SHADER_PROVENANCE,
+    ], fragmentSource: spec.shader, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['gradient', 'mesh', 'ultra-blurry', 'multicolor', 'liquid', ...spec.tags],
   } satisfies LookManifest);
 }
 
 export const WAVE_BLURRY_MESH_GRADIENTS: readonly LookManifest[] = Object.freeze([
   liquid({ id: 301, name: 'Liquid Cloud Drift', slug: 'liquid-cloud-drift', palette: 101,
-    clouds: 8, radius: 0.66, elongation: 1, tilt: 0, layout: 0.76, warp: 0.11,
-    anchor: CORNERS,
-    finish: `// Offset pools of light diffuse into a darker ground.
-  vec2 d1=(p-vec2(-0.48,0.31)-reach*vec2(cos(t*wind),sin(t*wind)))/u_p.x;
-  vec2 d2=(p-vec2(0.44,-0.25)+reach*vec2(sin(t*osc),cos(t*osc)))/u_p.x;
-  float pools=exp(-6.0*dot(d1,d1))+exp(-10.0*dot(d2,d2));
-  lab=mix(colors[0],lab,0.24+0.72*pools);
-  lab.x+=0.12*pools;`, tags: ['worship', 'jewel'] }),
+    shader: LIQUID_CLOUD, tags: ['worship', 'jewel'] }),
   liquid({ id: 302, name: 'Velvet Aurora Mesh', slug: 'velvet-aurora-mesh', palette: 63,
-    clouds: 6, radius: 0.73, elongation: 1.65, tilt: -0.65, layout: 0.2, warp: 0.15,
-    anchor: `anchor=vec2((float(k)-1.5)*0.55,(float(k)-1.5)*0.10);
-    anchor.y+=0.20*(layer-0.5);`, finish: `// A second curtain catches the light on the opposite side.
-  float rib=exp(-6.0*pow(abs(sin(1.15*sweep+0.4)),2.0));
-  lab=mix(lab,colors[3],0.38*rib);
-  lab.x+=0.075*rib;`, tags: ['aurora', 'silk'] }),
+    shader: VELVET_AURORA, tags: ['aurora', 'silk'] }),
   liquid({ id: 303, name: 'Sanctuary Color Tide', slug: 'sanctuary-color-tide', palette: 55,
-    clouds: 8, radius: 0.76, elongation: 1.5, tilt: 0.16, layout: 0, warp: 0.18,
-    anchor: `anchor=vec2((float(k)-1.5)*0.57,0.28*sin(float(k)*2.2+layer*2.1));`,
-    finish: `float crest=p.y+0.24*cos(3.7*p.x+0.42*sin(t*osc+seed));
-  float foam=exp(-42.0*crest*crest);
-  lab=mix(lab,colors[2],0.56*foam);
-  lab.x+=0.08*foam;`, tags: ['ocean', 'rolling'] }),
+    shader: COLOR_TIDE, tags: ['ocean', 'rolling'] }),
   liquid({ id: 304, name: 'Prism Silk Bloom', slug: 'prism-silk-bloom', palette: 61,
-    shader: PRISM_SILK_BLOOM, tags: ['prism', 'warm-core', 'silk'] }),
+    shader: PRISM_SILK_BLOOM, version: 2, tags: ['prism', 'warm-core', 'silk'] }),
   liquid({ id: 305, name: 'Horizon Glow Melt', slug: 'horizon-glow-melt', palette: 105,
-    clouds: 8, radius: 0.77, elongation: 1.3, tilt: 0, layout: 0, warp: 0.12,
-    phaseBias: 0.5, anchor: `anchor=vec2((float(k%2)-0.5)*1.22,(float(k/2)-0.5)*0.82);
-    anchor.y+=0.12*sin(t*osc+phi);`, finish: `float horizon=p.y+0.12*sin(p.x*2.5+t*wind);
-  lab=mix(lab,colors[0],0.64*smoothstep(0.0,0.50,abs(horizon)));
-  lab.x+=0.11*exp(-80.0*horizon*horizon);`, tags: ['atmosphere', 'horizon'] }),
+    shader: HORIZON_MELT, tags: ['atmosphere', 'horizon'] }),
   liquid({ id: 306, name: 'Twilight Orb Flow', slug: 'twilight-orb-flow', palette: 46,
-    clouds: 10, radius: 0.60, elongation: 0.9, tilt: 0.4, layout: 0.8, warp: 0.11,
-    anchor: `anchor=vec2(0.72*cos(a),0.40*sin(a));
-    anchor+=0.15*layer*vec2(cos(phi),sin(phi));`, breath: 0.9,
-    tags: ['twilight', 'defocused'] }),
+    shader: TWILIGHT_ORBS, breath: 0.9, tags: ['twilight', 'defocused'] }),
   liquid({ id: 307, name: 'Cathedral Glass Glow', slug: 'cathedral-glass-glow', palette: 69,
-    clouds: 8, radius: 0.65, elongation: 0.87, tilt: -0.2, layout: -0.8, warp: 0.10,
-    anchor: CORNERS, tags: ['cathedral', 'jewel', 'stained-glass'] }),
+    shader: CATHEDRAL_GLOW, tags: ['cathedral', 'jewel', 'stained-glass'] }),
   liquid({ id: 308, name: 'Christmas Velvet Bokeh', slug: 'christmas-velvet-bokeh', palette: 99,
-    clouds: 10, radius: 0.64, elongation: 1.1, tilt: -0.3, layout: 0.83, warp: 0.10,
-    weight: 'if(k==2) weight*=2.0; if(k==0) weight*=0.8;', anchor: `anchor=vec2(0.74*cos(a),0.42*sin(a));
-    anchor+=0.13*layer*vec2(cos(phi),sin(phi));`,
-    finish: `// Broad sub-perceptual defocused shimmer, never points or star glyphs.
-  float shimmer=sin(p.x*9.0+t*wind+seed)*sin(p.y*8.0-t*osc);
-  lab.x+=0.0025*shimmer*(0.4+0.6*depth);`,
-    tags: ['christmas', 'crimson', 'emerald', 'gold'] }),
+    shader: VELVET_BOKEH, tags: ['christmas', 'crimson', 'emerald', 'gold'] }),
   liquid({ id: 309, name: 'Easter Dawn Glow', slug: 'easter-dawn-glow', palette: 75,
-    clouds: 8, radius: 0.66, elongation: 1.1, tilt: 0.10, layout: 0, warp: 0.12,
-    phaseBias: 0.5, anchor: `// GL y points upward: violet below, gold/rose above.
-    anchor=vec2((float(k%2)-0.5)*1.14,mix(-0.43,0.43,float(k)/3.0));
-    anchor.x+=0.11*layer;`,
-    tags: ['easter', 'dawn', 'rose', 'violet'] }),
+    shader: EASTER_GLOW, tags: ['easter', 'dawn', 'rose', 'violet'] }),
   liquid({ id: 310, name: 'Youth Neon Haze', slug: 'youth-neon-haze', palette: 98,
-    clouds: 8, radius: 0.57, elongation: 1.1, tilt: 0.2, layout: 0.7, warp: 0.18,
-    anchor: CORNERS, flow: 0.30, rate: 0.06,
-    tags: ['youth', 'electric', 'neon'] }),
+    shader: NEON_HAZE, flow: 0.30, rate: 0.06, tags: ['youth', 'electric', 'neon'] }),
   liquid({ id: 311, name: 'Prayer Cloud Wash', slug: 'prayer-cloud-wash', palette: 78,
-    shader: PRAYER_CLOUD_WASH, flow: 0.10, breath: 0.32, rate: 0.015,
-    tags: ['prayer', 'communion', 'calm'] }),
+    shader: PRAYER_CLOUD_WASH, flow: 0.10, breath: 0.32, rate: 0.015, version: 2, tags: ['prayer', 'communion', 'calm'] }),
   liquid({ id: 312, name: 'Spectrum Melt', slug: 'spectrum-melt', palette: 72,
-    clouds: 9, radius: 0.66, elongation: 1, tilt: 0, layout: 0.8, warp: 0.16,
-    anchor: `anchor=vec2(0.75*cos(a),0.43*sin(a));
-    if(i==8) anchor=vec2(0.14*sin(t*wind+seed),0.12*cos(t*osc+seed));`,
-    tags: ['spectrum', 'four-corner', 'modern'] }),
+    shader: SPECTRUM, tags: ['spectrum', 'four-corner', 'modern'] }),
 ]);

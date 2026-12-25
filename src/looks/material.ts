@@ -1,247 +1,162 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
-
-/**
- * Family IV — Material. Surfaces, print and texture: the handmade register.
- * The material barely moves and the light across it moves. Texture is felt,
- * not seen. Everything pixel-scaled follows L10 (sizes in output pixels via
- * u_pxScale / u_outputRes, with 8 px floors, 12 px in camera-safe mode).
- */
-
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import { RADIANCE } from './radiance.js';
 
-// ---------------------------------------------------------------------------
-// 8 · Linen
-// ---------------------------------------------------------------------------
-
-const LINEN_SOURCE = glsl`
-  // Linen — woven cloth under a slowly travelling soft light. The cloth never moves.
-  // u_p.x light path (O-channel amplitude)  u_p.y weave pitch (fraction of short side)
-  // u_p.z weave strength  u_p.w light size
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float path = u_p.x;
-    float minPitch = mix(8.0, 12.0, step(0.5, u_cameraSafe));
-    float pitchOut = max(u_p.y / wfDensity() * min(u_outputRes.x, u_outputRes.y), minPitch);
-    float weaveAmt = u_p.z * min(1.8,wfDensity());
-    float lightSize = u_p.w;
-
-    // Weave in output pixels (L10). Threads wander slightly (static noise).
-    vec2 op = fragNorm * u_outputRes;
-    vec2 w = op / pitchOut;
-    float wobX = pnoise(vec2(w.y * 0.035, w.x * 0.004), 0.0, 0.0, u_seed.xy);
-    float wobY = pnoise(vec2(w.x * 0.035, w.y * 0.004), 0.0, 0.0, u_seed.zw);
-    w += 0.18 * vec2(wobX, wobY);
-    float sx = sin(3.14159265 * w.x);
-    float sy = sin(3.14159265 * w.y);
-    // Plain weave: over/under alternates each thread; thread bodies brighter than gaps.
-    float over = 0.5 + 0.5 * sx * sy;
-    float body = mix(abs(sy), abs(sx), over);
-    float weave = body * 2.0 - 1.0;
-    // Slubs: per-thread thickness variation.
-    float slub = hash12(vec2(floor(w.x), 7.0) + u_seed.xy) + hash12(vec2(11.0, floor(w.y)) + u_seed.zw) - 1.0;
-    // Fade texture where the preview cannot resolve it (Loupe shows the truth).
-    float pitchRender = pitchOut / max(u_pxScale, 1e-3);
-    float resolve = smoothstep(2.2, 4.0, pitchRender) * (1.0 - 0.4 * step(0.5, u_cameraSafe));
-    float tex = resolve * weaveAmt * (0.05 * weave + 0.02 * slub);
-
-    // Static drape: soft folds as a height field (the cloth never moves).
-    vec2 dq = uv * vec2(0.6, 0.38) + vec2(4.0, 1.0);
-    float d0 = pnoise(dq, 0.0, 0.0, u_seed.yx);
-    float dX = pnoise(dq + vec2(0.01, 0.0), 0.0, 0.0, u_seed.yx);
-    float dY = pnoise(dq + vec2(0.0, 0.01), 0.0, 0.0, u_seed.yx);
-    vec2 dg = vec2(dX - d0, dY - d0) / 0.01;
-    float drape = clamp(1.0 + 0.16 * dot(dg, vec2(-0.6, 0.45)), 0.72, 1.28);
-
-    // Window light: soft slanted shafts falling across the cloth, travelling on
-    // closed O-channel paths. Ultrawide gets more windows, not a wider one.
-    float n = clamp(floor(view.x / 1.8 + 0.5), 1.0, 3.0);
-    vec2 across = normalize(vec2(0.84, -0.54));
-    vec2 along = vec2(-across.y, across.x);
-    float light = 0.0;
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      if (fi >= n) break;
-      float ph = 6.2831853 * hash12(vec2(fi + 0.5, u_seed.w + 1.0));
-      vec2 base = vec2(-0.5 * view.x + (fi + 0.5) * view.x / n, 0.04 * view.y);
-      vec2 c = base + path * vec2(0.36 * sin(u_osc * u_theta + ph), 0.1 * cos(u_osc * u_theta + ph));
-      vec2 rel = uv - c;
-      float a = dot(rel, across) / (lightSize * 0.42);
-      float b = dot(rel, along) / (lightSize * 1.5);
-      light += exp(-a * a - b * b);
-    }
-
-    float t = (0.026 + 0.41 * light) * drape;
-    t = clamp(t, 0.0, 1.0);
-    vec3 col = samplePalette(t);
-    return (col * (1.0 + tex)) * wfLayer;
+// Pigment has a lower diffuse white than an emissive surface. Compress
+// the highlights of the paper and fabric where white type needs contrast.
+const MATTE = RADIANCE + glsl`
+  vec3 matte(vec3 c,vec2 fn){
+    float y=luma709(c);
+    float excess=max(0.0,y-0.112);
+    float span=0.077+0.51*smoothstep(0.26,0.5,abs(fn.y-0.5));
+    return c*(1.0-excess*excess/((span+excess)*max(y,0.0001)));
   }
 `;
 
-// ---------------------------------------------------------------------------
-// 9 · Riso
-// ---------------------------------------------------------------------------
-
-const RISO_SOURCE = glsl`
-  // Riso — two-ink risograph overprint on a dark stock: two large soft shapes,
-  // misregistered, with ink grain anchored to the paper.
-  // u_p.x shape scale  u_p.y misregistration (output px, 2..4)
-  // u_p.z living grain (G-channel)  u_p.w ink coverage
-  float riso_vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 s = f * f * (3.0 - 2.0 * f);
-    float a = hash12(i);
-    float b = hash12(i + vec2(1.0, 0.0));
-    float c = hash12(i + vec2(0.0, 1.0));
-    float d = hash12(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float scale = u_p.x;
-    float misPx = u_p.y;
-    float living = u_p.z;
-    float coverage = u_p.w;
-    float uvPerOutPx = 1.0 / (u_pxScale * min(u_resolution.x, u_resolution.y));
-
-    // W-channel drift: each ink travels a small anchored circle, opposite ways.
-    float ang = 6.2831853 * u_wind * u_phase;
-    vec2 dA = 0.1 * vec2(cos(ang) - 1.0, sin(ang));
-    vec2 dB = 0.1 * vec2(cos(ang) - 1.0, -sin(ang));
-    vec2 mis = misPx * uvPerOutPx * vec2(1.0, -0.6);
-    float soft = 0.03 + 0.02 * step(0.5, u_cameraSafe);
-
-    // Composed, not left to chance: one pair of shapes per ~1.7 short sides of
-    // width, each an organic blob (SDF circle deformed by slow E-channel noise).
-    float n = clamp(floor(view.x / 1.7 + 0.5), 1.0, 4.0);
-    float grow = mix(0.7, 1.2, coverage) * scale;
-    float sdA = 1e3;
-    float sdB = 1e3;
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      if (fi >= n) break;
-      vec2 rnd = hash22(vec2(fi + 5.5, u_seed.x + 0.25));
-      float cx = -0.5 * view.x + (fi + 0.5) * view.x / n;
-      // The pair straddles the lyric band: one ink low-left, one high-right.
-      vec2 ca = vec2(cx - 0.24 + 0.16 * (rnd.x - 0.5), -0.24 * view.y + 0.1 * (rnd.y - 0.5));
-      vec2 cb = vec2(cx + 0.26 - 0.16 * (rnd.y - 0.5), 0.2 * view.y - 0.1 * (rnd.x - 0.5));
-      vec2 pa = uv + dA;
-      vec2 pb = uv + dB + mis;
-      float wa = pfbm(pa * 1.1 + vec2(fi * 3.7, 0.0), u_theta, u_R, 2, 1.1, u_seed.xy);
-      float wb = pfbm(pb * 1.1 + vec2(fi * 3.7, 5.0), u_theta, u_R, 2, 1.1, u_seed.zw);
-      vec2 ea = (pa - ca) / vec2(1.25, 0.9);
-      vec2 eb = (pb - cb) / vec2(1.0, 1.15);
-      sdA = min(sdA, length(ea) - 0.3 * grow + 0.16 * wa);
-      sdB = min(sdB, length(eb) - 0.27 * grow + 0.16 * wb);
+// A swaying olive branch used as a gobo. Each leaf joins the curved stem
+// at a seeded distance and twists by a different amount as the wind passes.
+const OLIVE = MATTE + glsl`
+  float olive(vec2 p,float t,float blur,float seed){
+    float flex=0.182+0.086*sin(t+seed);
+    float stem=p.x-0.19*p.y+flex*p.y*p.y;
+    float mask=(1.0-smoothstep(0.62,0.71,p.y))*bell(stem/(0.006+blur))*0.76;
+    for(int i=0;i<13;i++){
+      float k=float(i);
+      float side=i%2==0?-1.0:1.0;
+      float y=k*0.061-0.12;
+      float r=hash12(vec2(seed,k));
+      vec2 v=p-vec2(0.19*y-flex*y*y,y);
+      v=turn(side*(0.39+0.75*r+0.162*sin(t+2.95*r+1.65*y)))*v;
+      float size=0.18+0.16*r-0.136*y;
+      float a=v.y/size;
+      float width=(0.023+0.029*r)*(0.87+0.12*sin(2.0*t+4.3*k));
+      float edge=abs(v.x-0.024*side*a*(1.0-a))-width*(1.0-abs(2.0*a-1.0)*abs(2.0*a-1.0));
+      mask=max(mask,1.0-smoothstep(-blur,blur,max(edge,abs(v.y-size*0.5)-0.5*size)));
     }
-    float cA = 1.0 - smoothstep(-soft, soft, sdA);
-    float cB = 1.0 - smoothstep(-soft, soft, sdB);
-
-    // Ink grain in output px (>= 8 px; 12 px camera-safe), anchored to the paper.
-    float grainPx = mix(8.0, 12.0, step(0.5, u_cameraSafe));
-    vec2 gp = fragNorm * u_outputRes / grainPx;
-    float g = riso_vnoise(gp + u_seed.zw);
-    // Optional G-channel "living grain": reseeded by frame index, frozen at speed 0.
-    vec2 jitter = hash22(vec2(u_frameIndex * 0.6180339, 3.3)) * 61.0;
-    float g2 = riso_vnoise(gp + jitter);
-    g = mix(g, g2, living);
-    float resolve = smoothstep(2.0, 4.0, grainPx / max(u_pxScale, 1e-3));
-    float densA = 1.0 - resolve * 0.22 * g;
-    float densB = 1.0 - resolve * 0.22 * (1.0 - g);
-    cA *= densA;
-    cB *= densB;
-
-    vec3 paper = u_pal[0];
-    vec3 inkA = samplePalette(0.62) * 0.5;
-    vec3 inkB = samplePalette(0.86) * 0.29;
-    // Overprint: where both inks land, the mix reads darker and denser, as in riso.
-    vec3 both = sqrt(inkA * inkB) * 0.78;
-    vec3 col = paper * (1.0 - cA) * (1.0 - cB)
-             + inkA * cA * (1.0 - cB)
-             + inkB * cB * (1.0 - cA)
-             + both * cA * cB;
-    return (col) * wfLayer;
+    return mask;
   }
 `;
 
-// ---------------------------------------------------------------------------
-// 10 · Plaster
-// ---------------------------------------------------------------------------
-
-const PLASTER_SOURCE = glsl`
-  // Plaster — a limewash sanctuary wall raked by moving light. The quietest Look.
-  // u_p.x light angle (0 grazing .. 1 frontal)  u_p.y mottle
-  // u_p.z light width  u_p.w surface relief
-  float plaster_relief(vec2 p, float fine) {
-    float h = 0.7 * pnoise(p * vec2(4.5, 6.0), 0.0, 0.0, u_seed.xy);
-    h += 0.3 * fine * pnoise(p * vec2(11.0, 13.0), 0.0, 0.0, u_seed.zw);
-    return h;
+const LINEN_SOURCE = OLIVE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=u_osc*u_theta;
+    float aspect=u_resolution.x/u_resolution.y;
+    vec2 m=orbit(t)*u_p.x;
+    vec2 q=turn(-0.38)*(p-0.117*m);
+    float pool=spot(q*vec2(0.82,0.94)/u_p.w);
+    float jamb=abs(q.x-0.23+0.08*sin(t));
+    float light=0.16+0.84*smoothstep(0.002,0.078,min(jamb,abs(q.y-0.175)));
+    float shadow=olive(turn(0.69)*(p+vec2(0.51*aspect,0.17)-0.063*m),t,0.032,u_seed.w);
+    shadow=max(shadow,olive(turn(-0.46)*(p-vec2(0.43*aspect,-0.51)+0.042*m),t,0.016,u_seed.z));
+    vec2 st=p*vec2(5.4,4.3)*(0.64+0.72*u_complexity)+u_seed.xy;
+    float fold=brush(st+0.34*brush(1.6*st));
+    float crinkle=brush(st*vec2(1.91,12.3)+fold)*0.18;
+    // Two interwoven thread directions at a fixed pitch in output space.
+    float safe=u_cameraSafe;
+    float pitch=max(u_p.y*min(u_outputRes.x,u_outputRes.y)/wfDensity(),mix(8.0,12.0,safe));
+    float resolve=smoothstep(2.8,6.0,pitch/u_pxScale);
+    vec2 weave=fn*u_outputRes/pitch+0.26*fold;
+    vec2 warp=cos(TAU*weave+0.32*brush(weave*0.77));
+    float crossWeave=sin(PI*weave.x)*sin(PI*weave.y);
+    float threads=mix(warp.x,warp.y,0.5+0.5*crossWeave)+0.26*min(warp.x,warp.y);
+    float fleck=brush(st*54.0);
+    float tooth=(0.19*threads*resolve+0.15*fleck)*(1.0-0.44*safe);
+    vec3 base=mix(gel(u_pal[1]),gel(u_pal[2]),0.42+0.24*fold);
+    vec3 c=base*(0.066+0.13*pool);
+    c+=(0.15*gel(u_pal[2])+0.24*u_pal[3])*light*(0.34+0.71*pool);
+    c*=1.0-0.74*shadow;
+    c*=exp2(0.87*fold+crinkle+tooth*u_p.z);
+    return matte(u_pal[0]+balanceGel(c,base,fn)*diffuseKey(fn),fn);
   }
+`;
 
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float rake = u_p.x;
-    float mottle = u_p.y;
-    float width = u_p.z;
-    float relief = u_p.w * wfDensity();
-
-    // Mottled limewash albedo, about +-5% (static).
-    float m = 0.6 * pnoise(uv * 1.4, 0.0, 0.0, u_seed.yx) + 0.4 * pnoise(uv * 3.3, 0.0, 0.0, u_seed.wz);
-    float albedo = 1.0 + 0.14 * mottle * m;
-
-    // Micro-normal from static relief; the finer octave drops in camera-safe mode.
-    float fine = 1.0 - step(0.5, u_cameraSafe);
-    float e = 0.004;
-    float h0 = plaster_relief(uv, fine);
-    float hx = plaster_relief(uv + vec2(e, 0.0), fine);
-    float hy = plaster_relief(uv + vec2(0.0, e), fine);
-    vec3 n = normalize(vec3(-(hx - h0) / e * 0.03 * relief, -(hy - h0) / e * 0.03 * relief, 1.0));
-
-    // Raking light on a W-channel wrap: one light per ~2 short sides of width,
-    // each image of the wrap summed so the seam is smooth (closes exactly).
-    float nL = max(1.0, floor(view.x / 2.0 + 0.5));
-    float P = (view.x + 1.3) / nL;
-    // A constant-speed closed light orbit has no truncated wrap images or
-    // one-dimensional turning-point speed change at the cut.
-    float orbit = 0.22 * min(P, view.y);
-    float angle = TAU * u_wind * u_phase + 0.7;
-    float lx0 = -0.5 * view.x - 0.65 + 0.5 * P + orbit * cos(angle);
-    float elev = mix(0.1, 0.75, rake);
-    float lightY = 0.18 * view.y + orbit * sin(angle);
-    float illum = 0.0;
-    for (int k = -1; k < 5; k++) {
-      float fk = float(k);
-      if (fk > nL) break;
-      float lx = lx0 + fk * P;
-      float dx = (uv.x - lx) / width;
-      float dy = (uv.y - lightY) / 1.25;
-      float g = exp(-dx * dx - dy * dy);
-      vec3 L = normalize(vec3(lx - uv.x, lightY - uv.y + 0.2, elev));
-      float lam = max(dot(n, L), 0.0);
-      // Flat-wall reference so relief reads as texture, not as overall dimming.
-      float lam0 = max(L.z, 0.05);
-      illum += g * (0.55 + 0.45 * lam / max(lam0, 0.35));
+// Separate spot-colour plates move by a few output pixels. The printed
+// halftone disappears into its mean ink coverage when a dot is subpixel.
+const RISO_SOURCE = MATTE + glsl`
+  float ink(vec2 p,float tone,float angle,float pitch) {
+    float cover=sqrt(tone/PI);
+    vec2 dots=fract(turn(angle)*p/pitch)-0.5;
+    float aa=u_pxScale/pitch;
+    float mask=1.0-smoothstep(cover-aa,cover+aa,length(dots));
+    return mix(tone,mask,smoothstep(2.4,5.8,pitch/u_pxScale));
+  }
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float aa=1.2/u_resolution.y;
+    vec2 printPos=fn*u_outputRes;
+    float paper=brush(p*137.0+u_seed.yz);
+    float grain=grainField(p,883.0);
+    float pitch=mix(8.0,12.0,u_cameraSafe)*(1.58-0.55*u_complexity);
+    vec2 registerShift=u_p.y*vec2(1.0,-0.55)/u_outputRes.y;
+    vec2 q=(p-vec2(0.248*u_resolution.x/u_resolution.y,0.183))/u_p.x;
+    q-=vec2(0.081*sin(t),0.047*cos(t))+0.031*m;
+    float rough=0.0024*paper;
+    float disc=length(q)+rough;
+    float body=1.0-smoothstep(0.193-aa,0.193+aa,disc);
+    float rim=bell((length(q+registerShift)-0.198)/(0.002+aa));
+    float screen=ink(printPos,0.37,0.261,pitch);
+    vec3 dark=gel(u_pal[1]),rust=gel(u_pal[2]),gold=gel(u_pal[3]);
+    float cloud=brush(p*vec2(2.1,31.0)+0.12*m+u_seed.zy);
+    vec3 c=mix(dark*0.112,rust*0.419,smoothstep(-0.14,0.46,p.y+0.137*cloud));
+    c*=0.99+0.17*screen+0.103*paper;
+    c+=rust*(0.21*rim+0.081*bell((disc-0.212)*24.0));
+    c=mix(c,gold*(0.58-0.17*screen),body);
+    for(int i=0;i<6;i++){
+      float k=float(i);
+      float h=0.031-0.091*k;
+      float a=sin(1.48*k+u_seed.y);
+      float x=(p.x+0.022*(1.0+k)*sin(t+k))/u_p.x;
+      h+=0.132*sin(3.3*x+1.16*k)+0.09*a+0.042*brush(vec2(6.4*x,k+0.32));
+      h+=rough+0.103*(u_p.w-0.28);
+      float fill=1.0-smoothstep(h-aa,h+aa,p.y);
+      float second=1.0-smoothstep(h-aa,h+aa,p.y+registerShift.y+registerShift.x*a);
+      float stipple=ink(printPos+vec2(4.3,k),0.24+0.21*u_p.w,0.51*k,pitch);
+      vec3 pigment=mix(rust,dark,0.18+0.146*k);
+      pigment*=0.31-0.048*k;
+      c=mix(c,pigment*(0.78+0.38*stipple),fill);
+      c+=rust*max(0.0,second-fill)*0.196;
     }
+    float speck=grainField(p+0.023*orbit(t),612.0);
+    c*=1.0+(0.175*paper+0.21*mix(grain,speck,u_p.z))*(1.0-0.53*u_cameraSafe);
+    return matte(u_pal[0]+balanceGel(c,rust,fn)*diffuseKey(fn),fn);
+  }
+`;
 
-    float t = (0.028 + 0.25 * illum) * albedo;
-    t = clamp(t, 0.0, 1.0);
-    t = t * (1.0 - 0.15 * t);
-    return (samplePalette(t)) * wfLayer;
+// Limewashed plaster with a moving arch of afternoon light. Relief is a
+// finite difference of the same height field that breaks up the paint.
+const PLASTER_SOURCE = OLIVE + glsl`
+  float plaster(vec2 p){
+    return billow(p)*0.65+0.31*brush(p*9.4)+0.16*brush(p*32.6);
+  }
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float t=TAU*drift();
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(t);
+    float aspect=u_resolution.x/u_resolution.y;
+    vec2 q=p-vec2(0.196*aspect+0.25*m.x,0.09+0.044*m.y);
+    q.x-=q.y*(0.78-0.61*u_p.x);
+    float arch=length(vec2(q.x,max(0.0,q.y)))-0.67*u_p.z;
+    float softness=0.014+0.026*smoothstep(-0.22,0.47,q.x);
+    float shadow=olive(turn(-0.56)*(p-vec2(0.43*aspect,-0.44)-0.063*m),t,0.029,u_seed.z);
+    float light=1.0-smoothstep(-softness,softness,arch);
+    light*=smoothstep(0.006,0.049,min(abs(q.x-0.115),abs(q.y+0.09)));
+    light*=1.0-0.87*shadow;
+    vec2 st=p*(3.67+2.36*u_complexity)+u_seed.zw;
+    float h=plaster(st);
+    float relief=h-plaster(st+vec2(0.018,0.007+0.013*u_p.x));
+    float tooth=brush(st*66.0);
+    vec3 body=gel(u_pal[1]),wall=gel(u_pal[2]),cream=gel(u_pal[3]);
+    vec3 paint=mix(body,wall,clamp(0.54+0.58*h*u_p.y,0.0,1.0));
+    vec3 c=paint*(0.061+0.13*bell(1.6*arch));
+    c+=mix(wall,cream,0.68)*light*(0.352+0.21*u_p.x);
+    c*=exp2(h*0.83*u_p.y+(1.72*relief+0.27*tooth)*u_p.w*(1.0-0.36*u_cameraSafe));
+    c*=diffuseKey(fn)+0.39*smoothstep(0.24,0.50,abs(p.y));
+    return matte(u_pal[0]+balanceGel(c,paint,fn),fn);
   }
 `;
 
@@ -251,7 +166,7 @@ export const MATERIAL_LOOKS: readonly LookManifest[] = [
     slug: 'linen',
     name: 'Linen',
     family: 'material',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['O'],
     nativeRate: 0,
@@ -277,7 +192,7 @@ export const MATERIAL_LOOKS: readonly LookManifest[] = [
     slug: 'riso',
     name: 'Riso',
     family: 'material',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'W', 'G'],
     nativeRate: 0.1,
@@ -303,7 +218,7 @@ export const MATERIAL_LOOKS: readonly LookManifest[] = [
     slug: 'plaster',
     name: 'Plaster',
     family: 'material',
-    version: 2,
+    version: 3,
     composition: 'field',
     channels: ['W'],
     nativeRate: 0,

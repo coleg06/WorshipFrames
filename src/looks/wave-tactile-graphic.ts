@@ -1,682 +1,489 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
-import { floatToQuant } from '../types.js';
-import type { LookManifest, ParamSpec, ProvenanceRecord } from '../types.js';
-
-/**
- * Wave 6: tactile art, printmaking, luxury materials and bold graphic looks.
- * IDs 85 through 100 are permanent; array position is never serialized.
- *
- * Every Look shares one stage contract with the modern wave:
- *  - Time enters only through integer Fourier harmonics (u_wind, u_osc) or the
- *    anchored torus radius (u_R). u_phase = 0 and u_phase = 1 are identical.
- *  - u_speed == 0 collapses theta, wind, osc and R to zero, so the frame is an
- *    exact still no matter what the host passes for the loop uniforms.
- *  - A smooth high-order Oklab shoulder keeps the middle of the frame dark
- *    (a per-Look ceiling around L 0.30-0.36) and only lets highlights climb in
- *    the top and bottom bands, and a final luma soft-clip bounds Y below 0.10
- *    so white lyrics always read at 7:1 or better, whatever palette is chosen.
- *  - Fine texture (threads, dots, tiles, streaks) is guarded in OUTPUT pixels
- *    and fades to a flat tone before it can alias or moire.
- */
-
-const BEAM_SHADER_PROVENANCE: ProvenanceRecord = Object.freeze({
-  author: 'Beam Networks',
-  license: 'Apache-2.0',
-  origin: 'original',
-});
-
-function param(
-  key: string,
-  label: string,
-  min: number,
-  max: number,
-  defaultValue: number,
-  primary: boolean,
-  extra: { unit?: string; integer?: boolean } = {},
-): ParamSpec {
-  return Object.freeze({
-    key,
-    label,
-    min,
-    max,
-    defaultQuant: floatToQuant(defaultValue, min, max),
-    primary,
-    ...(extra.unit !== undefined ? { unit: extra.unit } : {}),
-    ...(extra.integer !== undefined ? { integer: extra.integer } : {}),
-  });
-}
-
-/** Strips leading indentation so shader sources read cleanly in compile logs. */
-function glsl(strings: TemplateStringsArray): string {
-  const raw = strings.raw.join('');
-  const lines = raw.replace(/^\n/, '').split('\n');
-  const indents = lines.filter((l) => l.trim().length > 0).map((l) => /^ */.exec(l)![0].length);
-  const cut = indents.length ? Math.min(...indents) : 0;
-  return lines.map((l) => l.slice(cut)).join('\n').trimEnd() + '\n';
-}
-
-/**
- * Shared prelude. `center` and `edge` are the Oklab lightness ceilings for the
- * middle of the frame and for the top/bottom bands; `wfX_` becomes `wf<id>_`.
- */
-function tactileSource(id: number, center: number, edge: number, source: string): string {
-  const prelude = `
-float wfX_theta() { return u_speed == 0.0 ? 0.0 : u_theta; }
-float wfX_wind() { return u_speed == 0.0 ? 0.0 : u_wind; }
-float wfX_osc() { return u_speed == 0.0 ? 0.0 : u_osc; }
-float wfX_radius() { return u_speed == 0.0 ? 0.0 : u_R; }
-float wfX_px() { return 1.0 / max(u_pxScale * min(u_resolution.x, u_resolution.y), 1.0); }
-float wfX_aa() { return wfX_px() * mix(1.0, 1.8, u_cameraSafe); }
-vec2 wfX_view() { return u_resolution / min(u_resolution.x, u_resolution.y); }
-vec3 wfX_color(vec3 c, vec2 fn) {
-  vec3 lab = linearToOklab(max(c, vec3(0.0)));
-  float edge = smoothstep(0.35, 0.49, abs(fn.y - 0.5));
-  float ceiling = mix(${center.toFixed(3)}, ${edge.toFixed(3)}, edge);
-  float inputL = max(lab.x, 0.0);
-  float L = inputL / pow(1.0 + pow(inputL / ceiling, 8.0), 0.125);
-  lab *= L / max(lab.x, 0.00001);
-  c = max(oklabToLinear(lab), vec3(0.0));
-  return c / (1.0 + luma709(c) / 0.1);
-}
-vec3 wfX_ink(float t, float k, vec2 fn) {
-  return wfX_color(samplePalette(clamp(t, 0.0, 1.0)) * max(k, 0.0), fn);
-}
-`;
-  return (prelude + source).replace(/wfX_/g, `wf${id}_`);
-}
+import { INLAY } from './inlay.js';
+import { GOLD_KINTSUGI_SOURCE } from './kintsugi.js';
+import { STARS } from './cosmos.js';
+import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
+import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import type { LookManifest } from '../types.js';
 
 /* ------------------------------------------------------------------ 85 */
-const WOVEN_TAPESTRY_SOURCE = tactileSource(85, 0.32, 0.52, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float px = wfX_px();
-    float pitch = max(u_p.x / wfDensity(), 7.0 * px * mix(1.0, 1.5, u_cameraSafe));
-    vec2 q = uv / pitch + u_seed.xy * 0.5;
-    vec2 iq = floor(q);
-    vec2 fq = fract(q);
-    // Plain weave: warp is over where the cell parity is even, weft otherwise.
-    float over = mod(iq.x + iq.y, 2.0);
-    float sx = sin(PI * fq.x), sy = sin(PI * fq.y);
-    float cx = cos(PI * fq.x), cy = cos(PI * fq.y);
-    float h;
-    vec2 g;
-    if (over < 0.5) {
-      h = sx * (0.45 + 0.55 * sy);
-      g = vec2(cx * (0.45 + 0.55 * sy), sx * 0.55 * cy);
-    } else {
-      h = sy * (0.45 + 0.55 * sx);
-      g = vec2(0.55 * sy * cx, cy * (0.45 + 0.55 * sx));
-    }
-    // A raking lamp circles the cloth; the thread relief never moves.
-    float a = wfX_wind() * wfX_theta() + 0.9;
-    vec2 L = vec2(cos(a), sin(a));
-    float resolve = smoothstep(4.0, 9.0, pitch / px);
-    float shade = clamp(0.30 + resolve * u_p.y * (0.45 * h + 0.40 * dot(g, L)), 0.03, 1.3);
-    float jit = hash12(vec2(over < 0.5 ? iq.x : iq.y + 311.0, over));
-    // Dyed diamond bands, the way a tapestry carries its pattern.
-    vec2 m = uv / (0.5 * view);
-    float d = 0.5 * (abs(m.x) + abs(m.y));
-    float bands = mix(1.5, 4.5, u_complexity);
-    float band = smoothstep(0.30, 0.70, 0.5 + 0.5 * cos(TAU * d * bands));
-    float dye = mix(0.5, band, u_p.z);
-    vec2 sc = vec2(0.45 * view.x * cos(a - 0.9), 0.30 * sin(a - 0.9));
-    vec2 ds = (uv - sc) / vec2(0.8, 0.55);
-    float sweep = exp(-dot(ds, ds));
-    float k = (0.10 + 0.18 * jit) * shade * (0.45 + 0.9 * sweep) * (0.7 + 0.6 * dye);
-    return wfX_ink(0.40 + 0.38 * dye + 0.05 * jit, k, fn);
+const WOVEN_TAPESTRY_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 v=turn(0.32)*p;
+    float fold=sin(v.x*6.4+v.y*1.1+t)+0.24*cos(9.46*v.y-t);
+    v.x+=0.042*fold;
+    float pitch=u_p.x*(1.17-0.39*u_complexity);
+    vec2 q=v/pitch+u_seed.xy+0.41*orbit(t);
+    vec2 tile=floor(q);
+    vec2 d=2.0*fract(q)-1.0;
+    float under=mod(tile.x+tile.y,2.0);
+    vec2 local=mix(d,d.yx,under);
+    float aa=opticalPixel()/pitch;
+    float visible=1.0-smoothstep(0.26,1.0,aa);
+    float gap=1.0-smoothstep(0.67-aa,0.98+aa,abs(local.x));
+    float twist=0.63+0.37*bell((local.x+0.28)*2.6);
+    float yarn=brush(vec2(local.x*2.41+tile.x+u_seed.x,local.y*0.28+tile.y));
+    float nap=0.71+0.23*cos(2.63*local.y)+0.19*yarn;
+    float motif=sin(13.41*v.x-2.81*v.y+u_seed.w)+0.76*cos(14.71*v.y+2.41*v.x);
+    float key=bell((v.x+0.47*cos(t+0.84*v.y))*3.18);
+    float dyeMix=0.36+0.34*u_p.z*motif+0.29*under*visible;
+    vec3 fibre=dye(gel(u_pal[1]),gel(u_pal[2]),dyeMix);
+    vec3 c=fibre*(0.082+0.12*key)*(1.0+0.33*fold);
+    c*=mix(0.81,0.27+1.24*gap*nap*twist,u_p.y*visible);
+    c+=gel(u_pal[3])*key*visible*0.081*bell(local.x*3.4)*gap;
+    return u_pal[0]+exposeLight(c,fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 86 */
-const WOODBLOCK_WAVES_SOURCE = tactileSource(86, 0.32, 0.54, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float px = wfX_px();
-    float cell = max(u_p.x / wfDensity(), 24.0 * px);
-    float flow = wfX_wind() * wfX_theta() / TAU;
-    // Seigaiha scales: centers 2 apart, rows 1 apart, odd rows offset by 1.
-    // The scroll is exactly one center spacing per winding, so it closes.
-    vec2 p = uv / cell + vec2(2.0 * flow, 0.0) + u_seed.xy * 0.25;
-    float j0 = floor(p.y);
-    vec2 cA = vec2(2.0 * floor((p.x - mod(j0, 2.0)) * 0.5 + 0.5) + mod(j0, 2.0), j0);
-    float j1 = j0 + 1.0;
-    vec2 cB = vec2(2.0 * floor((p.x - mod(j1, 2.0)) * 0.5 + 0.5) + mod(j1, 2.0), j1);
-    float dA = length(p - cA);
-    bool useA = dA < 1.0;
-    vec2 c = useA ? cA : cB;
-    float d = useA ? dA : length(p - cB);
-    float rowId = c.y;
-    float ink = max(u_p.z, 0.004);
-    float aa = px / cell * mix(1.1, 1.9, u_cameraSafe);
-    float rings = floor(mix(2.0, 4.5, u_complexity) + 0.5);
-    float resolve = smoothstep(14.0, 30.0, cell / px);
-    // Flowing tonal rings; the keylines stay fixed on the block.
-    float fill = 0.5 + 0.5 * cos(TAU * (d * rings - flow));
-    float keyPos = abs(fract(d * rings + 0.5) - 0.5) / rings;
-    float keyline = (1.0 - smoothstep(ink * 0.5, ink * 0.5 + aa, keyPos)) * resolve * 0.55;
-    float outline = smoothstep(1.0 - ink - aa, 1.0 - ink, d);
-    float crest = exp(-pow((d - 0.9) / 0.07, 2.0)) * smoothstep(-0.1, 0.6, p.y - c.y);
-    float tint = hash12(vec2(rowId, 7.0));
-    float hz = 0.40 + 0.60 * exp(-pow((fn.y - 0.60) / 0.32, 2.0));
-    float k = (0.025 + 0.17 * u_p.y * fill * (0.65 + 0.35 * tint)) * (1.0 - 0.80 * max(outline, keyline)) * hz;
-    k += 0.24 * crest * resolve * hz;
-    return wfX_ink(0.42 + 0.30 * fill + 0.22 * crest, k, fn);
+const WOODBLOCK_WAVES_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift(),aa=opticalPixel();
+    vec2 q=p/u_p.x+u_seed.xy;
+    float swell=sin(3.1*p.x+t)+0.32*sin(7.21*p.x-t);
+    q.y+=u_p.y*0.52*swell;
+    q.x+=0.43*cos(t+1.23*p.y);
+    vec3 ink=gel(u_pal[1]),ocean=gel(u_pal[2]),paper=gel(u_pal[3]);
+    vec3 c=ink*0.041;
+    float px=aa/u_p.x;
+    float n=3.0+floor(u_complexity*4.0);
+    for(int i=1;i>=-1;i--){
+      float row=floor(q.y)+float(i);
+      float x=q.x+mod(row,2.0)*0.91;
+      float h=hash12(vec2(floor(x*0.5),row));
+      vec2 d=vec2(mod(x,2.0)-1.0,q.y-row);
+      float r=length(d*vec2(1.0,0.67));
+      float visible=(1.0-smoothstep(1.0-px,1.0+px,r))*smoothstep(-0.26,0.0,d.y);
+      float ring=abs(fract(r*n+0.082*swell)-0.5)/n;
+      float cut=1.0-smoothstep(u_p.z*0.47-px,u_p.z*0.47+px,ring);
+      cut=mix(cut,u_p.z*n, smoothstep(0.09,0.69,px*n));
+      float rim=1.0-smoothstep(0.0,0.071+px,1.0-r);
+      vec3 pigment=mix(ink,ocean,0.32+0.59*h)*(0.024+0.138*r);
+      c=mix(c,pigment+paper*(0.086*cut+0.23*rim),visible);
+    }
+    float pulp=grainField(p,381.42)+brush(vec2(237.1*p.x,18.31*p.y));
+    return u_pal[0]+exposeLight(c*(0.89+0.22*pulp),fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 87 */
-const IMPASTO_DRIFT_SOURCE = tactileSource(87, 0.33, 0.54, glsl`
-  float wfX_paint(vec2 uv, float th, float R) {
-    vec2 p = uv * u_p.x;
-    // A static flow field bends every dab; the paint body itself drifts on the torus.
-    vec2 flow = vec2(pnoise(p * 0.55 + 4.0, 0.0, 0.0, u_seed.xy), pnoise(p * 0.55 + 11.0, 0.0, 0.0, u_seed.zw));
-    vec2 sp = vec2(p.x * 0.70, p.y * 1.45) + 1.9 * flow + vec2(3.1, 7.7);
-    float body = pfbm(sp, th, R, 3, 1.1, u_seed.xy);
-    // Ridged crowns where loaded brushes lift off the canvas.
-    float crown = 1.0 - abs(body * 3.2);
-    float bristle = pnoise(vec2(sp.x * 0.9, sp.y * 8.0), 0.0, 0.0, u_seed.zw);
-    return 0.9 * body + 0.22 * crown + 0.20 * bristle * smoothstep(0.1, 0.8, u_complexity + 0.25);
+const IMPASTO_DRIFT_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec2 p=framePoint(fn);
+    vec2 q=turn(-0.54)*(p+0.041*m)*u_p.x;
+    vec2 st=q+u_seed.wz;
+    float wave=brush(1.63*st+0.34*m)+0.21*brush(3.72*st-0.46*m);
+    float wet=brush(3.34*st+0.72*wave+0.13*orbit(t));
+    float h=q.y+0.33*wave+0.053*wet;
+    float tooth=brush(vec2(st.x*4.63,h*61.7)+u_seed.zy);
+    float fibre=brush(vec2(st.x*2.1,h*213.7))*(1.0-0.6*u_cameraSafe);
+    float peak=sin(h*34.1+2.4*wet+0.54*tooth);
+    float crest=1.0-abs(peak);
+    float thick=u_p.y*(0.29*wave+0.047*crest+0.026*wet+0.005*tooth+0.0012*fibre);
+    vec3 n=normalize(vec3(-u_resolution.y*dFdx(thick),-u_resolution.y*dFdy(thick),2.34));
+    vec3 l=normalize(vec3(0.68*cos(t),0.94,0.62+0.21*sin(t)));
+    float diffuse=0.53+0.46*dot(n,l);
+    float spec=pow(max(0.0,dot(n,normalize(l+vec3(0,0,1)))),12.0);
+    vec3 cold=gel(u_pal[1]),warm=gel(u_pal[2]),tip=gel(u_pal[3]);
+    float pigment=smoothstep(-0.38,0.36,0.72*wave+0.36*wet+0.23*peak);
+    vec3 c=mix(cold,warm,pigment)*(0.022+0.15*diffuse);
+    c*=exp2(0.76*wet+0.24*tooth+0.33*crest);
+    c+=tip*spec*u_p.z*(0.09+0.42*crest)*(0.67+u_complexity);
+    c+=warm*0.052*crest*u_p.y;
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float th = wfX_theta();
-    float R = wfX_radius();
-    float e = 1.6 * wfX_px();
-    float h = wfX_paint(uv, th, R);
-    float hx = wfX_paint(uv + vec2(e, 0.0), th, R);
-    float hy = wfX_paint(uv + vec2(0.0, e), th, R);
-    vec2 gr = vec2(hx - h, hy - h) / e;
-    vec3 n = normalize(vec3(-gr * u_p.y * 0.55, 1.0));
-    float a = wfX_wind() * wfX_theta() + 3.9;
-    vec3 L = normalize(vec3(0.80 * cos(a), 0.60 * sin(a), 0.42));
-    float diffuse = clamp(dot(n, L), 0.0, 1.0);
-    vec3 Hv = normalize(L + vec3(0.0, 0.0, 1.0));
-    float spec = pow(clamp(dot(n, Hv), 0.0, 1.0), 52.0);
-    float pool = pfbm(uv * 0.65 + vec2(9.0, 2.0), th, R, 2, 1.1, u_seed.zw);
-    float k = 0.006 + 0.105 * pow(diffuse, 2.0) * (0.45 + 0.55 * smoothstep(-0.5, 0.5, h)) + u_p.z * 0.70 * spec;
-    return wfX_ink(0.38 + 0.42 * smoothstep(-0.4, 0.4, pool) + 0.12 * spec, k, fn);
-  }
-`);
+`;
 
 /* ------------------------------------------------------------------ 88 */
-const HAMMERED_BRASS_SOURCE = tactileSource(88, 0.42, 0.60, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float px = wfX_px();
-    float cell = max(u_p.x / wfDensity(), 16.0 * px * mix(1.0, 1.4, u_cameraSafe));
-    vec2 p = uv / cell + u_seed.xy * 0.37;
-    vec2 ip = floor(p);
-    vec2 fp = fract(p);
-    float d1 = 9.0, d2 = 9.0;
-    vec2 r1 = vec2(0.0);
-    vec2 id1 = vec2(0.0);
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        vec2 o = hash22(ip + g) * 0.76 + 0.12;
-        vec2 r = g + o - fp;
-        float d = dot(r, r);
-        if (d < d1) { d2 = d1; d1 = d; r1 = r; id1 = ip + g; }
-        else if (d < d2) { d2 = d; }
-      }
-    }
-    d1 = sqrt(d1);
-    d2 = sqrt(d2);
-    float resolve = smoothstep(7.0, 16.0, cell / px);
-    // Each blow is a shallow spherical dent with its own slight tilt.
-    vec2 tilt = (hash22(id1 + 3.1) - 0.5) * 0.7;
-    vec2 fine = sin(TAU * (2.0 * r1 + hash22(id1 + 17.0)));
-    vec2 slope = r1 * 1.5 + tilt + 0.13 * u_complexity * fine * smoothstep(9.0, 16.0, cell / px);
-    vec3 n = normalize(vec3(slope * u_p.y * resolve, 1.0));
-    float a = wfX_wind() * wfX_theta() + 0.7;
-    vec3 L = normalize(vec3(0.62 * cos(a), 0.48 * sin(a) + 0.12, 0.72));
-    vec3 Hv = normalize(L + vec3(0.0, 0.0, 1.0));
-    float diffuse = clamp(dot(n, L), 0.0, 1.0);
-    // Finer hammer marks concentrate the glints as complexity increases.
-    float gloss = mix(45.0, 95.0, hash12(id1 + 5.0)) * mix(0.85, 1.65, u_complexity);
-    float spec = pow(clamp(dot(n, Hv), 0.0, 1.0), gloss);
-    float seam = 1.0 - smoothstep(0.0, 0.16, d2 - d1);
-    float patina = hash12(id1 + 11.0);
-    float k = (0.009 + 0.062 * pow(diffuse, 3.0)) * (1.0 - 0.55 * seam * resolve) + u_p.z * 0.70 * spec;
-    return wfX_ink(0.50 + 0.18 * patina + 0.14 * spec, k, fn);
+const HAMMERED_BRASS_SOURCE = INLAY + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    float scale=(1.52+1.32*u_complexity)/u_p.x;
+    vec2 q=p*scale+u_seed.xw;
+    vec4 tile=tessera(q+0.09*brush(1.33*q),0.81);
+    float shoulder=smoothstep(0.0,0.114,tile.z);
+    float dent=0.73+0.36*tile.w;
+    float grain=grainField(p,318.0);
+    vec2 normal=tile.xy*dent*shoulder*u_p.y+0.023*grain;
+    float sweep=sin(t+1.67*p.y+u_seed.x);
+    float strip=p.x+0.57*sweep+0.21*p.y;
+    float lamp=bell(3.46*(strip-0.23*normal.x-0.41*normal.y));
+    float key=spot((normal+vec2(-0.14,0.21+0.19*cos(t+2.11*p.x)))*8.37);
+    float rim=bell((tile.z-0.046)*21.4);
+    vec3 copper=gel(u_pal[1]),gold=gel(u_pal[2]),light=gel(u_pal[3]);
+    vec3 c=copper*(0.038+0.043*(tile.w+normal.y));
+    c+=gold*(0.029*rim+0.174*lamp)*(1.0+0.18*grain);
+    c+=light*u_p.z*(0.67*key+0.124*lamp*shoulder);
+    return u_pal[0]+exposeLight(c,fn);
   }
-`);
-
-/* ------------------------------------------------------------------ 89 */
-const GOLD_KINTSUGI_SOURCE = tactileSource(89, 0.50, 0.66, glsl`
-  vec4 wfX_shards(vec2 p) {
-    vec2 ip = floor(p);
-    vec2 fp = p - ip;
-    float d1 = 9.0, d2 = 9.0;
-    vec2 best = vec2(0.0);
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        vec2 r = g + hash22(ip + g) * 0.82 + 0.09 - fp;
-        float d = dot(r, r);
-        if (d < d1) { d2 = d1; d1 = d; best = ip + g; }
-        else if (d < d2) { d2 = d; }
-      }
-    }
-    return vec4(sqrt(d1), sqrt(d2), best);
-  }
-  float wfX_seam(float edge, float wr, float aa) {
-    float gr = max(length(vec2(dFdx(edge), dFdy(edge))), 0.00001);
-    float dist = edge / gr;
-    float resolve = 1.0 - smoothstep(0.9, 2.4, gr);
-    return (1.0 - smoothstep(wr * 0.5, wr * 0.5 + aa, dist)) * resolve;
-  }
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float th = wfX_theta();
-    float R = wfX_radius();
-    vec2 p = uv * u_p.x * 2.4 + vec2(2.3, 5.1);
-    // Fracture lines wander: the noise that bends them drifts on the loop torus.
-    vec2 bend = vec2(pfbm(p * 0.45 + 9.0, th, R, 2, 1.1, u_seed.zw),
-                     pfbm(p * 0.45 + 19.0, th, R, 2, 1.1, u_seed.xy));
-    vec2 pw = p + 0.55 * bend;
-    vec4 sh = wfX_shards(pw);
-    float wr = max(u_p.y, mix(2.5, 4.0, u_cameraSafe)) / max(u_pxScale, 0.001);
-    float aa = mix(0.9, 1.4, u_cameraSafe);
-    float seam = wfX_seam(sh.y - sh.x, wr * 0.68, aa);
-    // Smaller repairs appear with complexity.
-    vec4 sh2 = wfX_shards(pw * 2.3 + 7.0);
-    float seam2 = wfX_seam(sh2.y - sh2.x, wr * 0.32, aa) * smoothstep(0.25, 0.9, u_complexity);
-    float gold = max(seam, 0.41 * seam2);
-    float halo = exp(-(sh.y - sh.x) / 0.10) * 0.5;
-    float hs = hash12(sh.zw + 3.0);
-    // Each shard of obsidian takes the lamp in turn.
-    float facet = pow(0.5 + 0.5 * sin(wfX_osc() * wfX_theta() + TAU * hs), 5.0);
-    float shimmer = 0.5 + 0.5 * sin(wfX_osc() * wfX_theta() + 4.0 * bend.x + 3.0 * uv.x);
-    float streak = exp(-pow((uv.y * 0.8 - uv.x * 0.4 + 0.12 * bend.y) / 0.22, 2.0));
-    vec3 c = samplePalette(0.12 + 0.10 * hs) * (0.016 + 0.030 * streak + 0.035 * hs * hs + 0.055 * facet * hs);
-    c += samplePalette(0.82 + 0.12 * shimmer) * (0.30 + 0.20 * shimmer) * pow(gold, 3.0) * u_p.z;
-    c += samplePalette(0.55) * 0.035 * halo * u_p.z * (1.0 - gold);
-    return wfX_color(c, fn);
-  }
-`);
+`;
 
 /* ------------------------------------------------------------------ 90 */
-const CHIAROSCURO_SPOTS_SOURCE = tactileSource(90, 0.44, 0.62, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float a = wfX_wind() * wfX_theta();
-    float floorY = -0.34 * view.y;
-    float energy = 0.0;
-    float poolSum = 0.0;
-    float haze = pnoise(vec2(uv.x * 2.0, uv.y * 0.8) + 3.0, 0.0, 0.0, u_seed.xy);
-    for (int i = 0; i < 4; i++) {
-      float f = float(i);
-      float wgt = i < 2 ? 1.0 : (i == 2 ? smoothstep(0.1, 0.5, u_complexity) : smoothstep(0.5, 0.95, u_complexity));
-      vec2 apex = vec2((0.16 + 0.225 * f - 0.5) * view.x, 0.62 * view.y);
-      float swing = u_p.y * 0.42 * sin(a + 1.9 * f + u_seed.z);
-      vec2 d = uv - apex;
-      float ang = atan(d.x, max(-d.y, 0.02));
-      float beta = u_p.x * (0.8 + 0.15 * f);
-      float core = exp(-pow(abs(ang - swing) / (0.88 * beta), 3.0));
-      float fall = exp(-length(d) * 0.75);
-      float hit = apex.x + tan(clamp(swing, -1.2, 1.2)) * (apex.y - floorY);
-      vec2 pd = (uv - vec2(hit, floorY)) / vec2(beta * (apex.y - floorY) * 1.4 + 0.04, 0.05 + 0.03 * f);
-      energy += wgt * core * fall * (0.8 + 0.2 * haze);
-      poolSum += wgt * exp(-dot(pd, pd));
+const CHIAROSCURO_SPOTS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec3 ink=gel(u_pal[1]),light=gel(u_pal[2]),sun=gel(u_pal[3]);
+    float fleck=grainField(p,279.6);
+    float dust=stream(p*vec2(3.19,4.11)+u_seed.yx,vec2(1.2,0.83),drift()+0.34);
+    float wall=exp2(1.51*billow(p*4.61+u_seed.xy)+0.16*fleck);
+    vec3 c=ink*(0.028+0.021*wall);
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float x=(-1.0+0.67*k)*0.72;
+      float dx=0.22+0.74*u_p.y*sin(t+1.67*k+u_seed.z);
+      float depth=0.59-p.y;
+      float d=p.x-x+depth*dx;
+      float width=u_p.x*(0.51+0.76*depth);
+      float beam=bell(d/width)+0.51*bell(d/width*3.87);
+      float pool=spot(vec2((p.x-x+dx)/width,(p.y+0.377)*21.57));
+      float energy=0.48+0.38*cos(1.98*k+t);
+      c+=light*(0.19*beam*energy*exp2(1.46*dust)+0.079*beam*wall);
+      c+=sun*pool*u_p.z*(0.41+0.12*fleck)*energy;
     }
-    float k = 0.006 + 0.46 * pow(energy, 2.2) + u_p.z * 0.42 * pow(poolSum, 1.7);
-    return wfX_ink(0.52 + 0.34 * min(energy + poolSum, 1.0), k, fn);
+    c+=stars(p+0.053*orbit(t),19.71,7.47,t,0.14+0.49*u_complexity,0.74,sun);
+    return u_pal[0]+exposeLight(c,fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 91 */
-const TOPO_RIDGE_LIGHT_SOURCE = tactileSource(91, 0.33, 0.54, glsl`
-  float wfX_terrain(vec2 uv, float th, float R) {
-    return pfbm(uv * u_p.x + vec2(1.7, 4.2), th, R, 3, 1.1, u_seed.xy);
+const TOPO_RIDGE_LIGHT_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  float heightAt(vec2 q){
+    float fold=brush(q*0.57+u_seed.xy);
+    return brush(q+fold*0.42+u_seed.wz)+0.18*brush(3.14*q+u_seed.xw)+0.077*u_complexity*brush(q*6.14);
   }
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float th = wfX_theta();
-    float R = wfX_radius();
-    float e = 1.5 * wfX_px();
-    float h = wfX_terrain(uv, th, R);
-    float hx = wfX_terrain(uv + vec2(e, 0.0), th, R);
-    float hy = wfX_terrain(uv + vec2(0.0, e), th, R);
-    vec2 gr = vec2(hx - h, hy - h) / e;
-    float levels = u_p.y;
-    float field = (h + 0.5) * levels;
-    float fl = floor(field);
-    float s = field - fl;
-    float gradF = max(length(vec2(dFdx(field), dFdy(field))), 0.00001);
-    float distPx = min(s, 1.0 - s) / gradF;
-    float wr = max(u_p.z, mix(2.5, 4.0, u_cameraSafe)) / max(u_pxScale, 0.001);
-    float line = 1.0 - smoothstep(0.5 * wr, 0.5 * wr + mix(0.9, 1.4, u_cameraSafe), distPx);
-    float resolve = 1.0 - smoothstep(0.20, 0.50, gradF);
-    float elev = clamp((fl + 0.5) / levels, 0.0, 1.0);
-    float isIndex = 1.0 - step(0.5, abs(mod(fl, 4.0)));
-    // A low sun circles the terrain and rakes the ridges.
-    float a = wfX_wind() * wfX_theta() + 2.2;
-    vec3 L = normalize(vec3(0.70 * cos(a), 0.70 * sin(a), 0.55));
-    vec3 n = normalize(vec3(-gr * u_p.w * 0.55, 1.0));
-    float hill = clamp(dot(n, L), 0.0, 1.0);
-    float k = 0.008 + 0.10 * pow(hill, 4.0) * (0.35 + 0.65 * elev);
-    vec3 c = samplePalette(0.28 + 0.50 * elev) * k;
-    float ridgeLight = 0.10 + 0.90 * hill * hill;
-    c += samplePalette(0.88) * pow(line * resolve, 3.0) * (0.066 + 0.22 * isIndex) * ridgeLight;
-    return wfX_color(c, fn);
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 q=p*u_p.x*2.11+0.18*reach()*orbit(u_theta*max(u_wind,u_osc));
+    float h=heightAt(q);
+    float dx=heightAt(q+vec2(0.007,0.0))-h;
+    float dy=heightAt(q+vec2(0.0,0.007))-h;
+    float g=length(vec2(dx,dy))/0.007*u_p.x*2.11;
+    float w=u_p.z/2160.0;
+    float aa=opticalPixel();
+    float stepSize=u_p.y*0.43;
+    float d=abs(fract(h*stepSize)-0.5)/(stepSize*max(0.074,g));
+    float stroke=(1.0-smoothstep(w-aa,w+aa,d))*min(1.0,1.78*w/aa);
+    float key=dot(normalize(vec3(dx,dy,0.009)),normalize(vec3(cos(t),sin(t),1.0)));
+    float spotLight=bell((p.x-0.36*p.y+0.61*cos(t+u_seed.z))*3.17);
+    vec3 bed=gel(u_pal[1]),top=gel(u_pal[2]),edge=gel(u_pal[3]);
+    vec3 c=mix(bed,top,smoothstep(-0.53,0.47,h))*(0.061+0.15*max(0.0,key)*u_p.w);
+    c+=top*0.068*spotLight;
+    c+=edge*stroke*(0.13+0.51*spotLight);
+    return u_pal[0]+exposeLight(c,fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 92 */
-const SILK_PLEAT_DRAPE_SOURCE = tactileSource(92, 0.32, 0.54, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float px = wfX_px();
-    float osc = wfX_osc();
-    float th = wfX_theta();
-    float pitch = max(u_p.x / wfDensity(), 36.0 * px * mix(1.0, 1.4, u_cameraSafe));
-    vec2 dir = vec2(0.5, 0.866);
-    vec2 along = vec2(-0.866, 0.5);
-    float s = dot(uv, dir);
-    float t = dot(uv, along);
-    // The cloth sags between its pinch points; pleats travel one step per harmonic.
-    float sag = u_p.y * (0.09 * sin(TAU * t * 0.55 + u_seed.y) + 0.04 * sin(TAU * t * 1.3 + u_seed.x));
-    float a = TAU * (s + sag) / pitch - osc * th;
-    float skew = 1.1 + 0.8 * sin(TAU * t * 0.4);
-    float fine = 0.25 * smoothstep(0.2, 1.0, u_complexity);
-    float h1 = sin(a) + 0.38 * sin(2.0 * a + skew) + fine * sin(3.0 * a + 2.0 * skew);
-    float slope = (cos(a) + 0.76 * cos(2.0 * a + skew) + fine * 3.0 * cos(3.0 * a + 2.0 * skew)) / (1.76 + fine * 3.0);
-    // Satin: a narrow highlight lives where the pleat slope faces the swinging lamp.
-    float ls = 0.55 * sin(osc * th + u_seed.z);
-    float sheen = exp(-pow((slope - ls) / 0.075, 2.0)) + 0.23 * exp(-pow((slope + 0.7 * ls) / 0.10, 2.0));
-    float window = 0.35 + 0.65 * exp(-pow((uv.x + 0.25 * view.x * sin(th * 0.0 + 0.6)) / (0.8 * view.x + 0.4), 2.0));
-    float resolve = smoothstep(5.0, 12.0, pitch / px);
-    float diff = 0.5 + 0.5 * h1 / 1.4;
-    float k = 0.009 + 0.030 * diff * (0.5 + 0.5 * window) + u_p.z * 0.50 * sheen * window * resolve;
-    return wfX_ink(0.44 + 0.34 * min(sheen, 1.0) * resolve + 0.1 * diff, k, fn);
+const SILK_PLEAT_DRAPE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    vec2 q=turn(0.64)*(p+0.036*orbit(t));
+    float dyeFlow=brush(q*vec2(1.72,3.48)+0.36*orbit(t)+u_seed.zy);
+    float bias=sin(2.81*q.x+t+u_seed.x);
+    float drape=q.y+u_p.y*(0.29*bias+0.057*dyeFlow);
+    float scale=0.81+0.39*u_complexity;
+    float u=drape*TAU*scale/u_p.x+0.54*sin(3.18*q.y-t);
+    float slope=sin(u+0.46*sin(0.49*u+0.71*q.x));
+    float rim=bell((slope-0.74)*4.72);
+    float nap=brush(vec2(q.x*8.19,drape*271.0)+u_seed.wy);
+    float width=bell((0.71*slope-0.24*bias-0.33)*1.27);
+    float sheen=bell((q.x-0.61*cos(t)+0.13*q.y)*1.67);
+    vec3 dark=gel(u_pal[1]),rose=gel(u_pal[2]),key=gel(u_pal[3]);
+    vec3 c=mix(dark,rose,0.49+0.39*dyeFlow)*(0.024+0.27*width*width);
+    c+=key*(0.51*rim+0.33*width*width)*sheen*u_p.z;
+    c*=exp2(0.12*nap+0.61*dyeFlow);
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 93 */
-const FROSTED_TERRAZZO_SOURCE = tactileSource(93, 0.40, 0.58, glsl`
-  vec4 wfX_chips(vec2 p, float sd, float aaCells) {
-    vec2 ip = floor(p);
-    vec2 fp = p - ip;
-    vec4 best = vec4(0.0);
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        vec2 id = ip + g;
-        vec2 h1 = hash22(id + sd);
-        vec2 h2 = hash22(id + sd + 41.3);
-        float present = step(0.24, h1.x);
-        vec2 r = fp - (g + 0.2 + 0.6 * h2);
-        float ang = h2.x * TAU;
-        float cs = cos(ang), sn = sin(ang);
-        vec2 rr = vec2(cs * r.x + sn * r.y, -sn * r.x + cs * r.y);
-        rr.y *= mix(1.0, 1.7, h1.y);
-        float phi = atan(rr.y, rr.x + 0.000001);
-        float rad = (0.13 + 0.20 * h1.y) * (1.0 + 0.10 * cos(5.0 * phi + h2.y * TAU) + 0.07 * cos(3.0 * phi + h1.x * TAU));
-        float cover = present * (1.0 - smoothstep(rad - aaCells, rad + aaCells, length(rr)));
-        if (cover > best.x) best = vec4(cover, h1.y, h2.y, hash12(id + sd + 9.0));
-      }
+const FROSTED_TERRAZZO_SOURCE = INLAY + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    float light=bell((p.y-0.54*p.x+0.52*cos(t+u_seed.x))*4.17);
+    float v=billow(p*vec2(4.11,6.29)+u_seed.xy);
+    vec3 stone=gel(u_pal[1]),quartz=gel(u_pal[2]),tip=gel(u_pal[3]);
+    vec3 c=stone*(0.043+0.079*light)*exp2(2.73*u_p.z*v);
+    float scale=(0.67+0.72*u_complexity)/u_p.x;
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      float pitch=scale*(1.0+2.34*k);
+      vec2 q=turn(2.71*k)*(p+0.014*orbit(t+k))*pitch+u_seed.wz;
+      vec4 cell=tessera(q+0.051*v,0.84);
+      float aa=opticalPixel()*pitch*0.51;
+      float gap=0.087+0.27*cell.w+0.026*k;
+      float d=gap-cell.z;
+      float chip=1.0-smoothstep(-aa,aa,d);
+      float shine=bell((cell.x-0.2*cos(t+6.2*cell.w))*5.43);
+      vec3 mineral=mix(stone,quartz,cell.w)*(0.043+0.19*cell.w+0.16*light);
+      mineral+=tip*u_p.y*shine*light*0.33;
+      c*=1.0-0.39*bell(d/(0.031+aa));
+      c=mix(c,mineral,chip);
+      c+=tip*(0.039+0.081*shine)*bell(d/(0.019+aa))*0.031/(0.031+aa);
     }
-    return best;
+    c*=1.0+0.18*grainField(p,366.0);
+    return u_pal[0]+exposeLight(c,fn);
   }
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float px = wfX_px();
-    float cell = max(u_p.x / wfDensity(), 28.0 * px * mix(1.0, 1.4, u_cameraSafe));
-    float aa = px / cell * mix(1.1, 1.9, u_cameraSafe);
-    vec4 big = wfX_chips(uv / cell + u_seed.xy * 0.31, 7.0, aa);
-    float cell2 = cell * 0.42;
-    vec4 small = wfX_chips(uv / cell2 + 17.0 + u_seed.zw * 0.29, 23.0, px / cell2 * mix(1.1, 1.9, u_cameraSafe));
-    small.x *= smoothstep(0.05, 0.75, u_complexity) * smoothstep(8.0, 14.0, cell2 / px);
-    vec4 chip = big.x > small.x * 0.999 ? big : small;
-    float cover = max(big.x, small.x);
-    // Frost: a soft cement body with a faint mottle.
-    float mottle = 0.5 + 0.5 * pnoise(uv * 2.4, 0.0, 0.0, u_seed.xy);
-    float gloss = 0.5 + 0.5 * sin(wfX_osc() * wfX_theta() + TAU * chip.z);
-    float sparkle = pow(gloss, 8.0) * chip.w;
-    float k = mix(0.030 + 0.075 * u_p.z * mottle, 0.075 + 0.20 * chip.w + 0.50 * sparkle * u_p.y, cover);
-    float t = mix(0.22, 0.38 + 0.50 * chip.y + 0.1 * sparkle, cover);
-    return wfX_ink(t, k, fn);
-  }
-`);
+`;
 
 /* ------------------------------------------------------------------ 94 */
-const HALFTONE_SWEEP_SOURCE = tactileSource(94, 0.42, 0.60, glsl`
-  vec2 wfX_dots(vec2 uv, float ang, float pitch, float px, vec2 view, float amount, float phase) {
-    float ca = cos(ang), sa = sin(ang);
-    mat2 Rm = mat2(ca, -sa, sa, ca);
-    vec2 q = (Rm * uv) / pitch;
-    vec2 cellId = floor(q);
-    vec2 fq = fract(q) - 0.5;
-    vec2 cuv = ((cellId + 0.5) * pitch) * Rm;
-    float w = 0.5 + 0.5 * cos(TAU * u_p.y * dot(cuv, vec2(0.94, 0.34)) - phase);
-    float room = 0.25 + 0.75 * smoothstep(0.14, 0.40, abs(cuv.y / view.y));
-    float field = pow(w, 3.0) * room * amount;
-    float r = min(0.44, 0.5 * sqrt(clamp(field * u_p.z * 1.6, 0.0, 1.0)));
-    float aa = px / pitch * 1.1 * mix(1.0, 1.6, u_cameraSafe);
-    float cov = (1.0 - smoothstep(r - aa, r + aa, length(fq))) * smoothstep(0.5 * aa, 2.0 * aa, r);
-    return vec2(cov, field);
+const HALFTONE_SWEEP_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec3 ink=gel(u_pal[1]),blue=gel(u_pal[2]),paper=gel(u_pal[3]);
+    float pitch=u_p.x*(1.23-0.63*u_complexity);
+    float aa=opticalPixel()/pitch;
+    vec3 c=ink*(0.018+0.051*bell((p.y-0.49*p.x+0.27*sin(t))*3.2));
+    for(int i=0;i<2;i++){
+      float k=float(i);
+      vec2 q=turn(0.31+0.65*k)*p/pitch+u_seed.yw+4.24*k;
+      vec2 cell=floor(q);
+      vec2 d=fract(q)-0.5;
+      vec2 v=cell*pitch;
+      float z=v.y+0.29*sin(v.x*3.21+t+1.72*k)+0.31*cos(1.89*v.x-t);
+      float inkLevel=0.51+0.47*cos(z*8.91*u_p.y+t);
+      float r=0.041+u_p.z*0.443*inkLevel;
+      float spotInk=1.0-smoothstep(r-aa*0.5,r+aa*0.5,length(d));
+      spotInk=mix(spotInk,PI*r*r,smoothstep(0.39,0.91,aa));
+      float key=bell(z*5.12);
+      c+=mix(blue,ink,k)*spotInk*(0.129+0.184*inkLevel);
+      c+=paper*spotInk*key*0.14;
+    }
+    return u_pal[0]+exposeLight(c,fn);
   }
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float px = wfX_px();
-    float pitch = max(u_p.x / wfDensity(), 9.0 * px * mix(1.0, 1.4, u_cameraSafe));
-    float phase = wfX_wind() * wfX_theta();
-    vec2 a = wfX_dots(uv, 0.7853981634, pitch, px, view, 1.0, phase);
-    // A second, slightly rotated plate registers off the first with complexity.
-    float w2 = smoothstep(0.35, 0.95, u_complexity);
-    vec2 b = wfX_dots(uv + vec2(0.4 * pitch, 0.1 * pitch), 0.7853981634 + 0.26, pitch * 1.25, px, view, 0.8, phase + 0.8);
-    vec3 c = samplePalette(0.10) * 0.02;
-    c += samplePalette(0.55 + 0.35 * a.y) * pow(a.x, 2.3) * 0.30;
-    c += samplePalette(0.80) * pow(b.x, 2.3) * w2 * 0.20;
-    return wfX_color(c, fn);
-  }
-`);
+`;
 
 /* ------------------------------------------------------------------ 95 */
-const MARBLED_INK_SOURCE = tactileSource(95, 0.33, 0.54, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float th = wfX_theta();
-    float R = wfX_radius();
-    vec2 p = uv * u_p.x + vec2(3.3, 1.1);
-    vec2 q = vec2(pfbm(p + vec2(0.0, 2.7), th, R, 2, 1.1, u_seed.xy),
-                  pfbm(p + vec2(5.2, 1.3), th, R, 2, 1.1, u_seed.zw));
-    float f = pfbm(p + u_p.y * 2.2 * q, th, R, 3, 1.1, u_seed.yz);
-    float bands = 3.0 + 8.0 * u_complexity;
-    float w = f * bands * 1.6 + 8.0;
-    float gw = max(length(vec2(dFdx(w), dFdy(w))), 0.0001);
-    float tri = abs(fract(w) - 0.5) * 2.0;
-    float soft = max(0.04 + 0.40 * u_p.z, 1.6 * gw * mix(1.0, 1.6, u_cameraSafe));
-    float inkMask = smoothstep(0.5 - soft, 0.5 + soft, tri) * pow(tri, 6.0);
-    float resolve = 1.0 - smoothstep(0.25, 0.5, gw);
-    inkMask = mix(0.08, inkMask, resolve);
-    float idx = floor(w + 0.5);
-    float tint = hash12(vec2(idx, 5.0));
-    vec3 c = samplePalette(0.22) * 0.015;
-    c += samplePalette(0.36 + 0.52 * tint) * (0.008 + 0.30 * inkMask);
-    return wfX_color(c, fn);
+const MARBLED_INK_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(TAU*drift())*reach();
+    vec2 q=turn(0.41)*p*u_p.x;
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      vec2 seed=hash22(vec2(u_seed.x,k));
+      vec2 center=(seed-0.5)*vec2(1.8,1.17)+0.19*m;
+      vec2 v=q-center;
+      float pulse=0.74*cos(TAU*drift()+1.53*k);
+      float angle=(i%2==0?1.0:-1.0)*u_p.y*(3.91+pulse)*spot(v*2.63);
+      q=center+turn(angle)*v;
+    }
+    float tide=brush(q*vec2(1.76,2.32)+u_seed.wy+0.36*m);
+    float bloom=billow(q*vec2(2.64,4.12)+u_seed.xy+0.64*tide-0.27*m);
+    float h=(q.y+0.25*tide+0.067*bloom)*(4.19+4.33*u_complexity);
+    float line=fract(h);
+    float aa=min(1.0,fwidth(h));
+    float spread=0.016+0.06*u_p.z;
+    float rim=bell((line-0.63)/(spread+aa))*spread/(spread+aa);
+    float hair=bell((line-0.72)/(0.014+aa))*0.014/(0.014+aa);
+    vec3 navy=gel(u_pal[1]),ink=gel(u_pal[2]),silver=gel(u_pal[3]);
+    float wash=0.51+0.49*cos(TAU*h+0.39*bloom);
+    float color=smoothstep(0.09,0.84,0.44+0.61*tide+0.41*bloom);
+    vec3 c=mix(navy,ink,color)*(0.031+0.21*wash);
+    c*=exp2(1.43*tide+0.57*bloom);
+    c+=mix(ink,silver,0.41+0.34*color)*(0.53*rim+0.46*hair);
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 96 */
-const TITANIUM_HORIZON_SOURCE = tactileSource(96, 0.33, 0.56, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float px = wfX_px();
-    float a = wfX_wind() * wfX_theta();
-    float hy = (u_p.y - 0.5) * view.y;
-    float dy = uv.y - hy;
-    float soft = max(0.003, 1.5 * wfX_aa());
-    float below = 1.0 - smoothstep(-soft, soft, dy);
-    // Brushed grain: dense in y, long in x, capped to 1 output pixel in 3.
-    float fy = min(u_p.x * wfDensity(), 0.33 / px);
-    float streak = pnoise(vec2(uv.x * 0.7, uv.y * fy), 0.0, 0.0, u_seed.xy);
-    float fy2 = fy * 2.3;
-    streak += 0.5 * pnoise(vec2(uv.x * 1.3, uv.y * fy2), 0.0, 0.0, u_seed.zw) * step(fy2, 0.38 / px) * smoothstep(0.15, 0.8, u_complexity);
-    float grain = 0.5 + 0.5 * clamp(streak * 1.2, -1.0, 1.0);
-    // Offset the closed orbits so the cut lands away from the fastest sweep.
-    float sweep = a + 0.98;
-    float gx1 = 0.42 * view.x * sin(sweep);
-    float gx2 = -0.30 * view.x * sin(sweep);
-    float gx3 = 0.15 * view.x * sin(2.0 * sweep + 0.1);
-    float beam = exp(-pow((uv.x - gx1) / 0.30, 2.0)) + 0.5 * exp(-pow((uv.x - gx2) / 0.22, 2.0))
-               + 0.8 * smoothstep(0.1, 0.9, u_complexity) * exp(-pow((uv.x - gx3) / 0.16, 2.0));
-    float glint = 1.0 - exp(-1.5 * beam);
-    float plate = 0.012 + 0.035 * exp(dy / 0.34);
-    float lowerK = plate * (0.70 + 0.55 * grain) + u_p.z * 0.40 * beam * (0.35 + 0.80 * grain) * exp(dy / 0.44);
-    float rim = exp(-pow(dy / (2.5 * soft + 0.004), 2.0)) * (0.30 + 0.70 * glint) * 0.60;
-    float upper = 0.008 + 0.033 * exp(-max(dy, 0.0) / 0.25);
-    upper *= 0.85 + 0.15 * sin(uv.x * 9.0 + u_seed.x);
-    float k = mix(upper, lowerK, below) + rim;
-    return wfX_ink(0.40 + 0.22 * grain + 0.20 * glint * below, k, fn);
+const TITANIUM_HORIZON_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    float y=fn.y-u_p.y;
+    float bend=0.067*p.x*p.x+0.019*sin(2.9*p.x+t);
+    float h=y+bend;
+    float grain=brush(vec2(p.x*1.86,h*u_p.x)+u_seed.xy);
+    float polish=brush(vec2(p.x*4.3,h*(153.2+248.71*u_complexity))+u_seed.wz);
+    polish*=1.0-smoothstep(0.46,1.63,341.3*opticalPixel());
+    float light=bell((p.x+0.69*cos(t+u_seed.z)+0.43*h)*2.44);
+    float line=bell(h/(0.0021+opticalPixel()));
+    float bevel=exp(-abs(h)*17.2);
+    vec3 steel=gel(u_pal[1]),blue=gel(u_pal[2]),day=gel(u_pal[3]);
+    float sharp=smoothstep(-0.002,0.002,h);
+    vec3 c=steel*(0.036+0.047*light)+blue*bevel*(0.062+0.154*sharp);
+    c+=blue*bell((abs(h)-0.32)*9.71)*(0.046+0.073*light);
+    c+=steel*0.087*bell((h+0.18)*14.31);
+    c*=1.0+0.19*grain+0.24*polish+0.11*u_complexity*grain;
+    c+=day*(0.043*bevel+line*(0.074+0.69*light))*u_p.z;
+    return u_pal[0]+exposeLight(c,fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 97 */
-const THEATRE_VELVET_SOURCE = tactileSource(97, 0.32, 0.54, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float px = wfX_px();
-    float osc = wfX_osc();
-    float th = wfX_theta();
-    float R = wfX_radius();
-    float pitch = max(u_p.x / wfDensity(), 60.0 * px * mix(1.0, 1.4, u_cameraSafe));
-    float billow = pfbm(vec2(uv.x * 0.6, uv.y * 0.35) + 3.0, th, R, 2, 1.1, u_seed.xy);
-    float x = uv.x + u_p.y * 0.10 * billow + 0.03 * u_p.y * sin(uv.y * 2.1 + osc * th);
-    // Folds gather toward the top, as if tied back at the rail.
-    float a = TAU * x / pitch * (1.0 + 0.35 * (0.5 - fn.y)) + u_seed.x * 0.1;
-    float sl = (cos(a) + 0.9 * cos(2.0 * a + 0.9)) / 1.9;
-    float h = (sin(a) + 0.45 * sin(2.0 * a + 0.9)) / 1.45;
-    // Offset the lamp sweep so the cut falls away from its fastest motion.
-    float lx = 0.55 * sin(osc * th + u_seed.z + 0.65);
-    vec3 n = normalize(vec3(sl * 1.1, 0.0, 1.0));
-    vec3 L = normalize(vec3(lx, 0.3, 0.7));
-    float diffuse = clamp(dot(n, L), 0.0, 1.0);
-    // Velvet nap: grazing slopes catch a soft rim, biased toward the lamp.
-    float rim = pow(clamp(abs(sl), 0.0, 1.0), 3.0) * (0.50 + 0.50 * clamp(sl * lx * 2.0 + 0.4, 0.0, 1.0));
-    float fold = 0.5 + 0.5 * h;
-    float pool = exp(-pow((fn.y - 0.02) / 0.18, 2.0));
-    float window = 0.45 + 0.55 * exp(-pow(uv.x / (0.9 * view.x + 0.3), 2.0));
-    float k = (0.030 + 0.24 * pow(diffuse, 1.3) * (0.35 + 0.65 * fold) + u_p.z * 0.34 * rim) * window + 0.07 * pool;
-    // Valance: a scalloped swag across the top with a bright trim.
-    float swag = 0.5 + 0.5 * cos(TAU * uv.x / (3.0 * pitch));
-    float edgeY = 0.5 * view.y - 0.06 - 0.09 * swag;
-    float soft = max(0.006, wfX_aa());
-    float val = smoothstep(edgeY - soft, edgeY + soft, uv.y);
-    float trim = exp(-pow((uv.y - edgeY) / (0.010 + soft), 2.0));
-    k = mix(k, 0.035 + 0.05 * (0.5 + 0.5 * cos(TAU * uv.x / pitch)), val) + 0.22 * trim * u_p.z;
-    return wfX_ink(0.26 + 0.34 * rim + 0.20 * pool + 0.22 * trim, k, fn);
+const THEATRE_VELVET_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  // Velvet is dark when viewed straight on. A ribbon of short pile catches
+  // light along the grazing side of each fold, just before the deep return.
+  vec3 pile(float phase,float bend,float warmth,float key){
+    vec3 body=gel(u_pal[1]),satin=gel(u_pal[2]),edge=gel(u_pal[3]);
+    float fold=phase+0.71*sin(0.41*phase+bend)+0.17*sin(1.62*phase-bend)
+               +0.16*sin(2.49*phase+2.37*bend);
+    float bias=sin(fold+0.41*sin(fold)-1.36);
+    float crown=0.5+0.5*cos(fold+0.54*sin(fold-0.47));
+    float glint=bell(3.4*bias)*smoothstep(-0.62,0.87,sin(fold));
+    float rim=bell(5.83*(bias+0.21))*smoothstep(0.46,0.99,sin(fold));
+    float light=0.55+0.45*cos(0.48*phase+bend);
+    float reflected=bell(6.4*(cos(fold-0.48)-0.23))*smoothstep(-0.03,0.74,-sin(fold));
+    vec3 dye=body*body;
+    vec3 cloth=mix(dye,body,0.29)*vec3(1.02,0.83,0.91);
+    cloth*=0.003+key*(0.019+0.195*crown)*(0.54+0.67*light);
+    cloth+=mix(body,satin,0.32)*key*(0.051*reflected+glint*(0.076+0.23*u_p.z));
+    cloth+=mix(satin,edge,0.36)*key*rim*(0.029+0.115*warmth)*u_p.z;
+    return cloth;
   }
-`);
+
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    vec2 m=orbit(t)*reach();
+    float aspect=u_resolution.x/u_resolution.y;
+    float x=p.x+0.024*m.x;
+    float side=smoothstep(-0.14,0.14,x)*2.0-1.0;
+    float range=abs(x)/aspect;
+    float wind=u_p.y*brush(p*vec2(2.7,1.8)+0.34*m+u_seed.yw);
+    float pitch=TAU*(0.91+0.48*u_complexity)/u_p.x;
+    float sweep=0.11*sin(t+2.96*p.y+side);
+    float phase=pitch*(x+0.137*p.y*x+0.106*wind+sweep*u_p.y);
+    float bend=2.46*wind+2.18*p.y+0.54*sin(t+2.58*x);
+    // A spotlight skims an upstage drop, disappearing into a cast shadow
+    // between the heavy drape and the fabric behind it.
+    float key=0.16+0.83*smoothstep(-0.39,0.59,fn.y-0.68*fn.x+0.13*m.y)
+             +0.38*spot((fn-vec2(0.85,0.21))*vec2(3,5));
+    vec3 c=pile(phase,bend,0.37,key);
+    float opening=0.026+0.367*pow(max(0.012,0.6-p.y),0.695);
+    opening+=0.025*side+0.037*wind+0.029*u_p.y*sin(t+side+3.75*p.y);
+    float hem=(range-opening)*min(1.96,aspect);
+    float tension=1.12-0.28*p.y;
+    float fold=hem*pitch*1.33*tension+0.41*sin(p.y*4.3+t)+1.21*side;
+    float bounce=0.61+0.32*cos(3.84*p.y+0.29*side+0.38*sin(t));
+    float theatre=0.41+1.52*spot((fn-vec2(0.18+0.10*m.x,0.81))*vec2(3.7,2.86));
+    theatre+=1.23*spot((fn-vec2(0.89,0.47+0.082*m.x))*vec2(4.2,2.96));
+    vec3 wing=pile(fold-1.8,2.18*bend+side,bounce,theatre);
+    wing*=vec3(1.17,0.98,0.87);
+    float aa=opticalPixel();
+    c*=1.0-0.91*bell((hem+0.021)*8.14);
+    c=mix(c,wing,smoothstep(-aa,aa,hem));
+    vec3 braid=mix(gel(u_pal[2]),gel(u_pal[3]),0.61);
+    float thread=0.71+0.19*sin((x+1.26*p.y)*463.0+3.72*wind);
+    float trim=bell((hem-0.004)/(0.0014+aa))+0.41*bell((hem-0.012)/(0.00084+aa));
+    c+=braid*(0.056*bell((hem-0.009)*77.6)+trim*thread*u_p.z*0.38)*theatre*bounce;
+    // The outer panel hangs forward. Its pleats converge towards a tie
+    // below the lower edge and cast a narrow shadow onto the first swag.
+    float outer=hem-0.126-0.054*(p.y+0.5)+0.012*sin(t+2.7*p.y+side);
+    float pull=1.0/(1.21+0.66*p.y);
+    vec3 front=pile(pitch*outer*pull*1.87+3.23,0.48*bend,0.92,1.46*theatre);
+    c*=1.0-0.83*bell((outer+0.004)*17.1);
+    c=mix(c,front,smoothstep(-aa,aa,outer));
+    c+=braid*(0.083+0.114*thread)*theatre*bell((outer-0.003)/(0.0013+aa));
+    float nap=grainField(p,371.0)+0.36*brush(p*vec2(530.0,72.0)+u_seed.zw);
+    c*=exp2(0.77*nap*u_p.z*(1.0-0.52*u_cameraSafe));
+    float shafts=brush(vec2((p.x-0.62*p.y)*6.81+u_seed.z,0.27*cos(t)));
+    float glow=0.5+0.4*shafts;
+    c+=braid*0.087*glow*spot((fn-vec2(0.16,1.12))*vec2(3.31,3.74));
+    return u_pal[0]+exposeLight(c,fn);
+  }
+`;
 
 /* ------------------------------------------------------------------ 98 */
-const MOSAIC_TESSERAE_SOURCE = tactileSource(98, 0.40, 0.58, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float px = wfX_px();
-    float tile = max(u_p.x / wfDensity(), 9.0 * px * mix(1.0, 1.5, u_cameraSafe));
-    vec2 q = uv / tile;
-    vec2 iq = floor(q);
-    vec2 fq = fract(q) - 0.5;
-    vec2 h = hash22(iq + 13.0);
-    float h2 = hash12(iq + 71.0);
-    // Hand-set tesserae: each tile twists and drifts a little in its bed of grout.
-    float ang = (h.x - 0.5) * 0.30 * u_p.y;
-    mat2 Rt = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-    vec2 r = Rt * (fq - (h - 0.5) * 0.10 * u_p.y);
-    vec2 dq = abs(r) - 0.38;
-    float sdf = length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0) - 0.06;
-    float aa = px / tile * 1.2 * mix(1.0, 1.6, u_cameraSafe);
-    float cover = 1.0 - smoothstep(-aa, aa, sdf);
-    vec2 cuv = (iq + 0.5) * tile;
-    // Rosette motif; every tile takes one flat color from its center.
-    float rr = length(cuv);
-    float ang0 = atan(cuv.y, cuv.x + 0.00001);
-    float pat = 0.5 + 0.5 * cos(TAU * rr * mix(1.2, 2.6, u_complexity) + 3.0 * cos(8.0 * ang0));
-    float gold = step(0.82 - 0.20 * u_complexity, h2);
-    float glint = gold * pow(0.5 + 0.5 * sin(wfX_osc() * wfX_theta() + TAU * h.y), 6.0);
-    float glow = 0.35 + 0.65 * exp(-dot(cuv, cuv) / (0.55 * view.x * view.y + 0.2));
-    float hi = clamp(dot(r / max(length(r), 0.0001), vec2(-0.6, 0.8)), 0.0, 1.0) * smoothstep(-0.12, 0.0, sdf);
-    float ground = 0.010 + 0.033 * glow * pow(pat, 3.0) * (0.6 + 0.4 * h.y);
-    float k = 0.005 + cover * (ground + 0.34 * glint * u_p.z + 0.042 * hi);
-    return wfX_ink(0.30 + 0.45 * pat + 0.20 * gold, k, fn);
+const MOSAIC_TESSERAE_SOURCE = INLAY + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    float scale=(0.74+0.58*u_complexity)/u_p.x;
+    vec2 q=turn(0.32)*(p*scale+0.27*orbit(t));
+    q.y+=0.76*sin(q.x*0.31+u_seed.w);
+    vec4 tile=tessera(q,0.57*u_p.y);
+    float aa=opticalPixel()*scale;
+    float seam=smoothstep(0.024-aa,0.047+aa,tile.z);
+    float key=bell((p.x+0.7*cos(t+0.19*tile.w))*2.9);
+    float shape=sin(6.1*p.x+2.4*p.y+u_seed.z)+0.94*cos(7.91*p.y+t);
+    float colourField=smoothstep(-0.51,0.61,shape+0.51*(tile.w-0.5));
+    float shine=bell((tile.x+0.41*tile.y+0.32*sin(t+6.2*tile.w))*6.34);
+    vec3 glaze=dye(gel(u_pal[1]),gel(u_pal[2]),0.74*colourField+0.26*tile.w);
+    vec3 c=glaze*(0.034+0.107*tile.w+0.041*key)*(0.14+0.86*seam);
+    c+=gel(u_pal[3])*u_p.z*(0.28*shine*key*seam+0.12*bell((tile.z-0.071)*19.1));
+    return u_pal[0]+exposeLight(c,fn);
   }
-`);
+`;
 
 /* ------------------------------------------------------------------ 99 */
-const MARBLE_RELIEF_SOURCE = tactileSource(99, 0.34, 0.56, glsl`
-  float wfX_height(vec2 uv, vec2 view) {
-    float hs = 0.0;
-    for (int i = 0; i < 4; i++) {
-      float f = float(i);
-      float wgt = i < 2 ? 1.0 : smoothstep(0.05 + 0.35 * (f - 2.0), 0.45 + 0.35 * (f - 2.0), u_complexity);
-      vec2 c = vec2(0.30 * cos(2.4 * f + 1.0) * view.x, 0.28 * sin(1.9 * f + 0.5) * view.y);
-      vec2 d = (uv - c) / (0.28 + 0.06 * f);
-      hs += wgt * (0.9 - 0.15 * f) * exp(-dot(d, d));
-    }
-    // Drapery ripples ride the bumps instead of ignoring them.
-    float rip = 0.060 * u_p.z * sin(TAU * (dot(uv, vec2(0.8, 0.6)) * 2.2 * wfDensity() + 1.4 * hs));
-    return hs * 0.30 + rip;
+const MARBLE_RELIEF_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  float quarry(vec2 q) {
+    float bank=brush(q*0.84+u_seed.xw)+0.17*brush(q*2.17+u_seed.zy);
+    return brush(q*1.71+1.09*bank+u_seed.zy)+0.61*bank+0.16*billow(q*3.12+bank);
   }
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float e = 1.2 * wfX_px();
-    float h = wfX_height(uv, view);
-    float hx = wfX_height(uv + vec2(e, 0.0), view);
-    float hy = wfX_height(uv + vec2(0.0, e), view);
-    vec2 gr = vec2(hx - h, hy - h) / e;
-    vec3 n = normalize(vec3(-gr * u_p.x, 1.0));
-    float a = wfX_wind() * wfX_theta() + 0.6;
-    vec3 L = normalize(vec3(0.85 * cos(a), 0.55 * sin(a), 0.38));
-    float diffuse = clamp(dot(n, L), 0.0, 1.0);
-    float vn = pnoise(uv * 2.2, 0.0, 0.0, u_seed.xy);
-    float vein = exp(-pow(abs(vn) / 0.035, 2.0));
-    float lit = pow(diffuse, 11.5);
-    float k = 0.008 + 0.34 * lit + 0.18 * u_p.y * vein * (0.18 + 0.82 * lit);
-    return wfX_ink(0.50 + 0.30 * diffuse + 0.10 * vein, k, fn);
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 q=turn(0.67)*p;
+    float sweep=sin(3.71*q.x+t);
+    q.y+=u_p.z*0.21*sweep;
+    q*=vec2(1.63,3.44);
+    float body=quarry(q);
+    float vein=abs(body-0.61);
+    vec2 gradient=vec2(quarry(q+vec2(0.008,0)),quarry(q+vec2(0,0.008)))-body;
+    vec3 n=normalize(vec3(gradient*u_p.x,0.108));
+    vec3 sun=normalize(vec3(cos(t+u_seed.x),sin(t+u_seed.x),0.57));
+    float key=max(0.0,dot(n,sun));
+    float glint=pow(key,11.0);
+    vec3 stone=gel(u_pal[1]),veins=gel(u_pal[2]),day=gel(u_pal[3]);
+    vec3 c=stone*(0.039+0.112*key+0.068*bell(body*2.44));
+    c+=veins*(0.17*exp(-vein*8.7)+0.51*bell(vein*27.64))*u_p.y;
+    c+=day*(0.43*glint+0.124*bell((body+0.54)*4.13))*key;
+    return u_pal[0]+exposeLight(c*(0.81+0.43*bell(q.y*1.79)),fn);
   }
-`);
+`;
 
 /* ----------------------------------------------------------------- 100 */
-const EDITORIAL_DUOTONE_SOURCE = tactileSource(100, 0.42, 0.60, glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 view = wfX_view();
-    float br = sin(wfX_osc() * wfX_theta() + u_seed.x);
-    vec2 sc = vec2(0.22 * view.x, -0.12 + 0.03 * br);
-    float r0 = u_p.x * (1.0 + 0.04 * br);
-    float aa = wfX_aa();
-    float sun = 1.0 - smoothstep(r0 - aa, r0 + aa, length(uv - sc));
-    // Retro cut-outs: bands widen toward the bottom of the disc.
-    float sy = (uv.y - (sc.y - r0)) / (2.0 * r0);
-    float nStripe = mix(5.0, 11.0, u_complexity);
-    float gap = clamp((0.55 - sy) / 0.55, 0.0, 1.0) * 0.5;
-    float bandAA = aa / (2.0 * r0) * nStripe;
-    float cut = smoothstep(gap - bandAA, gap + bandAA, fract(sy * nStripe));
-    float plate = sun * mix(1.0, cut, step(sy, 0.55));
-    // The second plate registers a hair off the first.
-    float sun2 = 1.0 - smoothstep(r0 - aa, r0 + aa, length(uv - sc - vec2(0.014, -0.010)));
-    float misreg = clamp(sun2 - sun, 0.0, 1.0);
-    // Diagonal wash whose boundary breathes with the loop.
-    vec2 wd = normalize(vec2(0.55, 0.83));
-    float wd1 = dot(uv, wd) + 0.06 * br;
-    float wash = smoothstep(-0.25, 0.35, wd1);
-    float cx = smoothstep(0.1, 0.9, u_complexity);
-    // Complexity cuts the wash into bold printed bands and rings the disc with echo lines.
-    float bandsW = smoothstep(0.30, 0.70, 0.5 + 0.5 * cos(TAU * wd1 * mix(1.0, 5.0, u_complexity)));
-    wash *= mix(1.0, 0.35 + 0.65 * bandsW, cx);
-    float echo = exp(-pow((length(uv - sc) - r0 * 1.35) / (0.012 + aa), 2.0)) + 0.6 * exp(-pow((length(uv - sc) - r0 * 1.7) / (0.012 + aa), 2.0));
-    // Static riso grain on the output-pixel lattice.
-    float gr = hash12(floor(fn * u_outputRes / 2.0) + u_seed.xy);
-    float grain = 1.0 + (gr - 0.5) * 0.7 * smoothstep(0.1, 0.9, u_complexity + 0.2) * u_p.z;
-    vec3 c = samplePalette(0.38) * (0.010 + 0.09 * u_p.y * wash) * grain;
-    c += samplePalette(0.62) * 0.30 * plate * grain;
-    c += samplePalette(0.90) * 0.16 * misreg;
-    c += samplePalette(0.72) * 0.20 * pow(echo, 1.8) * cx;
-    return wfX_color(c, fn);
+const EDITORIAL_DUOTONE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    float aa=opticalPixel();
+    vec2 sun=p-vec2(0.177*u_resolution.x/u_resolution.y,0.103)+0.053*orbit(t+u_seed.z);
+    float disc=1.0-smoothstep(u_p.x-aa,u_p.x+aa,length(sun));
+    float grain=grainField(p,381.71)+0.42*brush(p*71.2+u_seed.xy);
+    vec3 shade=gel(u_pal[1]),ink=gel(u_pal[2]),paper=gel(u_pal[3]);
+    float cloud=billow(p*vec2(1.91,6.4)+u_seed.xy+0.37*orbit(t));
+    vec3 c=shade*(0.041+0.118*bell((p.y+0.28)*3.64));
+    c+=ink*u_p.y*0.057*exp2(1.63*cloud);
+    c=mix(c,ink*(0.41+0.071*cloud)+paper*0.091,disc);
+    for(int i=0;i<5;i++){
+      float k=float(i);
+      float z=k*0.25;
+      float x=p.x+0.081*z*cos(t+1.34*k);
+      float wave=sin(2.61*x+1.76*k+u_seed.x)+0.31*cos(5.64*x+u_seed.w+k);
+      float face=0.062-0.51*z+0.119*wave;
+      float h=p.y-face;
+      float ridge=1.0-smoothstep(-aa,aa,h);
+      vec3 cut=shade*(0.074-0.051*z)+ink*(0.146-0.11*z);
+      c=mix(c,cut,ridge);
+      c+=paper*exp(-abs(h)*57.61)*(0.021+0.071*u_complexity);
+    }
+    c*=1.0+0.361*grain*u_p.z;
+    return u_pal[0]+exposeLight(c,fn);
   }
-`);
+`;
 
 /** IDs 85..100 are permanent; array position is never serialized. */
 export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze([
   {
     id: 85, slug: 'woven-tapestry', name: 'Woven Tapestry', family: 'material',
-    version: 1, composition: 'field', channels: ['W'],
+    version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 21, defaultFinishId: 0,
@@ -690,7 +497,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 86, slug: 'woodblock-waves', name: 'Woodblock Waves', family: 'current',
-    version: 1, composition: 'horizon', channels: ['W'],
+    version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.15,
     defaultPaletteId: 30, defaultFinishId: 0,
@@ -704,7 +511,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 87, slug: 'impasto-drift', name: 'Impasto Light', family: 'material',
-    version: 1, composition: 'field', channels: ['E', 'W'],
+    version: 2, composition: 'field', channels: ['E', 'W'],
     nativeRate: 0.03, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 27, defaultFinishId: 0,
@@ -718,7 +525,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 88, slug: 'hammered-brass', name: 'Hammered Brass', family: 'material',
-    version: 1, composition: 'field', channels: ['W'],
+    version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 26, defaultFinishId: 0,
@@ -732,7 +539,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 89, slug: 'gold-kintsugi', name: 'Gold Kintsugi', family: 'material',
-    version: 1, composition: 'field', channels: ['E', 'O'],
+    version: 2, composition: 'field', channels: ['E', 'O'],
     nativeRate: 0.02, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.06, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 32, defaultFinishId: 0,
@@ -746,7 +553,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 90, slug: 'chiaroscuro-spots', name: 'Chiaroscuro Spots', family: 'form',
-    version: 1, composition: 'columns', channels: ['W'],
+    version: 2, composition: 'columns', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.15,
     defaultPaletteId: 40, defaultFinishId: 0,
@@ -760,7 +567,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 91, slug: 'topo-ridge-light', name: 'Topographic Ridge Light', family: 'material',
-    version: 1, composition: 'field', channels: ['E', 'W'],
+    version: 2, composition: 'field', channels: ['E', 'W'],
     nativeRate: 0.035, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.1, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 28, defaultFinishId: 0,
@@ -775,7 +582,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 92, slug: 'silk-pleat-drape', name: 'Silk Pleat Drape', family: 'material',
-    version: 1, composition: 'columns', channels: ['O'],
+    version: 2, composition: 'columns', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.15,
     defaultPaletteId: 31, defaultFinishId: 0,
@@ -789,7 +596,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 93, slug: 'frosted-terrazzo', name: 'Frosted Terrazzo', family: 'pane',
-    version: 1, composition: 'field', channels: ['O'],
+    version: 2, composition: 'field', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 23, defaultFinishId: 0,
@@ -803,7 +610,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 94, slug: 'halftone-sweep', name: 'Halftone Praise Sweep', family: 'form',
-    version: 1, composition: 'horizon', channels: ['W'],
+    version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 43, defaultFinishId: 0,
@@ -817,8 +624,8 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 95, slug: 'marbled-ink', name: 'Marbled Ink', family: 'haze',
-    version: 1, composition: 'field', channels: ['E'],
-    nativeRate: 0.03, nativeWinding: 0, nativeOsc: 0,
+    version: 2, composition: 'field', channels: ['E', 'W'],
+    nativeRate: 0.03, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.25,
     defaultPaletteId: 37, defaultFinishId: 0,
     params: [
@@ -831,7 +638,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 96, slug: 'titanium-horizon', name: 'Titanium Horizon', family: 'material',
-    version: 1, composition: 'horizon', channels: ['W'],
+    version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 34, defaultFinishId: 0,
@@ -845,7 +652,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 97, slug: 'theatre-velvet', name: 'Theatre Velvet', family: 'current',
-    version: 1, composition: 'columns', channels: ['E', 'O'],
+    version: 2, composition: 'columns', channels: ['E', 'O'],
     nativeRate: 0.03, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 29, defaultFinishId: 0,
@@ -859,7 +666,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 98, slug: 'mosaic-tesserae', name: 'Mosaic Tesserae', family: 'pane',
-    version: 1, composition: 'field', channels: ['O'],
+    version: 2, composition: 'field', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.15,
     defaultPaletteId: 44, defaultFinishId: 0,
@@ -873,7 +680,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 99, slug: 'marble-relief', name: 'Marble Relief', family: 'form',
-    version: 1, composition: 'field', channels: ['W'],
+    version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 36, defaultFinishId: 0,
@@ -887,7 +694,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   {
     id: 100, slug: 'editorial-duotone', name: 'Editorial Duotone', family: 'form',
-    version: 1, composition: 'field', channels: ['O'],
+    version: 2, composition: 'field', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 45, defaultFinishId: 0,

@@ -1,517 +1,581 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { TERRAIN } from './highlands.js';
+import { WAVE_SLOPE } from './ocean.js';
+import { AURORA } from './polar.js';
+import { LENS } from './lens.js';
+import { STARS } from './cosmos.js';
+import { LIGHT_RESPONSE } from './radiance.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
-// The renderer supplies the standard uniforms and periodic noise functions.
-// Canonical phase also makes the two endpoints identical in floating point.
-const NATURE_GLSL = glsl`
-  float naturePhase() {
-    return u_speed == 0.0 ? 0.0 : TAU * fract(u_phase);
-  }
-
-  float natureWind() {
-    return u_speed == 0.0 ? 0.0 : u_wind * naturePhase();
-  }
-
-  float natureRadius() {
-    return u_speed == 0.0 ? 0.0 : u_R / (1.0 + 1.5 * u_R);
-  }
-
-  vec2 natureOrbit(float theta) {
-    return vec2(cos(theta) - 1.0, sin(theta));
-  }
-
-  float natureBell(float x) {
-    return exp(-x * x);
-  }
-
-  float naturePixel() {
-    return mix(1.6, 2.8, u_cameraSafe) / min(u_resolution.x, u_resolution.y);
-  }
-
-  // Each particle comes in with the same seed. Complexity only fades in more.
-  float natureLayer(float index, float minimum, float added) {
-    return clamp(minimum + u_complexity * added - index, 0.0, 1.0);
-  }
-
-  // Periodic shortest displacement. Particle kernels and their slopes vanish
-  // long before the half-period where the signed displacement changes sign.
-  vec2 natureWrap(vec2 offset) {
-    return fract(offset + 0.5) - 0.5;
-  }
-
-  float naturePuff(vec2 offset) {
-    float d = dot(offset, offset);
-    return exp(-d) * (1.0 - smoothstep(6.0, 9.0, d));
-  }
-
-  vec3 natureLight(vec2 frame, float light, float hue) {
-    vec3 color = samplePalette(clamp(hue, 0.0, 1.0)) + vec3(0.0001);
-    // Keep the middle 72% below L=0.24, including with custom palettes.
-    // The wider luminance shoulder leaves space for highlights at the edges.
-    float edge = smoothstep(0.36, 0.47, abs(frame.y - 0.5));
-    float ceiling = mix(0.012, 0.066, edge);
-    float ratio = max(light, 0.0) / ceiling;
-    float luma = ceiling * ratio * inversesqrt(1.0 + ratio * ratio);
-    color *= luma / luma709(color);
-    float labL = linearToOklab(color).x;
-    float gain = min(1.0, mix(0.239, 0.49, edge) / max(labL, 0.00001));
-    return color * gain * gain * gain;
+const DEEP_WATER_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(t)*reach();
+    float z=1.0-fn.y;
+    float a=u_resolution.x/u_resolution.y;
+    vec2 sun=vec2(-0.23*a+0.21*m.x,0.663+0.042*m.y);
+    vec2 q=p-sun;
+    float angle=atan(q.x,-q.y)-0.28;
+    float ray=brush(vec2(21.7*angle+0.75*m.x,u_seed.w+0.5*m.y));
+    float rays=exp2(ray*2.26+0.63*brush(vec2(83.67*angle,u_seed.x)+0.71*m));
+    vec2 st=vec2(p.x/(0.47+z),0.59/(0.15+z))*u_p.x;
+    st+=u_seed.zy+0.46*m;
+    float sea=brush(2.32*st);
+    vec2 shift=u_p.y*vec2(0.47*sea,0.61*brush(2.6*st+0.34*m));
+    vec2 ripple=st+shift;
+    float swell=sin(8.4*ripple.x+1.79*sin(3.9*ripple.y+t)+t)
+      +0.67*cos(7.16*ripple.y-t+1.34*sin(5.61*ripple.x));
+    float fine=brush(ripple*vec2(5.69,6.43)+0.42*m)*u_complexity;
+    float aa=clamp(fwidth(swell),0.0,1.4);
+    float line=bell((swell+fine)/(0.164+aa))*0.18/(0.17+aa);
+    float surface=exp(-10.19*z);
+    float light=bell(angle*1.86)*exp(-z*2.76);
+    vec3 abyss=gel(u_pal[1]),blue=gel(u_pal[2]),key=gel(u_pal[3]);
+    vec3 c=abyss*(0.021+0.19*exp(-z*3.24));
+    c+=blue*(0.065+0.21*light)*exp2(0.91*sea)*exp(-z*1.83);
+    c+=mix(blue,key,0.52)*rays*light*u_p.z*0.31;
+    c+=key*surface*u_p.z*(0.13+1.12*line)*exp2(sea*1.73);
+    c+=key*spot(q*5.92)*1.81*u_p.z;
+    c+=stars(p+0.069*m,25.6,1.19,t,0.41*u_complexity,0.78,key)*(0.13+light*1.64);
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
-// 69 - Sun shafts and a shifting network of focused light beneath the surface.
-const DEEP_WATER_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    float depth = 1.0 - frame.y;
-    vec2 p = uv * u_p.x * vec2(1.0, 1.25);
-    float swell = pfbm(p * 0.31, theta, radius, 2, 1.12, u_seed.xy);
-    float bend = pnoise(p * 0.53, theta, radius, u_seed.zw);
-    p += u_p.y * vec2(swell, bend) + 0.27 * radius * natureOrbit(theta);
-    float a = 5.1 * p.x + 1.4 * sin(4.1 * p.y + 0.9 * bend);
-    float b = 4.6 * p.y - 1.5 * sin(3.5 * p.x + u_seed.x);
-    float c = 3.2 * (p.x - p.y) + 1.8 * swell;
-    float focus = 0.56 * natureBell((cos(a) + 0.55 * cos(b)) / 0.28);
-    float secondary = 0.46 * natureBell((cos(b) + 0.48 * cos(c)) / 0.29);
-    float caustics = focus + u_complexity * secondary;
-    float refraction = abs(sin(5.5 * uv.x + 1.5 * depth + 1.8 * swell));
-    float shafts = exp(-3.6 * refraction) * exp(-2.6 * depth);
-    float surface = natureBell(depth / 0.24);
-    float light = 0.0015 + 0.008 * shafts + 0.011 * surface
-                + u_p.z * (0.085 * surface + 0.017 * shafts) * caustics;
-    return natureLight(frame, light, 0.43 + 0.29 * caustics + 0.12 * surface);
+// 70 - Embers rise out of a low fire bed and cool as they spread.
+// An integer count of cells crosses the frame each loop. Address
+// each row by that same period to carry the random offsets through the cut.
+const WEATHER = STARS + glsl`
+  vec2 fallingCell(vec2 coord,float layer,float count,out vec2 noise){
+    coord.y+=hash12(vec2(floor(coord.x),layer)+u_seed.zw);
+    vec2 id=vec2(floor(coord.x),mod(floor(coord.y),count));
+    noise=hash22(id+u_seed.xy+layer);
+    return fract(coord)-0.5-0.52*(hash22(id.yx+layer+u_seed.wy)-0.5);
   }
 `;
 
-// 70 - Embers rise out of two low fire beds and cool as they spread.
-const CAMPFIRE_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float wind = natureWind() / TAU;
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float smoke = pfbm(uv * vec2(2.0, 1.2), theta, natureRadius(), 2, 1.12, u_seed.xy);
-    float hearth = natureBell((frame.x - 0.23) / 0.27)
-                 + 0.49 * natureBell((frame.x - 0.86) / 0.20);
-    float air = exp(-frame.y * 10.0) * hearth * clamp(0.74 + smoke, 0.0, 1.0);
-    float embers = 0.0;
-    for (int i = 0; i < 34; i++) {
-      float index = float(i);
-      float weight = natureLayer(index, 9.0, 25.0);
-      if (weight <= 0.0) break;
-      vec2 key = hash22(vec2(index + 21.0, u_seed.z));
-      vec2 shape = hash22(vec2(index + 54.0, u_seed.w));
-      float age = fract(key.y + wind * (1.0 + step(0.75, shape.x)));
-      float envelope = sin(PI * age);
-      envelope *= envelope;
-      float bed = mix(0.24, 0.83, step(0.70, key.x));
-      float x = bed + (key.x - 0.5) * 0.33 + (shape.x - 0.40) * age * 0.34;
-      x += 0.032 * sin(5.1 * age + TAU * shape.y) * age;
-      float y = -0.08 + u_p.x * mix(0.35, 0.95, shape.y) * age;
-      vec2 d = (frame - vec2(x, y)) * view;
-      float size = max(naturePixel(), mix(0.0035, 0.014, key.x * key.x) * u_p.y);
-      float spark = naturePuff(d / (size * vec2(0.82, 1.0 + shape.x)));
-      float tail = naturePuff((d + vec2(0.0, 2.1 * size)) / (size * vec2(1.2, 2.7)));
-      embers += weight * envelope * envelope * (spark + 0.18 * tail);
+const CAMPFIRE_SOURCE = WEATHER + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec2 seat=vec2(p.x,fn.y);
+    vec2 q=seat*vec2(3.23,2.12)+u_seed.yw;
+    float curl=stream(q+0.47*m,vec2(0.53,2.46*u_p.x),drift()+0.13);
+    float coal=stream(q*vec2(2.61,2.14)+vec2(0.79*curl,0.24*m.x),vec2(0.0,3.36),drift()+0.38);
+    float flame=exp(-8.2*seat.y)*exp2(3.61*coal+1.43*curl);
+    float smoke=exp(-2.9*seat.y)*exp2(2.59*curl);
+    vec3 red=gel(u_pal[1]),fire=gel(u_pal[2]),core=gel(u_pal[3]);
+    vec3 c=u_pal[0]+red*(0.011+0.14*smoke)+fire*0.62*flame;
+    c=exposeLight(c*u_p.z,fn);
+    for(int i=0;i<5;i++){
+      float k=float(i);
+      float pitch=26.74-5.63*k;
+      float count=14.0-2.0*k;
+      vec2 st=p*vec2(pitch,pitch/u_p.x)+u_seed.xz+6.18*k;
+      st.x+=0.78*sin(4.23*p.y-t+k)+0.39*curl;
+      st.y-=drift()*count;
+      vec2 h;
+      vec2 d=fallingCell(st,k,count,h);
+      d.y*=0.54+0.42*h.x;
+      float size=(0.023+0.043*h.x*h.x)*u_p.y;
+      float aa=0.58*opticalPixel()*pitch;
+      float blur=sqrt(size*size+aa*aa);
+      float mote=spot(d/blur)*size/blur;
+      float ember=mote+0.18*spot(d/(0.092+blur));
+      float life=0.64+0.31*sin(t+TAU*h.y);
+      float density=0.14+u_complexity*0.46-0.294*seat.y;
+      float visible=smoothstep(0.93,1.06,density+h.y);
+      float edge=1.0-smoothstep(0.146,0.224,length(d));
+      c+=mix(fire,core,h.x)*ember*visible*edge*life*(0.17+0.86*h.x)*u_p.z;
     }
-    float light = 0.001 + 0.036 * air + u_p.z * (0.024 * embers + 0.006 * (1.0 - exp(-embers)));
-    return natureLight(frame, light, 0.41 + 0.44 * (1.0 - exp(-1.4 * embers)));
+    return c;
   }
 `;
 
 // 71 - Fog fills the folds between distinct mountain silhouettes.
-const VALLEY_MIST_SOURCE = glsl`
-  float valleyRidge(float x, float width, float key) {
-    float a = x * width + key;
-    return 0.059 * cos(a) + 0.034 * cos(a * 2.19 + key)
-         + 0.016 * sin(a * 4.17 - key);
-  }
+const VALLEY_MIST_SOURCE = TERRAIN + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec3 fir=gel(u_pal[1]),morning=gel(u_pal[2]),snow=gel(u_pal[3]);
+    float sun=0.207*u_resolution.x/u_resolution.y;
+    vec2 light=p-vec2(sun,0.207)-0.026*m;
+    float glow=exp(-length(light)*4.73);
+    float clouds=stream(p*vec2(2.74,11.6)+u_seed.yw,vec2(2.81,0.34),drift()+0.22);
+    vec3 c=fir*(0.018+0.012*clouds)+morning*0.073*bell(p.y*4.5);
+    c+=snow*(0.032+0.071*glow)*exp2(1.14*clouds);
 
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    vec2 air = uv * vec2(1.52, 5.20);
-    float fog = pfbm(air + 0.53 * radius * natureOrbit(theta), theta, radius, 2, 1.12, u_seed.xy);
-    float clouds = pnoise(uv * vec2(1.3, 2.1), theta, radius, u_seed.zw);
-    float sky = natureBell((frame.y - 0.39) / 0.22);
-    float light = 0.0016 + sky * (0.009 + 0.005 * clouds);
-    float mist = 0.0;
-    float softness = max(0.008, 1.8 * fwidth(frame.y));
-    for (int i = 0; i < 4; i++) {
-      float layer = float(i);
-      float weight = natureLayer(layer, 2.0, 2.0);
-      float crest = 0.39 - 0.086 * layer
-                  + valleyRidge(uv.x, u_p.x * (2.2 + 0.42 * layer), u_seed.z + 1.6 * layer);
-      float under = weight * (1.0 - smoothstep(-softness, softness, frame.y - crest));
-      light = mix(light, 0.003 + 0.006 / (1.0 + layer), under);
-      float drift = fog * (0.07 + 0.047 * u_complexity) + 0.028 * clouds * cos(layer + uv.x);
-      float ribbon = natureBell((frame.y - crest + 0.025 - drift) / (u_p.y * (0.045 + 0.009 * layer)));
-      float luminous = weight * ribbon * clamp(0.66 + 1.4 * fog, 0.0, 1.0);
-      mist = mist * (1.0 - 0.77 * under) + luminous / (1.0 + 0.3 * layer);
+    for(int i=0;i<6;i++){
+      float k=float(i),z=k/5.0;
+      float xx=p.x+0.054*z*m.x;
+      float slope=0.12*sin(2.3*xx+3.26*k+u_seed.y);
+      float v=ridge(1.48*xx*u_p.x,k);
+      float h=0.102-z*0.531+slope+v*(0.41-0.138*z);
+      float y=p.y-h;
+      float width=0.003+opticalPixel();
+      float land=1.0-smoothstep(-width,width,y);
+      if(i>=3)land=max(land,forest(vec2(xx,y+0.008*brush(vec2(88.61*xx,k))),198.0-27.6*k,k,opticalPixel()));
+      float lightSide=0.33+0.67*bell((xx-sun)*2.56);
+      float fog=brush(vec2(3.41*xx,13.71*p.y)+u_seed.zw+k+orbit(t+0.52*k)*0.51);
+      float mist=bell((y+0.092+0.038*fog)*6.5)*u_p.y;
+      float veil=mist*(0.037+0.077*lightSide)*(1.0-0.76*z)*exp2(1.15*fog);
+      vec3 trees=fir*(0.093-0.082*z)+morning*0.07*lightSide*(1.0-z);
+      c=mix(c,trees,land*(0.62+0.38*z));
+      c+=mix(morning,snow,0.34)*veil;
     }
-    return natureLight(frame, light + u_p.z * 0.027 * mist, 0.35 + 0.35 * clamp(mist, 0.0, 1.0));
+    return u_pal[0]+exposeLight(c*u_p.z,fn)+sunGlow(light,snow,0.015)*0.36*u_p.z;
   }
 `;
 
 // 72 - Perspective-compressed foreground swells under a violet sea horizon.
-const TWILIGHT_SWELL_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float wind = natureWind();
-    float radius = natureRadius();
-    float horizon = u_p.x;
-    float depth = max(horizon - frame.y, 0.0);
-    float distance = log(1.0 + 12.0 * depth);
-    vec2 p = vec2(uv.x / (0.68 + depth), distance);
-    float swell = pnoise(p * vec2(1.2, 0.65), theta, radius, u_seed.xy);
-    float a = 9.4 * p.y + 0.85 * sin(1.9 * p.x + u_seed.x) + 2.6 * swell + wind;
-    float b = 1.63 * 9.4 * p.y - 1.7 * p.x + 3.5 * swell + wind;
-    float crests = natureBell((1.0 - cos(a)) / 0.32);
-    float chop = natureBell((1.0 - cos(b)) / 0.43);
-    float wave = 0.52 * crests + 0.31 * u_complexity * chop;
-    float moonRoad = natureBell((uv.x + 0.49 + 0.32 * swell) / (0.42 + depth * 0.65));
-    float water = smoothstep(0.0, 0.055, depth);
-    float sea = water * ((0.008 + 0.019 * moonRoad) * wave + 0.008 * (0.5 + 0.5 * sin(a)));
-    float twilight = natureBell((frame.y - horizon) / 0.077);
-    float light = 0.0021 + 0.013 * twilight + u_p.y * sea;
-    return natureLight(frame, light, 0.35 + 0.16 * twilight + 0.32 * moonRoad * wave);
+const TWILIGHT_SWELL_SOURCE = WAVE_SLOPE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float h=fn.y-u_p.x+0.008*m.y;
+    float moonX=-0.24*u_resolution.x/u_resolution.y+0.015*m.x;
+    float dx=p.x-moonX;
+    vec3 sea=gel(u_pal[1]),iris=gel(u_pal[2]),glint=gel(u_pal[3]);
+    vec2 moon=vec2(dx,h-0.179);
+    float halo=exp(-length(moon)*8.0);
+    float cirrus=stream(p*vec2(3.6,14.71)+u_seed.zw,vec2(-2.14,0.19),drift()+0.32);
+    vec3 sky=sea*0.038+iris*0.184*exp(-abs(h)*7.36)*exp2(cirrus);
+    sky+=stars(p+0.011*m,18.9,7.4,t,0.19+0.65*u_complexity,1.12,glint);
+    sky+=glint*(0.169*halo+0.84*bell(length(moon)*41.2));
+    float depth=max(0.0,-h);
+    float y=0.27/(depth+0.041);
+    vec2 world=vec2(1.33*p.x*y,y)+u_seed.xw;
+    float px=opticalPixel();
+    vec3 slope=waveSlope(world,px*y*y*4.2,2.17,t);
+    float reflectance=bell((dx+0.21*slope.x+0.024*slope.y)/(0.087+0.36*depth));
+    float glitter=smoothstep(0.04,1.36,slope.y+0.36*slope.z);
+    float crest=bell((slope.z+0.084)*1.86);
+    vec3 wave=sea*(0.019+0.084*crest+0.071*glitter);
+    wave+=iris*(0.125*glitter+0.107*exp(-depth*11.6));
+    wave+=glint*reflectance*(0.053+0.66*glitter);
+    vec3 c=mix(wave,sky,smoothstep(-px,px,h));
+    c=exposeLight(c*u_p.y,fn);
+    return u_pal[0]+c+glint*(0.99+u_p.y)*(1.0-smoothstep(0.018-px,0.018+px,length(moon)));
   }
 `;
 
 // 73 - An undulating auroral edge with vertical fold lighting above it.
-const NORTHERN_CURTAINS_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    float magnetic = pfbm(uv * vec2(1.4, 0.48), theta, radius, 2, 1.11, u_seed.xy);
-    float curtains = 0.0;
-    float fringes = 0.0;
-    for (int i = 0; i < 3; i++) {
-      float layer = float(i);
-      float weight = natureLayer(layer, 1.0, 2.0);
-      float x = uv.x * (u_p.x + 0.43 * layer) + u_seed.y + layer * 2.36;
-      float sweep = 0.21 * radius * (sin(theta + layer) - sin(layer));
-      float hem = 0.75 + 0.065 * layer + 0.085 * sin(x + sweep)
-                + 0.036 * cos(2.25 * x - sweep) + 0.16 * magnetic;
-      float height = frame.y - hem;
-      float folds = 0.5 + 0.5 * cos(12.4 * x + 6.0 * magnetic + 1.6 * sin(x + sweep));
-      float rays = (0.35 + 0.65 * folds * folds) * exp(-max(height, 0.0) / u_p.y);
-      rays *= smoothstep(-0.042, 0.016, height);
-      float hemLight = natureBell(height / 0.037);
-      curtains += weight * (0.72 * rays + 0.40 * hemLight) / (1.0 + 0.72 * layer);
-      fringes += weight * rays * smoothstep(0.035, 0.17, height);
+const NORTHERN_CURTAINS_SOURCE = AURORA + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    vec3 pine=gel(u_pal[1]),blue=gel(u_pal[2]),star=gel(u_pal[3]);
+    vec3 c=pine*0.007+blue*(0.008+0.041*bell((p.y+0.24)*7.3));
+    float px=opticalPixel();
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      float pitch=21.35+11.73*k;
+      vec2 q=(p+0.013*m)*pitch+u_seed.wx+4.16*k;
+      vec2 h=hash22(floor(q));
+      float r=(0.047+0.032*h.x);
+      vec2 d=fract(q)-0.5-0.72*(h-0.5);
+      float size=sqrt(r*r+px*px*pitch*pitch);
+      float flicker=0.67+0.26*sin(t+6.12*h.y);
+      c+=star*spot(d/size)*r/size*flicker*smoothstep(0.83,1.03,h.y)*(0.24+u_complexity);
     }
-    float light = 0.0012 + u_p.z * (0.043 * curtains + 0.012 * fringes);
-    return natureLight(frame, light, 0.38 + 0.43 * (1.0 - exp(-curtains)) + 0.095 * fringes);
+    c+=curtains(p+vec2(0,0.098)+m*0.032,5.13*u_p.x,3.84*u_p.y,0.61,u_p.z,t)*0.93;
+    c+=star*0.11*spot((p-vec2(-0.34,0.54))*vec2(3.1,2.53));
+    float y=0.303+p.y-0.154*ridge(p.x*2.0,1.9);
+    float edge=forest(vec2(p.x+0.03*m.x,y+0.01*brush(vec2(49.68*p.x,1.1))),63.0,4.9,px);
+    c=mix(c,pine*0.018,max(edge,1.0-smoothstep(-px,px,y)));
+    return u_pal[0]+exposeLight(c,fn);
   }
 `;
 
-// 74 - Three soft focal planes of drifting snow against a quiet blue field.
-const SNOW_DRIFT_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float wind = natureWind() / TAU;
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float haze = pnoise(uv * vec2(0.88, 1.65), theta, natureRadius(), u_seed.xy);
-    float underlight = natureBell((frame.y - 0.08 - 0.035 * haze) / 0.20);
-    float flakes = 0.0;
-    for (int i = 0; i < 36; i++) {
-      float index = float(i);
-      float weight = natureLayer(index, 10.0, 26.0);
-      if (weight <= 0.0) break;
-      vec2 key = hash22(vec2(index + 13.0, u_seed.w));
-      vec2 shape = hash22(vec2(index + 68.0, u_seed.z));
-      float plane = floor(3.0 * shape.x);
-      float drift = 0.032 * u_p.x * sin(theta + TAU * shape.y);
-      vec2 offset = natureWrap(frame - key + vec2(drift, (1.0 + step(1.5, plane)) * wind));
-      float size = max(naturePixel(), u_p.y * (0.005 + 0.005 * plane));
-      flakes += weight * naturePuff(offset * view / size) * (0.40 + 0.24 * plane);
+// 74 - Overlapping focal planes of drifting snow against a quiet blue field.
+const SNOW_DRIFT_SOURCE = WEATHER + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn),m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float t=TAU*drift();
+    vec3 sky=gel(u_pal[1]),blue=gel(u_pal[2]),snow=gel(u_pal[3]);
+    float wind=stream(p*vec2(2.62,4.64)+u_seed.zy,vec2(1.72,-0.53),drift()+0.27);
+    vec3 c=sky*(0.017+0.064*exp2(wind*1.46));
+    c+=blue*spot((p-vec2(-0.47,0.66))*vec2(2.44,1.71))*0.41;
+    c=exposeLight(c*u_p.z,fn);
+    for(int i=0;i<7;i++){
+      float k=float(i),z=k/6.0;
+      float pitch=21.42*exp(-2.2*z);
+      float count=12.0-k;
+      vec2 q=p*pitch+u_seed.xy+k*8.44;
+      float flutter=0.53*sin(t+2.48*p.y+4.25*z)+0.24*sin(2.0*t+4.63*p.y+k);
+      q.x+=(flutter+0.48*m.x+0.2*wind)*u_p.x;
+      q.y+=count*drift();
+      vec2 h;
+      vec2 d=fallingCell(q,k,count,h);
+      float r=(0.017+0.034*h.x+0.055*z*z)*u_p.y;
+      float aa=0.61*opticalPixel()*pitch;
+      float w=sqrt(r*r+aa*aa);
+      float lum=(0.147+0.53*h.x)*(0.84+0.16*cos(t+6.1*h.y));
+      float visible=smoothstep(0.98,1.06,h.y+0.11+0.47*u_complexity);
+      float body=spot(d/w)*r/w+0.082*spot(d/(w+0.073));
+      float gate=1.0-smoothstep(0.18,0.236,length(d));
+      c+=snow*body*lum*gate*visible*(1.0-0.76*z*z)*u_p.z*(1.0-0.29*u_complexity);
     }
-    float snowAir = 0.006 * u_complexity * smoothstep(-0.28, 0.25, haze);
-    return natureLight(frame, 0.0015 + (0.009 + snowAir) * underlight + u_p.z * 0.026 * flakes,
-                       0.44 + 0.38 * (1.0 - exp(-1.5 * flakes)));
+    return u_pal[0]+c;
   }
 `;
 
 // 75 - Lee slopes, warm crests and fine wind ripples at the foot of each dune.
-const DUNE_WIND_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    float wind = pnoise(uv * vec2(1.05, 2.7), theta, radius, u_seed.xy);
-    float dust = pfbm(uv * vec2(2.1, 6.0), theta, radius, 2, 1.10, u_seed.zw);
-    float drift = radius * sin(theta);
-    float sky = natureBell((frame.y - 0.33) / 0.17);
-    float light = 0.0012 + 0.010 * sky;
-    float gold = 0.0;
-    float soft = max(0.009, fwidth(frame.y) * 1.7);
-    for (int i = 0; i < 4; i++) {
-      float layer = float(i);
-      float weight = natureLayer(layer, 2.0, 2.0);
-      float x = uv.x * u_p.x * (1.23 + 0.24 * layer) + u_seed.y + layer * 2.1;
-      float crest = 0.35 - 0.079 * layer + 0.071 * sin(x) + 0.024 * sin(x * 2.2 + layer);
-      float d = crest - frame.y;
-      float dune = weight * smoothstep(-soft, soft, d);
-      float lit = natureBell((d - 0.016 - 0.019 * drift) / (0.055 + 0.012 * layer));
-      float slope = 0.44 + 0.56 * smoothstep(-0.70, 0.80, cos(x));
-      float ripples = cos(110.0 * d + 8.0 * uv.x + 4.5 * dust + 5.8 * drift);
-      float ripple = (0.5 + 0.5 * ripples) * (1.0 - smoothstep(0.8, 2.1, fwidth(110.0 * d + 8.0 * uv.x)));
-      float sand = 0.0035 + u_p.y * slope * lit * (0.032 + mix(0.003, 0.022, u_complexity) * ripple);
-      light = mix(light, sand, dune);
-      gold = mix(gold, slope * lit, dune);
+const DUNE_WIND_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    vec3 shade=gel(u_pal[1]),clay=gel(u_pal[2]),sun=gel(u_pal[3]);
+    float dust=stream(p*vec2(2.79,8.43)+u_seed.wy,vec2(1.91,0.37),drift()+0.19);
+    float aa=opticalPixel();
+    vec2 sky=p-vec2(-0.27*u_resolution.x/u_resolution.y,0.281)-0.027*m;
+    vec3 c=shade*0.044+clay*0.109*bell((p.y-0.1)*3.43);
+    c+=sun*(0.021+0.108*exp(-6.47*length(sky)))*exp2(1.38*dust);
+    float detail=grainField(p,435.0);
+    for(int i=0;i<6;i++){
+      float k=float(i),z=k/5.0;
+      float x=u_p.x*(p.x+0.076*z*m.x);
+      float phase=(3.42+0.41*sin(8.3*k))*x+2.731*k+0.41*sin(k*2.42)+u_seed.w+0.29*cos(t+k);
+      float crest=0.158-0.56*z+(0.057+0.059*z)*sin(phase)+0.023*sin(phase*1.97);
+      float h=crest-p.y;
+      float ridge=smoothstep(-aa,aa,h);
+      float slope=cos(phase)+0.32*cos(phase*1.97);
+      float light=smoothstep(-0.11,0.43,slope+0.31*sin(3.1*h+3.1*x)+3.7*h);
+      float sheen=exp(-abs(h)*19.84);
+      float grain=sin((h+0.13*p.x+0.037*sin(10.13*p.x))*146.21-t);
+      float visible=1.0-smoothstep(0.015,0.023,aa);
+      vec3 sand=mix(shade*0.081,clay*0.21,light)*(1.28-0.81*z);
+      sand*=1.0+(0.04+0.17*u_complexity)*(0.66*grain*visible+detail);
+      sand+=sun*sheen*(0.036+0.051*light);
+      c=mix(c,sand,ridge);
+      c+=clay*(0.043+0.083*light)*u_p.z*sheen*exp2(1.76*dust);
     }
-    float dustBank = natureBell((frame.y - 0.12 - 0.08 * dust - 0.11 * drift) / 0.11);
-    float veil = u_p.z * (0.009 * sky + 0.010 * dustBank) * clamp(0.48 + wind, 0.0, 1.0);
-    return natureLight(frame, light + veil, 0.40 + 0.41 * gold);
+    return u_pal[0]+exposeLight(c*u_p.y,fn)+sun*(1.0-smoothstep(0.028-aa,0.028+aa,length(sky)))*u_p.y;
   }
 `;
 
 // 76 - Streaks cross warm ambient light on their way down through humid air.
-const SUMMER_RAIN_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float wind = natureWind() / TAU;
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float haze = pfbm(uv * vec2(1.1, 2.2), theta, natureRadius(), 2, 1.11, u_seed.xy);
-    float sky = natureBell((frame.y - 0.88) / 0.26);
-    float lantern = sky * (0.28 + 0.72 * natureBell((uv.x + 0.48 + 0.12 * haze) / 0.68));
-    float rain = 0.0;
-    for (int i = 0; i < 36; i++) {
-      float index = float(i);
-      float weight = natureLayer(index, 9.0, 27.0);
-      if (weight <= 0.0) break;
-      vec2 key = hash22(vec2(index + 8.0, u_seed.w));
-      vec2 shape = hash22(vec2(index + 52.0, u_seed.z));
-      float speed = mix(2.0, 3.0, step(0.67, shape.x));
-      vec2 shift = vec2(0.018 * sin(theta + TAU * key.y), wind * speed);
-      vec2 d = natureWrap(frame - key + shift) * view;
-      d.x -= u_p.x * d.y;
-      float width = max(naturePixel(), 0.0035 + 0.004 * shape.y);
-      float length = u_p.y * (0.69 + 0.73 * shape.x);
-      rain += weight * (0.55 + 0.45 * key.x) * naturePuff(d / vec2(width, length));
+const SUMMER_RAIN_SOURCE = WEATHER + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    vec3 blue=gel(u_pal[1]),light=gel(u_pal[2]),rain=gel(u_pal[3]);
+    vec2 sun=p-vec2(-0.23*u_resolution.x/u_resolution.y,0.43);
+    float haze=stream(p*vec2(2.8,4.1)+u_seed.zy,vec2(1.32,-1.11),drift()+0.37);
+    float cloud=0.18*billow(3.51*p+u_seed.xy+0.084*m);
+    float ray=bell((sun.x-0.43*sun.y+cloud)*2.47);
+    vec3 c=blue*(0.021+0.036*exp2(2.31*haze));
+    c+=light*exp(-length(sun)*3.14)*exp2(1.67*cloud)*0.47;
+    c+=rain*ray*0.046*exp2(1.31*haze);
+    float wood=brush(vec2(7.3*p.x,u_seed.x)+0.11*m);
+    float tree=1.0-smoothstep(-0.42,0.16,p.y+0.24*wood+0.17*cloud);
+    c*=1.0-0.72*tree;
+    c+=light*0.084*tree*exp2(2.43*wood)*ray;
+    for(int i=0;i<6;i++){
+      float k=float(i),z=k/5.0;
+      float pitch=42.1-4.92*k;
+      float rows=0.39/u_p.y;
+      float count=17.0+5.0*k;
+      vec2 st=vec2((p.x+u_p.x*p.y+0.021*m.x)*pitch,p.y*rows+count*drift());
+      vec2 h;
+      vec2 d=fallingCell(st+u_seed.xw+9.32*k,k,count,h);
+      float radius=0.018+0.033*z*z;
+      float width=radius+0.43*opticalPixel()*pitch;
+      float line=bell(d.x/width)*radius/width;
+      float height=bell((d.y+0.059)/(0.072+0.069*h.y));
+      float edge=1.0-smoothstep(0.16,0.235,length(d));
+      float density=smoothstep(0.92,1.04,0.19+0.69*u_complexity+h.x);
+      c+=rain*height*line*edge*density*(0.16+0.26*z+0.33*ray);
     }
-    float light = 0.0016 + 0.030 * lantern * clamp(0.8 + 0.9 * haze, 0.0, 1.0);
-    light += u_p.z * rain * (0.010 + 0.020 * lantern);
-    return natureLight(frame, light, 0.36 + 0.33 * lantern + 0.18 * (1.0 - exp(-rain)));
+    return u_pal[0]+exposeLight(c*u_p.z,fn);
   }
 `;
 
 // 77 - Broad sheet light behind cloud banks, shaped as a soft continuous swell.
-const DISTANT_THUNDER_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    vec2 p = uv * u_p.x * vec2(1.2, 2.7);
-    float bank = pfbm(p, theta, radius, 2, 1.13, u_seed.xy);
-    float anvil = pnoise(p * 0.52 + vec2(2.5, -0.8), theta, radius, u_seed.zw);
-    float deck = smoothstep(-0.22, 0.29, 0.85 * bank + 0.51 * anvil);
-    float rain = smoothstep(0.21, 0.76, frame.y)
-               * (1.0 - smoothstep(0.74, 1.0, frame.y));
-    float under = natureBell((frame.y - 0.81 + 0.14 * anvil) / 0.22);
-    float storm = natureBell((uv.x - 0.34 - 0.22 * radius * sin(theta)) / u_p.y);
-    float sheet = 0.64 + 0.32 * radius * (cos(theta + u_seed.x) - cos(u_seed.x));
-    float light = 0.0014 + 0.0085 * deck * under + 0.006 * rain * max(anvil, 0.0);
-    light += u_p.z * 0.064 * under * storm * sheet * (0.37 + 0.63 * deck);
-    return natureLight(frame, light, 0.35 + 0.31 * under * storm + 0.16 * deck);
+const DISTANT_THUNDER_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    vec3 rain=gel(u_pal[1]),cold=gel(u_pal[2]),sky=gel(u_pal[3]);
+    vec2 q=vec2(1.81,3.91)*p*u_p.x+u_seed.xy;
+    float farCloud=stream(q+0.16*m,vec2(1.81,-0.38),drift()+0.14);
+    float thunder=0.55+0.31*sin(2.0*t+u_seed.w)+0.14*sin(3.0*t);
+    float storm=bell((p.x-0.37+0.28*sin(t))/u_p.y);
+    float glow=storm*bell((p.y+0.012+0.19*farCloud)*4.82);
+    vec3 c=rain*(0.027+0.047*exp2(1.84*farCloud));
+    c+=cold*0.17*glow;
+    c+=sky*glow*(0.29+1.18*thunder)*exp2(1.68*farCloud);
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      vec2 a=q*(0.81+0.57*k)+0.32*farCloud+12.1*k;
+      a.y-=0.72*abs(brush(1.52*a+m+2.3*k));
+      float clump=billow(a+0.53*orbit(t+k));
+      float skyY=p.y+0.17-0.16*k+0.14*farCloud;
+      float line=skyY+0.28*clump;
+      float shadow=smoothstep(-0.11,0.12,line);
+      float edge=bell(12.9*line);
+      vec3 cloud=rain*(0.034+0.097*glow)*exp2(1.87*clump);
+      cloud+=cold*edge*(0.091+0.36*glow*thunder);
+      c=mix(c,cloud,0.74*shadow);
+    }
+    float ridge=0.072*billow(vec2(2.14*p.x,17.64)+u_seed.wz)-0.38;
+    c=mix(c,rain*0.011,1.0-smoothstep(ridge-0.003,ridge+0.003,p.y));
+    return u_pal[0]+exposeLight(c*u_p.z,fn);
   }
 `;
 
 // 78 - Drifting seed heads with luminous cores and soft radial filaments.
-const DANDELION_AIR_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float air = pnoise(uv * vec2(1.3, 2.2), theta, radius, u_seed.xy);
-    float halo = natureBell((frame.y - 0.87 + 0.058 * air) / 0.25);
-    float clouds = 0.0;
-    float hearts = 0.0;
-    for (int i = 0; i < 25; i++) {
-      float index = float(i);
-      float weight = natureLayer(index, 6.0, 19.0);
-      if (weight <= 0.0) break;
-      vec2 key = hash22(vec2(index + 32.0, u_seed.z));
-      vec2 shape = hash22(vec2(index + 71.0, u_seed.w));
-      float angle = theta + TAU * shape.x;
-      vec2 orbit = natureOrbit(angle) - natureOrbit(TAU * shape.x);
-      vec2 center = vec2(0.06 + 0.88 * key.x, 0.17 + 0.79 * key.y);
-      vec2 d = (frame - center) * view - radius * u_p.x * vec2(0.53, 0.37) * orbit;
-      float size = max(1.4 * naturePixel(), u_p.y * mix(0.013, 0.037, shape.y * shape.y));
-      vec2 q = d / size;
-      float a = TAU * shape.y + 0.72 * radius * (sin(angle) - sin(TAU * shape.x));
-      vec2 axis = vec2(cos(a), sin(a));
-      vec2 tangent = vec2(-axis.y, axis.x);
-      q = vec2(dot(q, axis), dot(q, tangent));
-      float filaments = naturePuff(q * vec2(0.82, 2.4))
-                      + 0.60 * naturePuff(vec2(q.x + q.y, q.x - q.y) * vec2(0.7, 1.4));
-      clouds += weight * (0.29 * naturePuff(q * 0.61) + 0.55 * filaments);
-      hearts += weight * naturePuff(q * 2.35);
+const DANDELION_AIR_SOURCE = WEATHER + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    float t=TAU*drift();
+    vec3 grass=gel(u_pal[1]),sun=gel(u_pal[2]),seed=gel(u_pal[3]);
+    vec2 key=p-vec2(-0.28*u_resolution.x/u_resolution.y,0.38)+0.028*m;
+    float glow=exp(-length(key)*3.2);
+    vec2 st=p*vec2(2.5,3.1)+u_seed.yx;
+    float leaves=billow(st+0.24*m);
+    vec3 c=grass*(0.016+0.033*exp2(2.23*leaves));
+    c+=sun*(0.017+0.17*glow)*exp2(1.03*leaves);
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float pitch=7.86-1.95*k;
+      float count=3.0+mod(k,2.0);
+      vec2 h;
+      vec2 q=p*pitch+u_seed.zy+6.24*k;
+      q.y+=u_p.x*sin(t+3.41*p.x+k);
+      q.x-=count*drift();
+      vec2 d=fallingCell(q.yx,k,count,h).yx;
+      float aa=0.63*opticalPixel()*pitch;
+      float size=(0.061+h.x*0.074)*u_p.y;
+      vec2 v=turn(0.59*cos(t+4.71*h.y)+3.14*(h.x-0.55))*d;
+      float w=0.052*size+aa;
+      float stalk=bell((v.x-0.24*v.y)/w)*bell((v.y+0.38*size)/(0.643*size));
+      float r=length(v);
+      float angle=atan(v.x,v.y+0.00001);
+      float spoke=0.59+0.41*cos(31.0*angle)*(1.0-smoothstep(0.07,0.326,aa/size));
+      float head=bell((r/size-0.73)/(0.29+aa/size))*bell(angle*0.78)*spoke;
+      float pod=spot((v+vec2(0.22,0.92)*size)/(0.15*size+aa));
+      float dandelion=head+stalk*0.61+pod*1.31;
+      float age=smoothstep(0.94,1.07,h.y+0.24+0.57*u_complexity);
+      float edge=1.0-smoothstep(0.18,0.234,r);
+      c+=seed*dandelion*age*edge*(0.89+0.76*glow)*size/(size+aa);
     }
-    float pollen = u_complexity * 0.005 * halo * smoothstep(-0.24, 0.35, air);
-    float light = 0.0016 + 0.010 * halo * clamp(0.72 + air, 0.0, 1.0)
-                + u_p.z * (0.015 * clouds + 0.021 * hearts + pollen);
-    return natureLight(frame, light, 0.40 + 0.36 * (1.0 - exp(-clouds - hearts)));
+    c+=stars(p+0.16*m,17.3,6.48,t,0.39,0.59,seed);
+    return u_pal[0]+exposeLight(c*u_p.z,fn);
   }
 `;
 
 // 79 - Out-of-focus foliage opens irregular pockets of backlit canopy light.
-const CANOPY_BOKEH_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    vec2 p = uv * vec2(2.6, 2.2);
-    float leaves = pfbm(p, theta, radius, 2, 1.11, u_seed.xy);
-    float crown = smoothstep(0.43, 0.96, frame.y);
-    float light = 0.0;
-    float rims = 0.0;
-    for (int i = 0; i < 20; i++) {
-      float index = float(i);
-      float weight = natureLayer(index, 5.0, 15.0);
-      if (weight <= 0.0) break;
-      vec2 key = hash22(vec2(index + 6.0, u_seed.z));
-      vec2 shape = hash22(vec2(index + 39.0, u_seed.w));
-      float angle = theta + TAU * shape.x;
-      vec2 sway = radius * 0.13 * (natureOrbit(angle) - natureOrbit(TAU * shape.x));
-      vec2 position = vec2(key.x, 0.50 + 0.53 * key.y);
-      vec2 d = (frame - position) * view - sway;
-      float size = u_p.x * mix(0.033, 0.159, shape.y * shape.y);
-      float r = length(d * vec2(0.93, 1.15)) / size;
-      float disc = 1.0 - smoothstep(0.47, 1.38, r);
-      light += weight * disc * (0.42 + 0.58 * shape.x);
-      rims += weight * natureBell((r - 0.84) / 0.23) * (1.0 - smoothstep(1.0, 1.5, r));
-    }
-    float opening = clamp(0.53 + 1.43 * leaves, 0.09, 1.0);
-    float filtered = light * opening;
-    float glow = 0.0015 + 0.016 * crown * opening
-               + u_p.y * (0.040 * filtered + u_p.z * 0.006 * rims * opening);
-    return natureLight(frame, glow, 0.38 + 0.45 * (1.0 - exp(-filtered)));
+const CANOPY_BOKEH_SOURCE = LENS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    float t=TAU*drift();
+    vec3 leaf=gel(u_pal[1]),sun=gel(u_pal[2]),warm=gel(u_pal[3]);
+    vec2 q=turn(0.51)*p;
+    float flutter=stream(q*vec2(2.66,3.5)+u_seed.zy,vec2(0.77,0.48),drift()+0.15);
+    vec2 r=p-vec2(0.21*u_resolution.x/u_resolution.y,0.341)-0.08*m;
+    float key=exp(-3.24*length(r));
+    float shaft=bell((r.x-0.58*r.y+0.084*flutter)*4.62);
+    float woods=brush(q*vec2(7.1,0.94)+0.22*m+u_seed.xy);
+    vec3 c=leaf*(0.019+0.037*exp2(2.91*woods))*exp2(1.34*flutter);
+    c+=sun*(0.044*shaft+0.26*key)*exp2(1.11*flutter);
+    c+=warm*0.053*shaft*exp2(1.69*woods);
+    vec3 bokeh=bulbs(p+0.046*m,fn,1.62*u_p.x,0.33,0.86,0.24,0.57,true);
+    c+=bokeh*u_p.z*(1.07+1.47*key);
+    c+=stars(p+0.091*orbit(t),12.1,1.48,t,0.34+0.47*u_complexity,0.63,warm);
+    return u_pal[0]+exposeLight(c*u_p.y,fn);
   }
 `;
 
 // 80 - Anisotropic ice facets, with soft refraction across their beveled seams.
-const GLACIAL_PRISM_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    vec2 p = uv * u_p.x;
-    float relief = pnoise(p * 0.82, theta, radius, u_seed.xy);
-    float fracture = pnoise(p * 1.75, theta, radius, u_seed.zw);
-    p += u_p.y * vec2(relief, 0.58 * fracture);
-    float a = 5.5 * dot(p, vec2(0.96, 0.28)) + u_seed.x;
-    float b = 6.4 * dot(p, vec2(-0.31, 0.95)) + u_seed.y;
-    float c = a + b + 0.85 * fracture;
-    float bevel = natureBell(sin(a) / 0.19) + 0.66 * natureBell(sin(b) / 0.20);
-    bevel += u_complexity * 0.59 * natureBell(sin(c) / 0.24);
-    float planes = (0.5 + 0.5 * cos(a + 0.37 * cos(b))) * (0.54 + 0.46 * cos(b));
-    float splinters = 0.5 + 0.5 * cos(2.3 * c + 2.1 * relief);
-    float halo = natureBell((frame.y - 0.92 + 0.07 * relief) / 0.23);
-    float glaze = (0.18 + 0.82 * halo) * (0.31 + 0.69 * natureBell((uv.x - 0.3 - uv.y * 0.64) / 0.86));
-    float facets = 0.022 * planes + 0.013 * u_complexity * splinters * planes;
-    float light = 0.0016 + glaze * (facets + u_p.z * 0.036 * bevel);
-    return natureLight(frame, light, 0.35 + 0.25 * planes + 0.24 * clamp(bevel, 0.0, 1.0));
+const GLACIAL_PRISM_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    float t=TAU*drift();
+    vec2 q=turn(0.47)*p*u_p.x+0.136*m;
+    float aa=opticalPixel();
+    float depth=billow(q*vec2(2.65,1.18)+u_seed.zy);
+    vec3 base=gel(u_pal[1]),ice=gel(u_pal[2]),day=gel(u_pal[3]);
+    vec3 c=base*(0.037+0.074*exp2(2.53*depth));
+    for(int i=0;i<5;i++){
+      float k=float(i);
+      vec2 v=turn(0.7*sin(2.96*k)+0.068*cos(t+k))*q+u_seed.yw+2.183*k;
+      v.x+=0.021*depth;
+      float x=v.x*(0.84+0.31*k+u_complexity*0.72);
+      vec2 h=hash22(vec2(floor(x),k));
+      float edge=fract(x);
+      float cut=edge-0.16-0.69*h.x;
+      float w=1.21*aa*u_p.x;
+      float light=bell((0.76*q.y+0.29*q.x+0.77*cos(t*1.0+4.53*h.x))*1.76);
+      float seam=bell(cut/(0.0031+w))*0.008/(0.008+w);
+      float frost=brush(v*vec2(79.2,5.11)+depth);
+      float facet=exp(-abs(cut)*(5.62+4.1*h.y));
+      float shard=bell((edge-0.531)*2.31);
+      c*=1.0-0.39*shard;
+      c+=ice*facet*(0.039+u_p.y*0.32*light)*(0.78+0.32*frost);
+      c+=day*light*(0.137*seam+0.024*shard)*exp2(depth);
+    }
+    c+=stars(p+m*0.019,18.1,3.1,t,0.49+0.41*u_complexity,0.31,day);
+    return u_pal[0]+exposeLight(c*u_p.z,fn);
   }
 `;
 
 // 81 - A widening channel with long bands of light broken into moving wakes.
-const RIVER_REFLECTIONS_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    float wind = natureWind();
-    float depth = max(0.78 - frame.y, 0.0);
-    float s = log(1.0 + 6.0 * depth);
-    float bank = 0.52 + 0.17 * sin(0.92 + 5.0 * frame.y) - 0.12 * depth;
-    float width = u_p.x * (0.16 + 1.12 * depth);
-    float channel = (frame.x - bank) / width;
-    float edge = 1.0 - smoothstep(0.64, 1.04, abs(channel));
-    float water = edge * smoothstep(0.00, 0.12, depth);
-    vec2 p = vec2(uv.x * 2.1, s * 2.0);
-    float eddies = pfbm(p, theta, radius, 2, 1.12, u_seed.xy);
-    float reflection = natureBell((channel + 0.21 + 0.53 * eddies) / 0.37);
-    float bands = 0.5 + 0.5 * cos(17.2 * s + 4.4 * eddies + 0.37 * channel + wind);
-    float detail = 0.5 + 0.5 * cos(32.3 * s - 3.5 * channel - 4.2 * eddies + wind);
-    float runs = bands * bands + u_complexity * 0.38 * detail * bands;
-    float canopy = natureBell((frame.y - 0.71) / 0.11);
-    float light = 0.0013 + 0.005 * canopy + water * (0.005 + 0.009 * edge + u_p.y * 0.055 * reflection * runs);
-    return natureLight(frame, light, 0.36 + 0.42 * reflection * water);
+const RIVER_REFLECTIONS_SOURCE = TERRAIN + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    float t=TAU*drift();
+    float waterline=-0.066;
+    float h=p.y-waterline;
+    float aa=opticalPixel();
+    float water=1.0-smoothstep(-aa,aa,h);
+    float d=max(0.0,-h);
+    vec2 ripples=p*vec2(7.1,79.48)+u_seed.zy+0.42*m;
+    float ripple=brush(ripples+1.22*orbit(t))+0.46*brush(2.49*ripples+0.74*orbit(2.0*t));
+    float reflection=abs(h)+water*(0.009+0.054*d)*ripple;
+    float x=p.x+0.017*m.x+water*0.041*ripple;
+    float sx=0.21*u_resolution.x/u_resolution.y+0.014*m.x;
+    vec2 ray=vec2(x-sx,reflection-0.29);
+    vec3 forestTint=gel(u_pal[1]),dawn=gel(u_pal[2]),day=gel(u_pal[3]);
+    float glow=exp(-length(ray)*4.62);
+    float sky=stream(vec2(p.x*2.31,reflection*9.51)+u_seed.xw,vec2(1.91,0.41),drift()+0.162);
+    vec3 c=forestTint*0.034+dawn*0.142*exp2(1.41*sky)*exp(-2.14*reflection);
+    c+=day*glow*(0.249+0.166*sky);
+    c+=sunGlow(ray,day,0.014);
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float xx=x+0.037*m.x*k;
+      float base=0.17-0.06*k+0.069*sin(xx*2.14+2.82*k+u_seed.x);
+      float hill=ridge(1.56*xx,k)*0.187;
+      float y=reflection-base-hill;
+      float edge=1.0-smoothstep(-aa,aa,y);
+      if(i==3)edge=max(edge,forest(vec2(xx,y),92.41,1.8,aa));
+      vec3 land=forestTint*(0.074-0.019*k)+dawn*(0.132-0.043*k)*(0.43+glow);
+      c=mix(c,land,edge);
+    }
+    c*=1.0-water*0.52;
+    c+=water*max(0.0,ripple)*dawn*0.36*bell((x-sx)*5.18);
+    float cover=billow(vec2(p.x*7.62,d*14.13)+u_seed.yz);
+    float bank=abs(p.x+0.084*cos(12.3*d)-0.12*sin(7.4*d))-u_p.x*(0.52+2.91*d)-0.034*cover-0.014*ripple;
+    float grass=brush(vec2(p.x*144.0,d*22.6)+u_seed.zw);
+    vec3 moss=forestTint*(0.016+0.022*exp2(2.19*cover))*(1.0+0.21*grass);
+    moss+=dawn*0.037*bell((bank-0.032)*29.2)*exp2(1.46*cover);
+    float nearBank=1.0-smoothstep(-0.009,0.007,h-0.097*bank-0.016*cover);
+    float along=smoothstep(-0.021,0.011,bank+0.011*grass);
+    c=mix(c,moss,nearBank*along);
+    c+=dawn*water*0.077*bell(bank*48.71);
+    return u_pal[0]+exposeLight(c*u_p.y,fn);
   }
 `;
 
 // 82 - High, stretched filaments peel away from an illuminated cirrus band.
-const CIRRUS_HORIZON_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    float height = frame.y - u_p.x;
-    float shear = uv.x + 1.45 * height;
-    vec2 p = vec2(0.75 * shear, 11.2 * height - 0.42 * uv.x);
-    p += 0.61 * radius * natureOrbit(theta);
-    float ribbon = pnoise(p * 0.68, theta, radius, u_seed.xy);
-    float wisps = pfbm(p + vec2(0.1, 2.8 * ribbon), theta, radius, 2, 1.09, u_seed.zw);
-    float bank = natureBell((height - 0.11 * ribbon) / u_p.y);
-    float strands = smoothstep(-0.15, 0.36, wisps + 0.74 * ribbon);
-    float fringe = natureBell((height - 0.116 - 0.14 * ribbon) / (u_p.y * 0.45));
-    float hairs = smoothstep(-0.05, 0.27, wisps - 0.26 * ribbon);
-    float warmLine = natureBell((frame.y - 0.14) / 0.11);
-    float light = 0.0014 + 0.009 * warmLine
-                + u_p.z * (0.042 * bank * strands + 0.039 * u_complexity * fringe * hairs);
-    return natureLight(frame, light, 0.39 + 0.34 * strands * bank + 0.21 * warmLine);
+const CIRRUS_HORIZON_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    float t=TAU*drift();
+    vec3 deep=gel(u_pal[1]),sunset=gel(u_pal[2]),light=gel(u_pal[3]);
+    float horizon=fn.y+u_p.x-1.0;
+    vec2 lit=p-vec2(-0.24*u_resolution.x/u_resolution.y,0.52-u_p.x)-0.024*m;
+    float glow=exp(-length(lit)*3.21);
+    float warm=bell(horizon/(u_p.y*1.68));
+    vec3 c=deep*(0.024+0.096*warm)+sunset*(0.017+0.22*warm)*(0.26+0.74*glow);
+    c+=light*0.49*glow;
+    c+=stars(p+0.018*m,22.7,7.9,t,0.18+0.27*u_complexity,0.62,light)*smoothstep(0.21,0.52,horizon);
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      vec2 v=turn(0.18+0.073*k)*p;
+      vec2 q=v*vec2(1.47+k*0.64,11.2+4.83*k)+u_seed.yx+k*2.72;
+      q.y+=0.89*brush(q*vec2(1.65,0.19)+m*0.31);
+      float fibre=stream(q,vec2(1.63+1.14*k,0.23),drift()+0.19*k+0.17);
+      float strand=brush(q*vec2(2.28,3.13)+0.54*orbit(t));
+      float d=fibre+0.081*strand-0.162;
+      float density=smoothstep(-0.12,0.41,d);
+      float edge=bell(d*9.4);
+      c=mix(c,deep*0.084+sunset*0.119*warm,density*0.84);
+      c+=(light*0.047+sunset*0.079)*(0.37+0.92*glow)*edge;
+    }
+    float ridge=0.067*billow(vec2(4.81*p.x,3.91)+u_seed.wz);
+    float dusk=1.0-smoothstep(-0.017,0.008,horizon-ridge);
+    c=mix(c,deep*0.037+sunset*0.089*warm,dusk);
+    float land=0.086*billow(vec2(p.x*3.37,11.41)+u_seed.yx)-0.079+0.091*p.x;
+    c=mix(c,deep*0.019+sunset*0.029*warm,1.0-smoothstep(land-0.006,land+0.006,horizon));
+    c=exposeLight(c*u_p.z,fn);
+    return u_pal[0]+c+light*bell(length(lit)*57.31)*u_p.z;
   }
 `;
 
 // 83 - Overlapping circular wavefronts catch light over a rocky tide pool.
-const TIDE_POOL_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float wind = natureWind();
-    float radius = natureRadius();
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float rock = pfbm(uv * 2.3, theta, radius, 2, 1.12, u_seed.xy);
-    float wakes = 0.0;
-    float shallow = 0.0;
-    for (int i = 0; i < 4; i++) {
-      float layer = float(i);
-      float weight = natureLayer(layer, 1.0, 3.0);
-      vec2 key = hash22(vec2(layer + 33.0, u_seed.z));
-      vec2 point = vec2((layer + 0.52) / 4.0, mix(0.07, 0.30, key.y));
-      vec2 d = (frame - point) * view * vec2(0.77, 1.08);
-      float r = length(d);
-      float a = u_p.x * r + 1.1 * rock - wind + TAU * key.x;
-      float wave = 0.5 + 0.5 * cos(a);
-      float sheen = wave * wave * wave;
-      float broad = natureBell(r / u_p.y) * smoothstep(0.008, 0.10, r);
-      wakes += weight * broad * sheen;
-      shallow += weight * broad;
+const TIDE_POOL_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    float t=TAU*drift();
+    vec2 n=vec2(0);
+    float ridge=0.0;
+    vec3 floorTint=gel(u_pal[1]),water=gel(u_pal[2]),key=gel(u_pal[3]);
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      vec2 h=hash22(vec2(k,u_seed.z));
+      vec2 d=p-(h-0.5)*vec2(1.43,0.8)+0.039*m;
+      float r=sqrt(dot(d,d)+0.0007);
+      float arc=r*u_p.x*2.64-t*(2.0+mod(k,2.0))+u_seed.y;
+      float fall=exp(-r/u_p.y);
+      ridge+=sin(arc)*fall;
+      n+=cos(arc)*d*fall/r;
     }
-    float stone = smoothstep(-0.09, 0.29, rock + 0.14 * cos(7.2 * uv.x + 4.4 * uv.y));
-    float water = 0.11 + 0.89 * (1.0 - exp(-0.76 * shallow));
-    float light = 0.0015 + 0.010 * water * stone + u_p.z * 0.056 * water * wakes;
-    return natureLight(frame, light, 0.40 + 0.42 * (1.0 - exp(-wakes)));
+    vec2 q=(p+0.043*n)*6.42+u_seed.xy;
+    float slate=billow(q+0.62*brush(q));
+    float crack=abs(brush(q*1.3+0.27*slate));
+    float mineral=0.41*bell((crack-0.062)*11.34);
+    vec3 c=floorTint*(0.018+0.042*exp2(2.87*slate));
+    c+=water*(0.16*mineral+0.15*bell((ridge-0.51)*4.7));
+    float beam=spot((n-vec2(-0.28,0.61))*3.22);
+    c+=key*(0.86*beam+0.019*bell(slate*14.2));
+    c+=water*0.024*spot(p*1.46);
+    c+=stars(p+0.031*m,19.8,7.82,t,0.56*u_complexity,0.33,key);
+    return u_pal[0]+exposeLight(c*u_p.z,fn);
   }
 `;
 
 // 84 - Charcoal plates with glowing fractures and a low convection haze.
-const VOLCANIC_HEARTH_SOURCE = glsl`
-  vec3 renderLook(vec2 uv, vec2 frame) {
-    float theta = naturePhase();
-    float radius = natureRadius();
-    vec2 p = uv * u_p.x * vec2(1.0, 1.35);
-    float stone = pfbm(p, theta, radius * 0.37, 2, 1.10, u_seed.xy);
-    float heat = pnoise(p * vec2(0.49, 1.4), theta, radius, u_seed.zw);
-    float a = 5.8 * p.x + 3.6 * p.y + 6.8 * stone;
-    float b = 2.5 * p.x - 8.2 * p.y + 3.1 * heat + 4.0 * stone;
-    float mainCrack = natureBell(sin(a) / 0.16) * smoothstep(-0.18, 0.39, heat + 0.52 * cos(b));
-    float forks = natureBell(sin(b) / 0.19) * smoothstep(0.05, 0.77, cos(a));
-    float fissures = 0.77 * mainCrack + 0.49 * u_complexity * forks;
-    float bottom = exp(-frame.y * 7.6);
-    float convection = natureBell((frame.y - 0.12 - 0.11 * heat) / 0.19);
-    float light = 0.0013 + bottom * (0.011 + 0.011 * clamp(0.55 + stone, 0.0, 1.0));
-    light += u_p.y * bottom * 0.091 * fissures + u_p.z * 0.012 * convection * clamp(0.52 + heat, 0.0, 1.0);
-    return natureLight(frame, light, 0.39 + 0.46 * clamp(fissures + 0.24 * bottom, 0.0, 1.0));
+const VOLCANIC_HEARTH_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
+    float t=TAU*drift();
+    vec3 stone=gel(u_pal[1]),ember=gel(u_pal[2]),core=gel(u_pal[3]);
+    vec2 q=p*vec2(2.33,3.97)*u_p.x+u_seed.xy;
+    float bed=billow(q);
+    float chip=billow(q*2.3+0.45*bed);
+    float grit=0.27*grainField(p,422.1)+0.15*brush(q*39.2);
+    float seam=abs(brush(q+vec2(bed,chip)*0.49+0.093*m));
+    float crack=abs(brush(q*2.1+0.43*chip+0.061*m));
+    float vein=min(seam,1.81*crack+0.013);
+    float current=stream(q+0.74*bed,vec2(1.44,-0.24),drift()+0.23);
+    float temp=exp2(2.41*current+1.48*bed)*(0.81+0.19*sin(t+3.4*chip));
+    float rim=bell(vein*28.6);
+    float heat=exp(-8.6*vein);
+    vec3 c=stone*(0.027+0.039*exp2(1.91*chip))*(1.0+grit);
+    c+=ember*(0.26*heat+0.21*rim)*temp;
+    c+=core*bell(vein*61.2)*temp*0.81;
+    float smoke=stream(p*vec2(2.91,4.21)+u_seed.wz,vec2(0.61,1.92),drift()+0.38);
+    c+=ember*(0.041+0.062*heat)*u_p.z*exp2(2.21*smoke);
+    return u_pal[0]+exposeLight(c*u_p.y,fn);
   }
 `;
 
@@ -520,14 +584,14 @@ type NatureStudy = Pick<LookManifest,
 > & {
   readonly source: string;
   readonly rate: number;
-  readonly winding?: number;
+  readonly winding: number;
 };
 
-function natureLook({ source, rate, winding = 0, ...study }: NatureStudy): LookManifest {
+function natureLook({ source, rate, winding, ...study }: NatureStudy): LookManifest {
   return {
     ...study,
-    version: 1,
-    channels: winding > 0 ? ['E', 'W'] : ['E'],
+    version: 2,
+    channels: ['E', 'W'],
     nativeRate: rate,
     nativeWinding: winding,
     nativeOsc: 0,
@@ -535,7 +599,7 @@ function natureLook({ source, rate, winding = 0, ...study }: NatureStudy): LookM
     boilThreshold: 2.4,
     bitrateBoost: 1.2,
     defaultFinishId: 0,
-    fragmentSource: NATURE_GLSL + source,
+    fragmentSource: source,
     provenance: BEAM_SHADER_PROVENANCE,
   };
 }
@@ -544,7 +608,7 @@ function natureLook({ source, rate, winding = 0, ...study }: NatureStudy): LookM
 export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze([
   natureLook({
     id: 69, slug: 'deep-water-caustics', name: 'Deepwater Sun', family: 'current',
-    composition: 'field', defaultPaletteId: 43, rate: 0.11,
+    composition: 'field', defaultPaletteId: 43, rate: 0.11, winding: 1,
     params: [
       param('scale', 'Caustic scale', 0.8, 2.3, 1.43, true),
       param('bend', 'Water distortion', 0.14, 0.62, 0.40, true),
@@ -564,7 +628,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 71, slug: 'rolling-valley-mist', name: 'Valley Mist', family: 'haze',
-    composition: 'horizon', defaultPaletteId: 28, rate: 0.11,
+    composition: 'horizon', defaultPaletteId: 28, winding: 1, rate: 0.11,
     params: [
       param('ridges', 'Ridge scale', 0.68, 1.65, 1.04, true),
       param('depth', 'Mist depth', 0.56, 1.42, 0.95, true),
@@ -583,7 +647,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 73, slug: 'northern-curtains', name: 'Northern Curtains', family: 'current',
-    composition: 'horizon', defaultPaletteId: 41, rate: 0.12,
+    composition: 'horizon', defaultPaletteId: 41, winding: 1, rate: 0.12,
     params: [
       param('folds', 'Curtain scale', 1.08, 3.05, 1.82, true),
       param('falloff', 'Curtain height', 0.054, 0.20, 0.113, true),
@@ -603,7 +667,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 75, slug: 'wind-carved-dunes', name: 'Wind-Carved Dunes', family: 'material',
-    composition: 'horizon', defaultPaletteId: 44, rate: 0.105,
+    composition: 'horizon', defaultPaletteId: 44, winding: 1, rate: 0.105,
     params: [
       param('scale', 'Dune spacing', 0.68, 1.83, 1.07, true),
       param('light', 'Sand light', 0.46, 1.26, 0.98, true),
@@ -623,7 +687,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 77, slug: 'distant-thunder', name: 'Distant Thunder', family: 'haze',
-    composition: 'horizon', defaultPaletteId: 46, rate: 0.077,
+    composition: 'horizon', defaultPaletteId: 46, winding: 1, rate: 0.077,
     params: [
       param('clouds', 'Cloud scale', 0.72, 1.8, 1.06, true),
       param('spread', 'Glow spread', 0.39, 1.20, 0.76, true),
@@ -633,7 +697,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 78, slug: 'dandelion-air', name: 'Dandelion Air', family: 'haze',
-    composition: 'field', defaultPaletteId: 21, rate: 0.10,
+    composition: 'field', defaultPaletteId: 21, winding: 1, rate: 0.10,
     params: [
       param('drift', 'Seed drift', 0.24, 0.83, 0.55, true),
       param('size', 'Seed head size', 0.68, 1.38, 1.02, true),
@@ -643,7 +707,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 79, slug: 'sunlit-canopy-bokeh', name: 'Canopy Bokeh', family: 'haze',
-    composition: 'field', defaultPaletteId: 14, rate: 0.10,
+    composition: 'field', defaultPaletteId: 14, winding: 1, rate: 0.10,
     params: [
       param('size', 'Bokeh scale', 0.66, 1.39, 0.98, true),
       param('light', 'Canopy light', 0.42, 1.25, 0.93, true),
@@ -653,7 +717,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 80, slug: 'glacial-prism', name: 'Glacial Prism', family: 'pane',
-    composition: 'field', defaultPaletteId: 19, rate: 0.085,
+    composition: 'field', defaultPaletteId: 19, winding: 1, rate: 0.085,
     params: [
       param('scale', 'Crystal scale', 1.0, 2.6, 1.63, true),
       param('relief', 'Refraction', 0.14, 0.57, 0.31, true),
@@ -672,7 +736,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 82, slug: 'cirrus-horizon', name: 'Cirrus Horizon', family: 'haze',
-    composition: 'horizon', defaultPaletteId: 15, rate: 0.11,
+    composition: 'horizon', defaultPaletteId: 15, winding: 1, rate: 0.11,
     params: [
       param('height', 'Cloud height', 0.66, 0.87, 0.76, true),
       param('width', 'Cloud layer depth', 0.074, 0.20, 0.127, true),
@@ -692,7 +756,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
   }),
   natureLook({
     id: 84, slug: 'volcanic-hearth', name: 'Volcanic Hearth', family: 'material',
-    composition: 'horizon', defaultPaletteId: 45, rate: 0.084,
+    composition: 'horizon', defaultPaletteId: 45, winding: 1, rate: 0.084,
     params: [
       param('scale', 'Fissure scale', 0.80, 2.02, 1.32, true),
       param('light', 'Fissure light', 0.42, 1.24, 0.94, true),

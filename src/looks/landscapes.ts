@@ -4,66 +4,6 @@
 import { SKY } from './skies.js';
 import { glsl } from './shared.js';
 
-// Light is integrated along folded curtains. Thin folds run up from a
-// narrow green base into diffuse violet at higher altitude.
-const POLAR = SKY + glsl`
-  vec3 polarNight(vec2 fn, bool pines) {
-    vec2 p = airFrame(fn);
-    vec2 wind = airWind(u_theta*u_wind);
-    float folds = pines ? u_p.z : 9.0;
-    float energy = pines ? u_p.w : u_p.z;
-    float stars = pines ? 0.74 : u_p.w;
-    vec3 green = airTint(u_pal[1]);
-    vec3 violet = airTint(u_pal[2]);
-    vec3 ice = airTint(u_pal[3]);
-    vec3 col = u_pal[0]*0.5+violet*0.008+green*0.041*exp(-4.8*abs(p.y+0.21));
-    col += (ice+0.65)*stars*(skyStars(p,24.0,u_seed.y)+0.36*skyStars(p,69.0,u_seed.x));
-    for (int i=0; i<3; i++) {
-      float n = float(i);
-      float x = p.x*(1.0-0.16*p.y) + 0.12*p.y*(n-1.0);
-      vec2 q = vec2(x*folds*0.35+u_seed.x,8.3*n+u_seed.y)+wind*0.36;
-      if (pines) q += vec2(3.81,12.7);
-      float fold = airCloud(q);
-      float base = -0.13+0.11*n+0.19*x*(n-1.0)+0.23*fold;
-      base += (pines ? 0.13 : -0.08)*sin(x*3.3+wind.x*0.28+n);
-      float y = (p.y-base)/u_p.x;
-      float line = airCloud(q*vec2(9.5,1.0)+wind*0.27);
-      float rays = exp2(2.3*line+4.5*fold);
-      vec3 light = mix(green,ice,0.24+0.56*exp(-abs(y)*7.0));
-      light = mix(light,violet,smoothstep(0.16,1.5,y));
-      col += light*energy*rays*smoothstep(-0.16,0.09,y)*exp(-1.83*abs(y))*0.10;
-    }
-    // Static moonlit ridgelines and a separate foreground tree line.
-    for (int i=0; i<4; i++) {
-      float n = float(i);
-      vec2 q = vec2(p.x*(pines ? 2.4 : u_p.y),17.1*n)+u_seed.zw;
-      float h = airCloud(q);
-      float ridge = -0.15-0.086*n + (pines ? u_p.y*(0.23+h) : 0.46*h+0.10*abs(p.x));
-      float d = ridge-p.y;
-      float trees = 0.0;
-      if (pines) {
-        float lane = p.x*(101.0-21.0*n)+u_seed.x;
-        float r = hash12(vec2(floor(lane),n));
-        float branches = airNoise(vec2(lane*6.0,p.y*265.0));
-        trees = (0.025+0.032*n)*r*(1.0-abs(fract(lane)-0.5)*(1.1+branches));
-      }
-      float crag = airCloud(q*vec2(8.2,1.0)+vec2(7.5*p.y,p.y*13.0));
-      float snow = pines ? 0.0 : smoothstep(-0.18,0.15,p.y+0.47*crag);
-      vec3 slope = (green*0.012+ice*(0.023+0.115*snow)*exp2(3.2*crag))*exp(-0.92*n);
-      float aa = 0.85/u_resolution.y;
-      col = mix(col,slope,smoothstep(-aa,aa,d+trees));
-    }
-    return airExpose(col,fn);
-  }
-`;
-
-export const AURORA_OVER_PEAKS = POLAR + glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) { return polarNight(fn,false); }
-`;
-export const NORTHERN_PINES_AURORA = POLAR + glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) { return polarNight(fn,true); }
-`;
-
 const CANYON = SKY + glsl`
   vec3 canyonView(vec2 fn, bool night) {
     vec2 p = airFrame(fn);

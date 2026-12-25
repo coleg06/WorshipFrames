@@ -30,8 +30,28 @@ uniform vec4 u_p;
 uniform vec4 u_fp;
 uniform float u_cameraSafe;
 uniform float u_composition;
+uniform highp sampler2D u_lightField;
 const float PI = 3.141592653589793;
 const float TAU = 6.283185307179586;
+// Float targets carry radiance directly. With only eight bits per channel,
+// reserve precision for the toe while retaining several stops above white.
+// Vector data such as water normals never uses this transfer function.
+vec3 wfPackRadiance(vec3 c) {
+#ifdef WF_RGBA8
+  vec3 v=max(c,vec3(0));
+  return sqrt(v/(1.0+v));
+#else
+  return c;
+#endif
+}
+vec3 wfUnpackRadiance(vec3 c) {
+#ifdef WF_RGBA8
+  vec3 v=c*c;
+  return v/max(vec3(1.0/128.0),1.0-v);
+#else
+  return c;
+#endif
+}
 `;
 /** Original lattice-gradient noise, derived from multilinear interpolation and quintic easing.
  * No simplex lookup tables or third-party shader source. Sixteen independent 4D gradients.
@@ -43,7 +63,11 @@ uint wfHash(uint x) {
 uint wfHash4(ivec4 p) {
   return wfHash(uint(p.x) ^ wfHash(uint(p.y) + 0x9e3779b9u) ^ wfHash(uint(p.z) + 0x85ebca6bu) ^ wfHash(uint(p.w) + 0xc2b2ae35u));
 }
-float hash12(vec2 p) { return float(wfHash4(ivec4(floatBitsToInt(p.x), floatBitsToInt(p.y), 19, 71)) >> 8) / 16777216.0; }
+float hash12(vec2 p) {
+  // floor(-0) and floor(+0) must address the same lattice corner.
+  ivec2 bits = floatBitsToInt(mix(p,vec2(0),equal(p,vec2(0))));
+  return float(wfHash4(ivec4(bits, 19, 71)) >> 8) / 16777216.0;
+}
 vec2 hash22(vec2 p) { return vec2(hash12(p), hash12(p + vec2(17.17, 43.71))); }
 vec4 wfGradient(ivec4 p) {
   uint h = wfHash4(p);
@@ -86,7 +110,7 @@ vec2 pcurl(vec2 p, float theta, float R, vec2 seed) {
 }
 vec3 linearToOklab(vec3 c) {
   vec3 lms=mat3(0.4122214708,0.2119034982,0.0883024619, 0.5363325363,0.6806995451,0.2817188376, 0.0514459929,0.1073969566,0.6299787005)*c;
-  lms=sign(lms)*pow(abs(lms),vec3(1.0/3.0));
+  lms=sign(lms)*pow(max(abs(lms),vec3(1e-20)),vec3(1.0/3.0));
   return mat3(0.2104542553,1.9779984951,0.0259040371, 0.7936177850,-2.4285922050,0.7827717662, -0.0040720468,0.4505937099,-0.8086757660)*lms;
 }
 vec3 oklabToLinear(vec3 c) {
@@ -111,61 +135,166 @@ float wfTpdf(vec2 p) {
   return (wfIgn(key)-hash12(key+vec2(71.0,37.0)))*0.5/255.0;
 }
 `;
-export function lookFragment(source: string): string {
+// Only post-processing shaders sample exclusively linear colour textures.
+// Keep the existing texture() contract, including for host-supplied Finishes.
+// Grade writes sRGB, so display, loupe, seam and contrast passes skip this.
+const COLOR_INPUT = `
+#ifdef WF_RGBA8
+vec4 wfColorSample(highp sampler2D src,vec2 uv) {
+  vec4 value=texture(src,uv);
+  return vec4(wfUnpackRadiance(value.rgb),value.a);
+}
+#define texture wfColorSample
+#endif
+vec4 wfColorOutput(vec3 c){ return vec4(wfPackRadiance(c),1); }
+`;
+export function lookFragment(source: string, lightField = false): string {
   return FRAGMENT_PREAMBLE + GLSL_STDLIB + source + `
 uniform float u_fallbackDither;
-void main(){ vec3 c=renderLook(aspectUv(v_fragNorm),v_fragNorm); outColor=vec4(max(vec3(0),c+wfTpdf(gl_FragCoord.xy)*u_fallbackDither),1); }`;
+void main(){
+  vec3 c=renderLook(aspectUv(v_fragNorm),v_fragNorm);
+  ${lightField ? '' : 'c=wfPackRadiance(c);'}
+  outColor=vec4(max(vec3(0),c+wfTpdf(gl_FragCoord.xy)*u_fallbackDither),1);
+}`;
 }
 export function finishFragment(source: string): string {
-  return FRAGMENT_PREAMBLE + GLSL_STDLIB + `uniform sampler2D u_tex;\nuniform sampler2D u_bloomTex;\n` + source + `
-void main(){ outColor=vec4(applyFinish(u_tex,v_fragNorm,aspectUv(v_fragNorm)),1); }`;
+  return FRAGMENT_PREAMBLE + GLSL_STDLIB + COLOR_INPUT + `uniform sampler2D u_tex;
+uniform sampler2D u_bloomTex;
+` + source + `
+void main(){ outColor=wfColorOutput(applyFinish(u_tex,v_fragNorm,aspectUv(v_fragNorm))); }`;
 }
-export const BLOOM_THRESHOLD_FRAGMENT = FRAGMENT_PREAMBLE + `uniform sampler2D u_tex;
-void main(){vec3 c=texture(u_tex,v_fragNorm).rgb; float y=max(max(c.r,c.g),c.b); outColor=vec4(c*max(y-0.85,0.0)/max(y,0.00001),1);}`;
-export const BLOOM_DOWNSAMPLE_FRAGMENT = FRAGMENT_PREAMBLE + `uniform sampler2D u_tex;
+export const BLOOM_THRESHOLD_FRAGMENT = FRAGMENT_PREAMBLE + COLOR_INPUT + `uniform sampler2D u_tex;
+vec3 highlights(vec2 uv) {
+  vec3 c=texture(u_tex,uv).rgb;
+  float peak=max(max(c.r,c.g),c.b);
+  // A chromatic light can be intense even with modest photometric luma.
+  // Soft onset leaves deep colours clean, then approaches unit gain.
+  return c*smoothstep(0.061,0.28,peak)*(peak/(peak+0.055));
+}
+void main(){
+  vec2 d=0.5/vec2(textureSize(u_tex,0));
+  outColor=wfColorOutput(0.25*(highlights(v_fragNorm+d)+highlights(v_fragNorm-d)
+                  +highlights(v_fragNorm+vec2(d.x,-d.y))+highlights(v_fragNorm+vec2(-d.x,d.y))));
+}`;
+// Cylindrical flare. Repeated one-dimensional kernels spread isolated
+// sources into a continuous line without turning the entire frame milky.
+export const BLOOM_HORIZONTAL_FRAGMENT = FRAGMENT_PREAMBLE + COLOR_INPUT + `uniform sampler2D u_tex;
+uniform float u_spread;
+void main(){
+  float width=max(0.0,u_fp.y)*min(u_outputRes.x,u_outputRes.y)/u_outputRes.x;
+  vec2 d=vec2(max(0.64/float(textureSize(u_tex,0).x),u_spread*width),0);
+  vec3 c=texture(u_tex,v_fragNorm).rgb*0.25;
+  for(int i=1;i<=4;i++){
+    vec2 shift=d*float(i);
+    float w=i==1?0.20:(i==2?0.11:(i==3?0.05:0.015));
+    c+=w*(texture(u_tex,v_fragNorm-shift).rgb+texture(u_tex,v_fragNorm+shift).rgb);
+  }
+  outColor=wfColorOutput(c);
+}`;
+export const BLOOM_DOWNSAMPLE_FRAGMENT = FRAGMENT_PREAMBLE + COLOR_INPUT + `uniform sampler2D u_tex;
 void main(){vec2 d=1.0/vec2(textureSize(u_tex,0)); vec3 c=texture(u_tex,v_fragNorm).rgb*4.0;
 c+=texture(u_tex,v_fragNorm+d).rgb+texture(u_tex,v_fragNorm-d).rgb;
-c+=texture(u_tex,v_fragNorm+vec2(d.x,-d.y)).rgb+texture(u_tex,v_fragNorm+vec2(-d.x,d.y)).rgb; outColor=vec4(c/8.0,1);}`;
-export const BLOOM_UPSAMPLE_FRAGMENT = FRAGMENT_PREAMBLE + `uniform sampler2D u_tex;
-void main(){vec2 d=1.0/vec2(textureSize(u_tex,0));vec3 c=vec3(0);
-c+=texture(u_tex,v_fragNorm+vec2(-2.0*d.x,0)).rgb+texture(u_tex,v_fragNorm+vec2(2.0*d.x,0)).rgb;
-c+=texture(u_tex,v_fragNorm+vec2(0,-2.0*d.y)).rgb+texture(u_tex,v_fragNorm+vec2(0,2.0*d.y)).rgb;
-c+=2.0*(texture(u_tex,v_fragNorm+d).rgb+texture(u_tex,v_fragNorm-d).rgb+texture(u_tex,v_fragNorm+vec2(d.x,-d.y)).rgb+texture(u_tex,v_fragNorm+vec2(-d.x,d.y)).rgb);outColor=vec4(c/12.0,1);}`;
+c+=texture(u_tex,v_fragNorm+vec2(d.x,-d.y)).rgb+texture(u_tex,v_fragNorm+vec2(-d.x,d.y)).rgb; outColor=wfColorOutput(c/8.0);}`;
+export const BLOOM_UPSAMPLE_FRAGMENT = FRAGMENT_PREAMBLE + COLOR_INPUT + `uniform sampler2D u_tex;
+uniform sampler2D u_finer;
+void main(){
+  vec2 d=0.75/vec2(textureSize(u_tex,0));
+  vec3 wide=texture(u_tex,v_fragNorm+d).rgb+texture(u_tex,v_fragNorm-d).rgb
+           +texture(u_tex,v_fragNorm+vec2(d.x,-d.y)).rgb+texture(u_tex,v_fragNorm+vec2(-d.x,d.y)).rgb;
+  // Constant fields stay constant irrespective of the number of levels.
+  outColor=wfColorOutput(mix(texture(u_finer,v_fragNorm).rgb,wide*0.25,0.74));
+}`;
 export function gradeFragment(overlay = ''): string {
-  return FRAGMENT_PREAMBLE + GLSL_STDLIB + overlay + `
+  return FRAGMENT_PREAMBLE + GLSL_STDLIB + COLOR_INPUT + overlay + `
 uniform sampler2D u_tex;
+uniform sampler2D u_softTex;
 uniform vec4 u_grade; // EV, contrast, saturation, warmth
 uniform vec4 u_gradeFx; // lyric room, grain, vignette, zone
 uniform vec4 u_bgFill; // linear RGB background fill color, alpha = blend strength [0..1]
-float hybrid(float x){return x<=0.8?x:0.8+0.2*(1.0-exp(-(x-0.8)/0.2));}
+vec3 shoulder(vec3 c){
+  // Scale all channels together through the shoulder. Reserve the white
+  // core for genuinely overexposed light, not saturated palette stops.
+  float peak=max(max(c.r,c.g),c.b);
+  if(peak<=0.8)return c;
+  float mapped=1.0-0.2*exp(-5.0*(peak-0.8));
+  return mix(c/peak,vec3(1),0.72*smoothstep(1.15,4.5,peak))*mapped;
+}
+float emulsion(vec2 p){
+  vec2 i=floor(p), f=smoothstep(vec2(0),vec2(1),fract(p));
+  return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),
+             mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y)-0.5;
+}
 vec3 srgb(vec3 c){return mix(12.92*c,1.055*pow(max(c,vec3(0)),vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c));}
 void main(){
  vec3 c=texture(u_tex,v_fragNorm).rgb;
  if(u_cameraSafe>0.5){
-   // Gaussian sigma=1.2 output pixels. Separable product kernel, normalized.
-   vec2 d=vec2(1.2)/(u_resolution*u_pxScale); vec3 sum=vec3(0);float weight=0.0;
-   for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){
-     float w=exp(-0.5*float(x*x+y*y));sum+=texture(u_tex,v_fragNorm+vec2(float(x),float(y))*d).rgb*w;weight+=w;
-   } c=sum/weight;
+   // A symmetric five-by-five Gaussian. Linear sampling pairs adjacent
+   // taps, so a full-resolution camera-safe frame needs nine reads.
+   vec2 d=vec2(1.38)/(u_resolution*u_pxScale);
+   vec2 h=vec2(d.x,0.0), v=vec2(0.0,d.y);
+   vec3 sides=texture(u_tex,v_fragNorm+h).rgb+texture(u_tex,v_fragNorm-h).rgb
+             +texture(u_tex,v_fragNorm+v).rgb+texture(u_tex,v_fragNorm-v).rgb;
+   vec3 corners=texture(u_tex,v_fragNorm+d).rgb+texture(u_tex,v_fragNorm-d).rgb
+               +texture(u_tex,v_fragNorm+h-v).rgb+texture(u_tex,v_fragNorm-h+v).rgb;
+   const float mid=0.346, side=0.327;
+   c=c*mid*mid+sides*mid*side+corners*side*side;
  }
- c*=exp2(u_grade.x);c=(c-0.18)*u_grade.y+0.18;
- float y=luma709(c);c=mix(vec3(y),c,u_grade.z);c*=vec3(1.0+u_grade.w*0.08,1.0,1.0-u_grade.w*0.08);
- c=max(c,vec3(0));
+ // Keep shadow texture and contrast at intermediate strengths. The full
+ // setting still protects the complete lyric zone at every exposure.
+ float room=u_gradeFx.x*mix(0.52,1.0,u_gradeFx.x);
+ float distanceY=abs(v_fragNorm.y-0.5);
+ if(u_gradeFx.w<0.5)room*=1.0-smoothstep(0.10,0.50,distanceY);
+ else if(u_gradeFx.w<1.5)room*=1.0-smoothstep(0.23,0.56,v_fragNorm.y);
+ if(room>0.0){
+   // Keep engraved lines and filaments legible at intermediate strengths.
+   // Reserve the full defocus for scenes dialled up behind dense lyrics.
+   float defocus=room*(0.115+0.385*room*room*room);
+   c=mix(c,texture(u_softTex,v_fragNorm).rgb,defocus);
+ }
+ c=max(c,vec3(0))*exp2(u_grade.x);
+ // Mid-gray pivot in stops. Never subtract a constant from the shadows.
+ if(u_grade.y!=1.0)c*=pow(max(luma709(c)/0.18,0.0001),u_grade.y-1.0);
+ float y=luma709(c);
+ c=max(vec3(0),mix(vec3(y),c,u_grade.z));
+ if(u_grade.w!=0.0){
+   c*=vec3(1.0+u_grade.w*0.08,1.0,1.0-u_grade.w*0.08);
+   c*=y/max(luma709(c),0.000001);
+ }
  if(u_bgFill.a>0.0){
    // Optical screen-lift fill: fills black/shadow areas with chosen background color while preserving bright foreground hues.
    vec3 bg=u_bgFill.rgb*u_bgFill.a;
    c=c+bg*(1.0-min(c,vec3(1.0)));
  }
  ${overlay ? 'c=applyOverlay(c,v_fragNorm);' : ''}
- c=vec3(hybrid(c.r),hybrid(c.g),hybrid(c.b));
- float band=1.0;
- if(u_gradeFx.w<0.5)band=1.0-smoothstep(0.29,0.40,abs(v_fragNorm.y-0.5));
- else if(u_gradeFx.w<1.5)band=1.0-smoothstep(0.17,0.28,abs(v_fragNorm.y-0.19));
+ c=shoulder(c);
  c*=1.0-u_gradeFx.z*smoothstep(0.15,0.72,length(v_fragNorm-0.5))*0.7;
- y=luma709(c);c*=mix(1.0,min(1.0,0.18/max(y,0.000001)),band*u_gradeFx.x);
+ float guard=u_gradeFx.x;
+ if(guard>0.0){
+   // Feather the defocus and exposure independently from the safety rolloff.
+   // At full strength the entire measured lyric zone stays below Y=0.17.
+   if(u_gradeFx.w<0.5)guard*=1.0-smoothstep(0.29,0.50,distanceY);
+   else if(u_gradeFx.w<1.5)guard*=1.0-smoothstep(0.36,0.58,v_fragNorm.y);
+   float load=smoothstep(0.035,0.27,luma709(c));
+   // Hold a small bright core until the full lyric setting. Use the
+   // pixel's own intensity to avoid haloing edges against a dark ground.
+   float glint=smoothstep(0.186,0.68,luma709(c));
+   float shade=mix(room,room*room,glint);
+   guard=mix(guard,guard*guard,glint);
+   c*=1.0-(0.12+0.24*load)*shade;
+   y=luma709(c);
+   float knee=0.17-0.12*exp(-max(0.0,y-0.05)/0.12);
+   c*=mix(1.0,min(1.0,knee/max(y,0.000001)),guard);
+ }
  if(u_cameraSafe>0.5)c*=min(1.0,0.85/max(luma709(c),0.000001));
  vec3 encoded=srgb(max(c,vec3(0)));
- float grain=(hash12(floor(gl_FragCoord.xy*u_pxScale)+vec2(u_frameIndex*37.0,u_frameIndex*17.0))-0.5)*0.08*u_gradeFx.y;
+ float grain=0.0;
+ if(u_gradeFx.y>0.0){
+   vec2 pos=gl_FragCoord.xy*u_pxScale/1.65+vec2(37.0,17.0)*u_frameIndex;
+   grain=emulsion(pos)*0.08*u_gradeFx.y*min(1.0,1.65/u_pxScale);
+   // Grain is added in display space. Leave enough headroom below the
+   // white-text limit for the brightest grains and final 8-bit dither.
+   grain*=1.0-0.84*guard*smoothstep(0.11,0.165,luma709(c));
+ }
  // Attenuate grain smoothly near pure black so stage black stays silent.
  encoded=clamp(encoded+grain*smoothstep(0.0,0.08,encoded)+wfTpdf(gl_FragCoord.xy),0.0,1.0);
  outColor=vec4(encoded,1);
@@ -178,7 +307,14 @@ export const COPY_FRAGMENT = FRAGMENT_PREAMBLE + `uniform sampler2D u_tex;unifor
 void main(){outColor=texture(u_tex,u_cropOffset+v_fragNorm*u_cropScale);}`;
 export const CONTRAST_FRAGMENT = FRAGMENT_PREAMBLE + `uniform sampler2D u_tex;
 vec3 linearize(vec3 c){return mix(c/12.92,pow((c+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),c));}
-void main(){float y=dot(linearize(texture(u_tex,v_fragNorm).rgb),vec3(0.2126,0.7152,0.0722));outColor=vec4(y,y,y,1);}`;
+void main(){
+  // Fixed stratification breaks resonance with regular LED and line pitches.
+  vec2 jitter=fract(mat2(0.75488,0.56984,0.43826,0.81917)*gl_FragCoord.xy)-0.5;
+  ivec2 size=textureSize(u_tex,0);
+  ivec2 pixel=clamp(ivec2((v_fragNorm+jitter/u_resolution)*vec2(size)),ivec2(0),size-1);
+  float y=dot(linearize(texelFetch(u_tex,pixel,0).rgb),vec3(0.2126,0.7152,0.0722));
+  outColor=vec4(y,y,y,1);
+}`;
 // Descriptive aliases for host integrations.
 export const vertexShader = FULLSCREEN_VERTEX;
 export const fragmentPreamble = FRAGMENT_PREAMBLE;

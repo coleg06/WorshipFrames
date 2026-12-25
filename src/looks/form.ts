@@ -1,150 +1,141 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
-
-/**
- * Family V — Form. Quiet geometry: architecture, arcs, planes. Few elements,
- * large, slow and soft-edged. Geometry suggests architecture, never a logo or
- * an icon. No full rings, no tunnels.
- */
-
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import { STARS } from './cosmos.js';
 
-// ---------------------------------------------------------------------------
-// 11 · Arc
-// ---------------------------------------------------------------------------
-
-const ARC_SOURCE = glsl`
-  // Arc — thick partial arcs (vault ribs) around centres below the frame,
-  // rotating slowly. Each ring is k-fold symmetric and turns 2*pi/k per winding,
-  // so every ring closes exactly while sweeping about the same arc length.
-  // u_p.x arc count (3..5)  u_p.y thickness  u_p.z haze  u_p.w glow
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float rings = clamp(floor(u_p.x * wfDensity() + 0.5),1.0,5.0);
-    float thick = u_p.y;
-    float hazeAmt = u_p.z;
-    float glowAmt = u_p.w;
-    // Edges stay soft: >= 1.5% of a 16:9 width; softer in camera-safe mode.
-    float edgeSoft = max(0.027, thick * 0.6) * (1.0 + 0.5 * step(0.5, u_cameraSafe));
-
-    float hz = pfbm(uv * 0.9 + vec2(1.3, 7.7), u_theta, u_R, 3, 1.2, u_seed.xy);
-    float h = clamp(0.5 + 0.9 * hz, 0.0, 1.0);
-
-    // Ultrawide gets more vault systems at the same scale.
-    float nSys = clamp(floor(view.x / 1.9 + 0.5), 1.0, 3.0);
-    float light = 0.0;
-    for (int s = 0; s < 3; s++) {
-      float fs = float(s);
-      if (fs >= nSys) break;
-      vec2 rs = hash22(vec2(fs + 3.3, u_seed.z + 0.5));
-      vec2 centre = vec2(-0.5 * view.x + (fs + 0.5 + (rs.x - 0.5) * 0.4) * view.x / nSys,
-                         -0.5 * view.y - 0.06 - 0.16 * rs.y);
-      vec2 d = uv - centre;
-      float dist = length(d);
-      float ang = atan(d.y, d.x);
-      // Light window: arcs bloom where the "lit" part of the vault is and fade elsewhere.
-      vec2 win = (uv - vec2(centre.x + (rs.y - 0.5) * 0.4, -0.05 * view.y)) / vec2(0.95, 0.8);
-      float window = exp(-dot(win, win));
-      for (int i = 0; i < 5; i++) {
-        float fi = float(i);
-        if (fi >= rings) break;
-        vec2 rr = hash22(vec2(fi + 7.1 + fs * 5.0, u_seed.w + 0.5));
-        float r = 0.42 + 0.3 * fi + 0.07 * (rr.x - 0.5);
-        float k = max(2.0, floor(6.2831853 * r / 1.5 + 0.5));
-        float dir = (mod(fi + fs, 2.0) < 0.5) ? 1.0 : -1.0;
-        float spin = 6.2831853 * dir * u_wind * u_phase / k;
-        // Position within one segment period, in [0, 1).
-        float sa = fract((ang - spin) * k / 6.2831853 + rr.y);
-        float duty = mix(0.42, 0.62, rr.x);
-        float period = 6.2831853 * r / k;
-        float e = max(min(edgeSoft * 1.6 / period, duty * 0.45), duty * 0.24);
-        float along = smoothstep(0.0, e, sa) * (1.0 - smoothstep(duty - e, duty, sa));
-        float rd = (dist - r) / (thick + edgeSoft * 0.5);
-        float core = exp(-rd * rd);
-        float rh = (dist - r) / (thick * 4.0 + 0.08);
-        float halo = exp(-rh * rh);
-        float strength = mix(0.7, 1.0, rr.y);
-        light += strength * along * window * (core + 0.28 * glowAmt * halo);
-      }
+// Brushed metal and a thin filament follow nested eccentric curves. The
+// travelling reflection runs along the actual tangent of each arc.
+const ARC_SOURCE = STARS + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float t=TAU*drift();
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float aspect=u_resolution.x/u_resolution.y;
+    float haze=stream(p*vec2(3.51,4.46)+u_seed.zy,vec2(0.64,0.42),drift()+0.21);
+    vec3 cool=gel(u_pal[1]),warm=gel(u_pal[2]),edge=gel(u_pal[3]);
+    vec3 c=u_pal[0]+cool*(0.052+0.146*u_p.z*exp2(2.23*haze));
+    float px=0.8/u_resolution.y;
+    float count=floor(u_p.x+0.5);
+    for(int i=0;i<5;i++){
+      if(float(i)>=count)break;
+      float k=float(i);
+      float side=i%2==0?-1.0:1.0;
+      vec2 pivot=side*vec2(0.203*aspect,0.76+0.078*k);
+      vec2 q=p-pivot+vec2(0.102*sin(t+0.826*k),0.027*cos(t+1.47*k))+0.049*m;
+      float r=length(q);
+      vec2 n=q/max(0.001,r);
+      float d=r-(0.541+0.028*k);
+      float thick=u_p.y*(0.95+0.34*sin(k*2.5+u_seed.x));
+      float light=dot(n,vec2(cos(t+0.28*k),sin(t+0.28*k)));
+      float pool=bell(2.46*(n.x-0.55*sin(t+0.73*k)));
+      float radial=1.0-smoothstep(thick-px,thick+px,abs(d));
+      float rim=bell((d-thick)/(0.002+px))*0.0024/(0.002+px);
+      float wire=bell((d-thick*1.62)/(0.0009+px))*0.0017/(0.001+px);
+      float band=smoothstep(-thick,thick,d);
+      float grain=brush(vec2(d*244.0,n.x*6.7)+u_seed.wy);
+      vec3 alloy=mix(cool,warm,0.26+0.65*pool);
+      c*=1.0-0.82*exp(-28.0*abs(d+thick));
+      c=mix(c,alloy*(0.039+0.32*band*band*pool)*(1.0+0.15*grain),radial);
+      c+=edge*(0.12+u_p.w*pool*pool)*(rim+0.39*wire*u_complexity);
+      c+=warm*u_p.w*exp(-abs(d-thick)*22.4)*pool*0.41;
+      c+=edge*bell(d*36.7)*pow(max(0.0,light),34.0)*u_p.w*0.47;
     }
-
-    float t = 0.02 + 0.05 * hazeAmt * h + 0.92 * light * (0.75 + 0.25 * h);
-    t = clamp(t, 0.0, 1.0);
-    t = t * (1.0 - 0.15 * t);
-    return (samplePalette(t)) * wfLayer;
+    c+=stars(p-0.062*m,22.6,2.5,t,0.29*u_complexity,0.72,edge);
+    return balanceGel(c,warm,fn)*diffuseKey(fn);
   }
 `;
 
-// ---------------------------------------------------------------------------
-// 12 · Nave
-// ---------------------------------------------------------------------------
-
-const NAVE_SOURCE = glsl`
-  // Nave — tall soft columns with light sweeping across them.
-  // Column rhythm is fixed in short-side units, so ultrawide gets more columns,
-  // not wider ones. The sweep is a W-channel Gaussian wrap (exact closure).
-  // u_p.x column spacing  u_p.y sweep width  u_p.z haze  u_p.w back light
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float spacing = u_p.x / wfDensity();
-    float sweepW = u_p.y;
-    float hazeAmt = u_p.z;
-    float backAmt = u_p.w;
-
-    // Columns: centred so the middle of the frame is a gap (lyrics sit there).
-    float xs = uv.x / spacing;
-    float cellX = fract(xs) - 0.5;
-    float colFrac = 0.44;
-    float u = cellX / colFrac;
-    float edge = 0.1 * (1.0 + 0.6 * step(0.5, u_cameraSafe));
-    float inCol = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, abs(u));
-    float uc = clamp(u, -0.999, 0.999);
-    vec3 n = vec3(uc, 0.0, sqrt(1.0 - uc * uc));
-
-    float hz = pfbm(uv * vec2(1.1, 0.55) + vec2(5.0, 2.0), u_theta, u_R, 3, 1.15, u_seed.xy);
-    float h = clamp(0.5 + 0.9 * hz, 0.0, 1.0);
-
-    // W-channel sweep, one light per ~2 short sides of width; images summed.
-    // Spacing keeps the next light entering as the last one leaves.
-    float nL = max(1.0, floor(view.x / 1.6 + 0.5));
-    float P = (view.x + 1.2 * sweepW) / nL;
-    float lx0 = -0.5 * view.x - 0.6 * sweepW + fract(u_wind * u_phase + u_seed.y / 64.0) * P;
-    float lam = 0.0;
-    float spec = 0.0;
-    float back = 0.0;
-    for (int k = -1; k < 7; k++) {
-      float fk = float(k);
-      if (fk > nL + 1.0) break;
-      float lx = lx0 + fk * P;
-      float dx = (uv.x - lx) / sweepW;
-      float g = exp(-dx * dx);
-      vec3 L = normalize(vec3(lx - uv.x, 0.25, 0.5));
-      lam += g * max(dot(n, L), 0.0);
-      vec3 Rf = reflect(-L, n);
-      spec += g * pow(max(Rf.z, 0.0), 10.0);
-      back += g;
+// Repeated pointed arches in one-point perspective. Distances are in
+// masonry space so the mouldings, imposts and bases foreshorten together.
+const NAVE_SOURCE = STARS + glsl`
+  float lancet(vec2 p,float rise,float halfSpan) {
+    return length(vec2(abs(p.x)+0.51*halfSpan,max(0.0,p.y-rise)))-1.51*halfSpan;
+  }
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float px=0.81/u_resolution.y;
+    float seed=sin(u_seed.z);
+    p.y+=0.072;
+    p.x-=0.046*m.x;
+    vec3 stone=gel(u_pal[1]),honey=gel(u_pal[2]),key=gel(u_pal[3]);
+    float mist=stream(p*vec2(2.93,4.81)+u_seed.xy,vec2(1.36,0.13),drift()+0.31);
+    float dusk=exp2(mist*1.9);
+    float sweep=0.41+0.42*sin(t+0.26*seed);
+    float shaft=p.x-p.y*0.76+0.11+0.21*sin(t);
+    float sun=bell(shaft*2.04/u_p.y);
+    float beam=brush(vec2(shaft*(12.6+12.0*u_complexity)+0.41*m.x,seed))+0.29*brush(vec2(shaft*74.2,u_seed.z));
+    float rays=(0.29+sun)*exp2(1.91*beam)*smoothstep(-0.32,0.72,p.y);
+    float flood=spot(p*vec2(2.41,1.65));
+    vec3 c=u_pal[0]+stone*(0.063+0.172*flood);
+    c+=honey*flood*(0.082+0.169*u_p.w*dusk);
+    // Three very distant lancet windows.
+    for(int i=-1;i<=1;i++){
+      vec2 q=p-vec2(0.069*float(i),0.0);
+      float cut=max(lancet(q,0.109-0.037*abs(float(i)),0.021),-q.y-0.012);
+      float glass=1.0-smoothstep(-px,px,cut);
+      float bars=bell(q.x/(0.0011+px))+bell((q.y-0.014)/(0.0013+px));
+      c+=key*u_p.w*(1.52*glass*max(0.19,1.0-0.59*bars)+0.28*exp(-abs(cut)*31.0));
     }
-
-    // Light falls from above: a gentle vertical gradient.
-    float yN = uv.y / view.y;
-    float vert = 0.62 + 0.38 * smoothstep(-0.55, 0.5, yN);
-    // Columns keep a faint ambient body so the architecture reads between sweeps.
-    float ambient = 0.07 * (0.6 + 0.4 * sqrt(max(1.0 - uc * uc, 0.0)));
-    float colT = (ambient + 0.5 * lam + 0.14 * spec) * vert * (0.82 + 0.18 * h);
-    float backT = 0.022 + backAmt * 0.16 * back * (0.4 + 0.6 * h) * (0.5 + 0.5 * vert) + 0.03 * hazeAmt * h;
-    float t = mix(backT, colT, inCol);
-    t = clamp(t, 0.0, 1.0);
-    t = t * (1.0 - 0.15 * t);
-    return (samplePalette(t)) * wfLayer;
+    // The floor extends beneath the masonry. Perspective compresses the
+    // reflected window light and the paving toward the far wall.
+    float z=max(0.037,-p.y);
+    vec2 ground=vec2(p.x*0.864,0.71)/z;
+    float light=bell((p.x+0.052*sin(t))*5.6);
+    float paving=brush(ground*vec2(2.61,7.03))+0.41*brush(ground*vec2(7.32,19.9));
+    float reflected=0.0;
+    for(int i=-1;i<=1;i++){
+      float x=p.x-0.07*float(i)+0.017*paving;
+      reflected+=bell(x*41.6);
+    }
+    float crossLight=0.5+0.5*cos((ground.y+ground.x*0.67)*3.9);
+    float side=bell((abs(ground.x)-1.64)*2.84);
+    vec3 floorColor=stone*0.018+honey*(0.025+0.11*light)*exp2(1.29*paving);
+    floorColor+=key*reflected*u_p.w*exp2(paving*1.84)*0.56*bell(z*4.61);
+    floorColor+=honey*side*crossLight*0.31*exp2(paving);
+    vec2 joint=abs(fract(ground*vec2(0.76,0.35))-0.5);
+    floorColor*=0.63+0.37*smoothstep(0.0,0.012+0.82*px/z,min(joint.x,joint.y));
+    c=mix(c,floorColor,1.0-smoothstep(-0.086,-0.027,p.y));
+    for(int i=7;i>=0;i--){
+      float k=float(i);
+      float depth=1.0+u_p.x*k*1.46;
+      float scale=1.34/depth;
+      vec2 q=p/scale;
+      q.x+=0.044*m.x;
+      float d=lancet(q,0.098,0.561);
+      float a=px/scale;
+      float base=-0.278;
+      float y=q.y-base;
+      float cap=(1.0-smoothstep(0.018,0.023+a,abs(q.y-0.099)))+1.0-smoothstep(0.038,0.047+a,y);
+      float body=max(abs(d-0.064)-0.075-0.016*cap,-y);
+      float cut=1.0-smoothstep(-a,a,body);
+      float foot=spot(vec2(6.31*(abs(q.x)-0.62),24.0*y));
+      c*=1.0-0.92*foot;
+      float side=q.x>0.0?1.0:-1.0;
+      float light=0.11+0.9*bell((d+0.008)*18.0);
+      light+=0.46*bell((d-0.098)*37.2);
+      float flute=0.68+0.29*cos(d*159.0)+0.19*sin(d*274.0);
+      flute=mix(0.76,flute,smoothstep(0.0,0.06,y)*smoothstep(0.0,0.024,abs(q.y-0.1)));
+      float seam=bell((abs(q.y-0.1)-0.021)/(0.002+a))+bell((y-0.031)/(0.002+a));
+      float sunSide=0.19+0.58*(0.5+0.5*side*cos(t+0.53*k));
+      float texture=brush(q*vec2(31.7,16.2)+k);
+      vec3 rib=stone*(0.006+0.053*texture*texture)+honey*light*flute*(0.031+0.19*sunSide);
+      rib+=key*(0.028*cap+0.065*seam)*light*sunSide;
+      float rim=bell((d+0.007)/(0.004+a))*smoothstep(-a,a,y);
+      rib+=key*rim*sunSide*(0.16+u_p.w*0.63);
+      c=mix(c,rib+stone*(0.032*k),cut);
+      c+=honey*exp(-42.0*abs(d))*smoothstep(-a,a,y)*sunSide*0.077;
+    }
+    c+=mix(honey,key,0.76)*rays*dusk*u_p.z*(0.073+0.175*sweep);
+    c+=stars(p-0.041*m,24.0,6.0,t,u_complexity*0.39,0.73,key)*(0.48+sun);
+    float open=diffuseKey(fn);
+    float portrait=0.79+0.21*smoothstep(0.59,1.38,u_resolution.x/u_resolution.y);
+    c=balanceGel(c*open*portrait,honey,fn);
+    // Compress the broad sunlit stone more than the window highlights.
+    float illumination=luma709(c);
+    return c*(0.19+0.81/(1.0+2.76*illumination));
   }
 `;
 
@@ -154,7 +145,7 @@ export const FORM_LOOKS: readonly LookManifest[] = [
     slug: 'arc',
     name: 'Arc',
     family: 'form',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['W', 'E'],
     nativeRate: 0.1,
@@ -180,7 +171,7 @@ export const FORM_LOOKS: readonly LookManifest[] = [
     slug: 'nave',
     name: 'Nave',
     family: 'form',
-    version: 1,
+    version: 2,
     composition: 'columns',
     channels: ['W', 'E'],
     nativeRate: 0.1,

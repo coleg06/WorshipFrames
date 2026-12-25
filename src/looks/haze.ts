@@ -1,175 +1,135 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
-
-/**
- * Family I — Haze. Light moving through atmosphere: the stage haze every church
- * already runs. Values sit very low with one soft luminous event. Motion is
- * E-channel evolution of the haze density (plus, where noted, a slow O-channel).
- * Never sparkles, never hard-edged rays.
- */
-
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import { RADIANCE } from './radiance.js';
+import { LENS } from './lens.js';
 
-// ---------------------------------------------------------------------------
-// 1 · Lantern
-// ---------------------------------------------------------------------------
-
-const LANTERN_SOURCE = glsl`
-  // Lantern — warm pools of light low in frame, diffusing through slow haze.
-  // u_p.x warmth of air  u_p.y pool height (fraction of frame height from centre)
-  // u_p.z haze density   u_p.w pool spread (short-side units)
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float warmth = u_p.x;
-    float poolY = u_p.y * view.y;
-    float density = u_p.z;
-    float spread = u_p.w;
-
-    // E-channel haze: large slow body plus a finer veil (L5 octaves, beta 1.2).
-    // Haze rises: features are taller than they are wide.
-    float body = pfbm(uv * vec2(1.25, 0.62), u_theta, u_R, 3, 1.2, u_seed.xy);
-    float veil = pfbm(uv * vec2(2.2, 1.1) + vec2(7.3, 3.1), u_theta, u_R * 1.1, 2, 1.1, u_seed.zw);
-    float h = clamp(0.5 + 0.62 * body + 0.12 * veil, 0.0, 1.0);
-
-    // Pools: ultrawide gets more pools at the same size, never wider ones.
-    float n = clamp(floor(view.x / 0.95 + 0.5), 1.0, 6.0);
-    float pool = 0.0;
-    for (int i = 0; i < 6; i++) {
-      float fi = float(i);
-      if (fi >= n) break;
-      vec2 rnd = hash22(vec2(fi + 1.37, u_seed.x + 0.5));
-      float x = -0.5 * view.x + (fi + 0.5 + (rnd.x - 0.5) * 0.55) * view.x / n;
-      // O-channel sway: integer harmonic, amplitude ~2.5% of a 16:9 width.
-      x += 0.045 * sin(u_osc * u_theta + 6.2831853 * rnd.y);
-      float y = poolY + (rnd.y - 0.5) * 0.09;
-      vec2 d = uv - vec2(x, y);
-      // Light rises: the plume above a pool is taller than the falloff below it.
-      float sy = spread * mix(0.75, 1.4, smoothstep(-0.25, 0.25, d.y));
-      float sx = spread * 0.85;
-      float e = (d.x * d.x) / (sx * sx) + (d.y * d.y) / (sy * sy);
-      float strength = (n < 1.5) ? 1.0 : mix(0.62, 1.0, rnd.x);
-      pool += strength * exp(-e);
+// Pools of light within a shallow focal plane. Diffusion is strongest in
+// the distance. A few nearby lights drift across the edges of the frame.
+const LANTERN_SOURCE = LENS + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float t=u_theta*u_osc;
+    vec2 p=framePoint(fn);
+    vec2 camera=orbit(t)*reach();
+    float aspect=u_resolution.x/u_resolution.y;
+    vec2 fog=p*vec2(2.3,3.7)+u_seed.yz;
+    float haze=stream(fog,vec2(1.18,0.53),u_phase*u_osc+0.22);
+    float light=exp2(2.23*u_p.z*haze);
+    vec3 ochre=gel(u_pal[1]),amber=gel(u_pal[2]);
+    vec3 white=mix(u_pal[3],vec3(peak3(u_pal[3])),0.68);
+    vec3 lamp=mix(white,amber,u_p.x*0.92);
+    vec3 c=u_pal[0]+ochre*(0.021+0.061*light);
+    for(int i=0;i<2;i++){
+      float k=float(i);
+      float side=i==0?-1.0:1.0;
+      vec2 center=vec2(0.376*aspect*side,u_p.y+0.071*k);
+      vec2 v=p-center-0.037*orbit(t+2.34*k);
+      float pool=spot(v*vec2(1.26,0.94)/u_p.w);
+      float streak=bell(v.x*13.8)*bell(v.y*1.87);
+      c+=amber*pool*(0.093+0.17*light);
+      c+=lamp*streak*pool*0.163;
+      c+=white*spot(v*vec2(15.6,8.41))*0.13;
     }
-
-    // Spec: I = sum(pool) * (0.55 + 0.45 * haze). Air carries the light.
-    float lit = pool * (0.62 + 0.5 * h);
-    // Deeper falloff: pools glow, the room stays dark.
-    lit = lit * lit * (1.5 - 0.5 * min(lit, 1.0));
-    float ambient = density * 0.05 * h * h;
-    float reach = mix(0.66, 0.9, warmth);
-    float t = clamp(lit * reach + ambient, 0.0, 1.0);
-    // Soft shoulder in palette space keeps the pool core below the light stop.
-    t = t * (1.0 - 0.18 * t);
-    return (samplePalette(t)) * wfLayer;
+    float angle=0.72+0.38*sin(p.x*3.9+0.54*p.y+0.73*haze+0.49*sin(t));
+    for(int i=0;i<8;i++){
+      float k=float(i),z=k/7.0;
+      float pitch=12.8*exp(-2.54*z);
+      vec2 q=(p+0.05*camera*(0.41+z))*pitch+u_seed.xy+6.73*k;
+      q+=vec2(sin(t+2.38*k),cos(t+1.89*k))*0.158;
+      q.y+=hash12(vec2(floor(q.x),u_seed.z));
+      vec2 cell=floor(q);
+      vec2 h=hash22(cell+u_seed.wy);
+      vec2 d=fract(q)-0.5-0.45*(hash22(cell.yx+0.82)-0.5);
+      float radius=0.047+h.x*0.13;
+      float aa=pitch/u_resolution.y;
+      float blur=0.046+0.39*abs(0.71-z)+aa/radius;
+      float lens=pupil(d/radius,fn-0.5,min(0.62,blur));
+      float glow=0.22*spot(d/(0.067+radius));
+      float pick=smoothstep(0.67,0.89,h.y+0.27*u_complexity);
+      float gate=1.0-smoothstep(0.212,0.271,length(d));
+      float level=pick*gate*angle*(0.75+0.25*cos(2.0*t+9.31*h.y));
+      c+=mix(lamp,white,h.x*h.x)*(lens+glow)*level*(0.64-0.43*z);
+    }
+    c+=stars(p+0.061*camera,19.4,2.9,t,0.39+0.34*u_complexity,0.84,white);
+    return balanceGel(c*0.63,lamp,fn);
   }
 `;
 
-// ---------------------------------------------------------------------------
-// 2 · Vesper Veil
-// ---------------------------------------------------------------------------
-
-const VESPER_VEIL_SOURCE = glsl`
-  // Vesper Veil — horizontal veils of dusk light layered through haze.
-  // u_p.x veil height (fraction of frame height from centre)  u_p.y softness
-  // u_p.z undulation  u_p.w glow
-  float vesper_veil_band(float y, float c, float w) {
-    float d = (y - c) / w;
-    return exp(-d * d);
-  }
-
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float horizon = u_p.x * view.y;
-    float soft = u_p.y;
-    float undulate = u_p.z;
-    float glow = u_p.w;
-
-    // Low-frequency anisotropic warp: bands undulate but the map y -> y' stays
-    // monotonic (|d/dy| << 1), so veils never cross.
-    float w1 = pfbm(vec2(uv.x * 0.6, uv.y * 2.2), u_theta, u_R, 3, 1.15, u_seed.xy);
-    float y = uv.y - horizon + 0.075 * undulate * w1;
-
-    // Haze density carried along each veil.
-    float hz = pfbm(vec2(uv.x * 0.85, y * 2.6) + vec2(11.0, 4.0), u_theta, u_R * 1.1, 3, 1.2, u_seed.zw);
-    float h = clamp(0.55 + 0.9 * hz, 0.0, 1.0);
-
-    float v = 0.0;
-    // Each veil's brightness travels along x with the haze, so no band is a ruled line.
-    float drift = pfbm(vec2(uv.x * 0.35, 1.9), u_theta, u_R * 0.9, 2, 1.1, u_seed.wz);
-    v += 1.00 * vesper_veil_band(y, 0.00, 0.045 * soft);
-    v += 0.62 * vesper_veil_band(y, 0.11, 0.065 * soft) * (0.8 + 0.4 * drift);
-    v += 0.40 * vesper_veil_band(y, 0.25, 0.090 * soft) * (0.8 - 0.4 * drift);
-    v += 0.24 * vesper_veil_band(y, 0.43, 0.120 * soft);
-    v += 0.13 * vesper_veil_band(y, 0.66, 0.160 * soft);
-    v *= 0.3 + 0.7 * h;
-
-    // Dusk sky: a broad glow above the horizon that dies quickly below it.
-    float sky = exp(-(y / 0.55) * (y / 0.55)) * smoothstep(-0.16, 0.04, y);
-    v += glow * 0.3 * sky * (0.6 + 0.4 * h);
-
-    float t = clamp(v * 0.6, 0.0, 1.0);
-    t = t * (1.0 - 0.15 * t);
-    return (samplePalette(t)) * wfLayer;
+const VESPER_VEIL_SOURCE = RADIANCE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(t)*reach();
+    float n=stream(p*vec2(1.96,5.31)+u_seed.wz,vec2(1.74,0.29),drift()+0.19);
+    float height=p.y-u_p.x;
+    float veil=height+0.074*n+u_p.z*(0.097*sin(2.31*p.x+t)+0.034*cos(4.93*p.x-2.0*t));
+    vec3 night=gel(u_pal[1]),rose=gel(u_pal[2]),light=gel(u_pal[3]);
+    float under=bell((veil+0.043)*4.37/u_p.y);
+    float blue=bell((veil-0.23)*3.91);
+    float glow=bell((p.x-0.493-0.251*m.x)*2.41);
+    vec3 c=u_pal[0]+night*(0.017+0.22*blue)*exp2(1.73*n);
+    c+=rose*under*(0.018+0.265*u_p.w);
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float x=p.x+0.25*k+0.132*m.x;
+      float y=veil-0.082*k+0.118*sin(x*(2.21+0.21*k)+1.91*k+t);
+      float fold=y-0.036*n;
+      float rim=exp(-abs(fold)*(26.0+22.0*k)/u_p.y);
+      float d=bell(y/((0.027+0.019*k)*u_p.y));
+      float pool=bell((x-0.14+0.64*sin(t+1.61*k))*2.82);
+      float body=bell((fold-0.071-0.027*k)*7.13/u_p.y)*smoothstep(-0.003,0.04*u_p.y,fold);
+      c*=1.0-0.49*body;
+      c+=mix(rose,light,0.08+0.46*pool)*d*(0.071+0.27*pool)*u_p.w;
+      c+=mix(rose,light,0.48+0.48*pool)*rim*(0.035+0.38*pool)*u_p.w;
+    }
+    c+=light*(0.163*under+0.41*bell(veil*22.4/u_p.y))*glow*u_p.w;
+    c*=diffuseKey(fn);
+    // A tall frame crops away the dark edges and leaves the warm
+    // horizon in the lyric area. Meter the sky and lamp as well as the veil.
+    float crop=1.0-smoothstep(0.58,1.56,u_resolution.x/u_resolution.y);
+    float key=luma709(0.32*night+0.20*rose+0.48*light)+0.056*crop;
+    vec3 sky=balanceGel(c,vec3(max(luma709(rose),key)),fn);
+    return sky*(1.0-0.118*crop*smoothstep(0.055,0.204,luma709(sky)));
   }
 `;
 
-// ---------------------------------------------------------------------------
-// 3 · Dawn Line
-// ---------------------------------------------------------------------------
-
-const DAWN_LINE_SOURCE = glsl`
-  // Dawn Line — a thin, soft luminous horizon with haze rising above it.
-  // u_p.x horizon height (fraction of frame height from centre)  u_p.y glow
-  // u_p.z haze  u_p.w breath (O-channel amplitude, <= 8%)
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution / min(u_resolution.x, u_resolution.y);
-    float hy = u_p.x * view.y;
-    float glow = u_p.y;
-    float hazeAmt = u_p.z;
-    float breathAmt = u_p.w;
-    float y = uv.y - hy;
-
-    // Brightness varies along the line (E): never a laser rule.
-    float along = pfbm(vec2(uv.x * 0.42, 2.7), u_theta, u_R * 0.8, 2, 1.1, u_seed.zw);
-    // A broad brighter region somewhere along the horizon (not a sun disc).
-    float hx = (hash12(vec2(u_seed.y, 3.7)) - 0.5) * 0.7 * view.x;
-    float dx = (uv.x - hx) / (0.75 + 0.25 * view.x);
-    float region = 0.62 + 0.38 * exp(-dx * dx);
-    // O-channel breathing: integer harmonic, amplitude <= 8%.
-    float breath = 1.0 + breathAmt * sin(u_osc * u_theta + 6.2831853 * fract(u_seed.w * 0.0731));
-    float lineI = (0.78 + 0.22 * along) * region * breath;
-
-    // Core thickness >= 2% of height at 1080 (FWHM ~ 0.033 short side).
-    float c = y / 0.014;
-    float core = exp(-c * c);
-    // Wide glow, taller above the line than below it.
-    float gs = mix(0.045, 0.10 + 0.12 * glow, smoothstep(-0.03, 0.03, y));
-    float g = y / gs;
-    float wide = exp(-g * g);
-    float s = y / (0.32 + 0.4 * glow);
-    float sky = exp(-s * s) * smoothstep(-0.05, 0.03, y);
-
-    // Haze above the line, masked by (1 - y) and lit by the line's glow.
-    float hz = pfbm(uv * vec2(0.9, 1.7) + vec2(2.0, 9.0), u_theta, u_R, 3, 1.2, u_seed.xy);
-    float hazeMask = smoothstep(-0.02, 0.12, y) * exp(-max(y, 0.0) * 1.6);
-    float haze = hazeAmt * hazeMask * clamp(0.35 + 0.9 * hz, 0.0, 1.0) * (0.45 + 0.55 * wide + 0.6 * sky);
-
-    float t = 0.8 * core * lineI + 0.42 * wide * lineI + 0.22 * glow * sky * region + 0.2 * haze;
-    t = clamp(t, 0.0, 1.0);
-    return (samplePalette(t * 0.82)) * wfLayer;
+const DAWN_LINE_SOURCE = RADIANCE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    float t=u_theta*u_osc;
+    vec2 p=framePoint(fn);
+    vec2 m=orbit(t)*reach();
+    float y=p.y-u_p.x;
+    float x=p.x+(0.19+0.045*sin(t+u_seed.y))*u_resolution.x/u_resolution.y;
+    float light=bell((x-0.08*m.x)*1.97);
+    vec2 q=p*vec2(2.14,13.6)+u_seed.yz;
+    float mist=stream(q,vec2(2.6,-0.27),u_osc*u_phase+0.19);
+    float veil=stream(q*vec2(1.77,2.06)+mist,vec2(1.78,0.14),u_osc*u_phase);
+    vec3 cool=gel(u_pal[1]),blush=gel(u_pal[2]),lamp=gel(u_pal[3]);
+    float pulse=u_p.y*(1.0+2.16*u_p.w*sin(t));
+    float corona=exp(-abs(y)*4.92);
+    float haze=exp2(u_p.z*(1.8*mist+1.74*veil));
+    float horizon=exp(-abs(y)*3.76);
+    float cloud=smoothstep(0.05,0.46,0.81*mist+0.57*veil+0.059);
+    vec3 c=cool*(0.009+0.051*haze)*(0.31+0.85*horizon);
+    c+=blush*pulse*(0.006+0.29*corona*light+0.215*haze*corona);
+    c*=1.0-0.56*cloud*smoothstep(0.0,0.28,y);
+    c+=lamp*light*pulse*0.37*exp(-abs(y)*11.3);
+    vec2 disc=vec2(x-0.012*m.x,y-0.024-0.008*sin(t));
+    c+=lamp*spot(disc*14.0)*pulse*0.86;
+    c+=lamp*(1.0-smoothstep(0.016,0.018+0.8/u_resolution.y,length(disc)))*pulse*3.74;
+    // The air gap is interrupted by narrow ripples on the near side.
+    float water=brush(p*vec2(9.35,231.0)+1.56*m+u_seed.xy);
+    float reflection=bell((x+0.127*water)*6.1);
+    vec3 lake=cool*0.016+blush*0.054*corona;
+    lake+=lamp*reflection*corona*exp2(water*4.21)*pulse*0.246;
+    c=mix(c,lake,1.0-smoothstep(-0.013,0.001,y));
+    c+=lamp*bell(y*214.0)*0.81*light*pulse;
+    c+=lamp*pulse*0.43*bell(y*54.2)*(0.24+light);
+    // In portrait the same sun occupies a larger fraction of the horizon.
+    float sky=0.54+0.46*smoothstep(0.55,1.69,u_resolution.x/u_resolution.y);
+    c*=diffuseKey(fn)*sky;
+    return u_pal[0]+balanceGel(c,blush,fn);
   }
 `;
 
@@ -179,7 +139,7 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
     slug: 'lantern',
     name: 'Lantern',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'O'],
     nativeRate: 0.16,
@@ -205,11 +165,11 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
     slug: 'vesper-veil',
     name: 'Vesper Veil',
     family: 'haze',
-    version: 1,
+    version: 2,
     composition: 'horizon',
-    channels: ['E'],
+    channels: ['E', 'W'],
     nativeRate: 0.14,
-    nativeWinding: 0,
+    nativeWinding: 1,
     nativeOsc: 0,
     breatheThreshold: 0.35,
     boilThreshold: 2.0,
@@ -231,7 +191,7 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
     slug: 'dawn-line',
     name: 'Dawn Line',
     family: 'haze',
-    version: 2,
+    version: 3,
     composition: 'horizon',
     channels: ['E', 'O'],
     nativeRate: 0.12,

@@ -1,247 +1,323 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { LENS } from './lens.js';
+import { GLASS, STUDIO_LIGHT } from './glass.js';
+import { STARS } from './cosmos.js';
+import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import { ATMOSPHERE } from './atmosphere.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
-/**
- * Modern stage studies. Motion uses integer Fourier periods, anchored torus
- * noise, or closed oscillations; no finite image-sum wraps or animated hashes.
- * The shared shoulder reserves the middle 70% of the picture at L < 0.25,
- * even with a custom palette. Highlights belong to the upper/lower edges.
- */
-function stageSource(id: number, source: string): string {
-  return `
-float wf${id}_theta() { return u_speed == 0.0 ? 0.0 : u_theta; }
-float wf${id}_wind() { return u_speed == 0.0 ? 0.0 : u_wind; }
-float wf${id}_osc() { return u_speed == 0.0 ? 0.0 : u_osc; }
-float wf${id}_radius() { return u_speed == 0.0 ? 0.0 : u_R; }
-float wf${id}_px() { return 1.0 / max(u_pxScale * min(u_resolution.x, u_resolution.y), 1.0); }
-vec3 wf${id}_color(vec3 c, vec2 fn) {
-  vec3 lab = linearToOklab(c);
-  float edge = smoothstep(0.35, 0.49, abs(fn.y - 0.5));
-  float ceiling = mix(0.239, 0.56, edge);
-  // A smooth high-order shoulder preserves dark surface relief and caps light.
-  float inputL = max(lab.x, 0.0);
-  float L = inputL / pow(1.0 + pow(inputL / ceiling, 8.0), 0.125);
-  lab *= L / max(lab.x, 0.00001);
-  c = max(oklabToLinear(lab), vec3(0.0));
-  // Bound mean luminance independently of hue and palette choice.
-  return c / (1.0 + luma709(c) / 0.1);
-}
-vec3 wf${id}_stage(float tone, vec2 fn) {
-  return wf${id}_color(samplePalette(clamp(tone, 0.0, 1.0)), fn);
-}
-` + source;
-}
-
-const HORIZON_PLANES_SOURCE = stageSource(25, glsl`
-  // Integer spatial harmonics translate 1, 2, and 3 tile periods per winding.
-  // No fract-and-resample seam: the ridge itself is a periodic Fourier field.
-  float wf25_ridge(float a, float seed) {
-    return 0.055 * sin(a + seed) + 0.023 * sin(2.0*a - seed)
-         + 0.011 * cos(3.0*a + 0.7*seed);
+const HORIZON_PLANES_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  float summit(float x,float k) {
+    vec2 h=hash22(vec2(x+u_seed.z,3.5*k));
+    return 0.14*(h.x-0.5)+0.082*cos(1.78*x+k+u_seed.w);
   }
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float phase = wf25_theta() * wf25_wind();
-    float soft = max(0.009, wf25_px() * mix(3.0, 5.0, u_cameraSafe));
-    float sky = exp(-pow((fragNorm.y - 0.22) / 0.17, 2.0));
-    float tone = 0.018 + 0.3 * u_p.y * sky;
-    for (int i = 0; i < 3; i++) {
-      float f = float(i);
-      float a = TAU * uv.x / u_p.x - (f + 1.0) * phase;
-      float height = -0.18 - 0.105*f + wf25_ridge(a, u_seed.x + 1.7*f);
-      float ridge = 1.0 - smoothstep(-soft, soft, uv.y - height);
-      tone = mix(tone, 0.21 - 0.065*f, ridge);
-      float mist = exp(-pow((uv.y - height) / (0.045 + soft), 2.0));
-      tone += u_p.z * 0.07 * mist;
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec3 cool=gel(u_pal[1]),coral=gel(u_pal[2]),lamp=gel(u_pal[3]);
+    float haze=stream(p*vec2(3.1,12.7)+u_seed.xy,vec2(2.23,0.14),drift()+0.24);
+    float x=p.x+0.39+0.17*cos(t);
+    float side=bell(2.63*x);
+    vec3 c=cool*(0.059+0.057*exp2(2.21*haze));
+    c+=coral*u_p.y*(0.067+0.16*exp2(1.45*haze))*bell((p.y-0.13)*4.21);
+    c+=lamp*side*0.38*u_p.y*exp(-3.72*abs(p.y-0.12));
+    float aa=1.23/u_resolution.y;
+    for(int i=0;i<7;i++){
+      float k=float(i);
+      float span=u_p.x*(0.078+0.026*k)/(0.76+0.48*u_complexity);
+      float u=(p.x+0.031*k*sin(t)+0.031*cos(t+0.77*k))/span+u_seed.x+k*6.77;
+      float id=floor(u),f=fract(u);
+      float a=summit(id,k),b=summit(id+1.0,k);
+      float h=0.106-0.093*k+mix(a,b,f);
+      float z=h-p.y;
+      float density=bell(8.21*(z-0.086-0.062*haze));
+      float tone=(0.93-0.12*k);
+      vec3 face=mix(cool,coral,0.18+0.74*tone);
+      // Use the ridge slope along a receding facet, so the light
+      // breaks diagonally across the hillside instead of in columns.
+      float faceU=u+z*(0.29+0.36*cos(2.43*k))/span;
+      float v0=floor(faceU);
+      float slope=summit(v0+1.0,k)-summit(v0,k);
+      float light=smoothstep(-0.051,0.096,slope);
+      face*=tone*(0.069+0.197*light);
+      face+=mix(coral,lamp,0.32)*density*tone*0.22*u_p.z*exp2(1.71*haze);
+      face+=lamp*side*bell(z*81.4)*u_p.y*0.24*tone;
+      c=mix(c,face,smoothstep(-aa,aa,z));
     }
-    return (wf25_stage(tone, fragNorm)) * wfLayer;
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
-const LIGHT_BARS_SOURCE = stageSource(26, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float px = wf26_px();
-    float pitch = max(u_p.x / wfDensity(), mix(32.0, 48.0, u_cameraSafe) * px);
-    float a = TAU * (uv.x / pitch + u_seed.x / 64.0);
-    // Angular Gaussian width converts back to >= 3 output px sigma (5 safe).
-    float width = max(u_p.y, TAU * mix(3.0, 5.0, u_cameraSafe) * px / pitch);
-    // Analytic periodic Gaussian: no cell discontinuity, even in derivatives.
-    float d = (1.0 - cos(a)) / max(width * width, 0.001);
-    float resolve = smoothstep(3.0, 6.0, pitch / (px * max(u_pxScale, 0.001)));
-    float wave = 0.5 + 0.5*cos(0.7*uv.x - wf26_wind()*wf26_theta());
-    float breath = 0.3 + 0.7*wave*wave;
-    float fall = 0.45 + 0.55*pow(abs(2.0*fragNorm.y - 1.0), 2.0);
-    float core = exp(-d) + 0.12*u_p.z*exp(-d*0.12);
-    float tone = 0.015 + 0.68*resolve*core*breath*fall;
-    return (wf26_stage(tone, fragNorm)) * wfLayer;
+const LIGHT_BARS_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    float pitch=u_p.x/(0.74+0.52*u_complexity);
+    float mist=stream(p*vec2(3.1,4.81)+u_seed.xy,vec2(1.63,-0.39),drift()+0.26);
+    vec3 cool=gel(u_pal[1]),hot=gel(u_pal[2]),tip=gel(u_pal[3]);
+    vec3 c=cool*(0.006+0.014*exp2(2.43*mist));
+    vec3 filament=vec3(0);
+    float aa=0.68*opticalPixel();
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      float side=i==1?-1.0:1.0;
+      float space=pitch*(1.0+0.55*k);
+      float angle=0.013+0.013*k;
+      vec2 q=turn(angle*side)*p;
+      float x=q.x/space+u_seed.z+0.17*sin(t+2.34*k);
+      float lane=floor(x);
+      vec2 h=hash22(vec2(lane,k)+u_seed.yw);
+      float anglePhase=t+1.73*h.x+0.79*lane;
+      float y=side*q.y-0.51+0.35*h.x+0.21*sin(anglePhase);
+      float d=(fract(x)-0.5)*space;
+      float width=0.26*space*u_p.y*(0.44+0.71*h.y);
+      float end=abs(y)-(0.152+0.21*h.y);
+      float edge=max(abs(d)-width,end);
+      float focus=aa+0.0016*k*k;
+      float rod=1.0-smoothstep(-focus,focus,edge);
+      float core=bell(d/(0.0019+focus))*(1.0-smoothstep(-focus,focus,end))*0.0019/(0.0019+focus);
+      float glow=exp(-max(0.0,edge)*39.0)*bell(d/(0.25*space));
+      float flare=bell((y+0.08*cos(2.0*t+h.y))*11.22);
+      float value=(0.53+0.46*cos(anglePhase))*(0.26+1.82*flare);
+      vec3 light=mix(cool,hot,0.22+0.78*h.y);
+      c+=light*(0.43*rod+glow*u_p.z*exp2(mist*1.28))*value/(1.0+2.35*k);
+      float lip=bell(end/(0.0021+focus))*bell(d/(0.72*width+focus));
+      // A thin live emitter stays sharp inside the luminous acrylic.
+      // Normalize by the pixel footprint to avoid a flicker as it moves.
+      filament+=mix(hot,tip,0.78*flare)*value*core*(1.61-0.52*k);
+      filament+=tip*(0.009+0.64*flare)*lip*0.0021/(0.0021+focus);
+      c+=hot*glow*glow*u_p.z*value*0.21;
+    }
+    // Keep the crisp ends of the lamps outside the central lyric area.
+    float shoulder=1.0-smoothstep(0.26,0.48,abs(p.y));
+    float mono=smoothstep(0.39,0.79,luma709(hot));
+    float crowding=1.0-smoothstep(0.58,1.61,u_resolution.x/u_resolution.y);
+    filament*=1.0-0.16*mono-0.27*crowding;
+    c*=diffuseKey(fn);
+    return u_pal[0]+0.84*exposeLight(c/(1.0+0.86*shoulder*luma709(c)),fn)+filament;
   }
-`);
+`;
 
-const CONTOUR_LINES_SOURCE = stageSource(27, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 p = uv*u_p.x + vec2(4.7, 1.8);
-    float terrain = pfbm(p, wf27_theta(), wf27_radius(), 3, 1.1, u_seed.xy);
-    float h = uv.y*0.7 + terrain*0.65;
-    float bands = u_p.y;
-    float field = h*bands;
-    float grad = max(length(vec2(dFdx(field), dFdy(field))), 0.00001);
-    // Distances and AA widths in render pixels; requested width is output px.
-    float linePx = max(u_p.z, mix(3.0, 5.0, u_cameraSafe)) / max(u_pxScale, 0.001);
-    float dist = abs(sin(PI*field)) / (PI*grad);
-    float aa = mix(0.8, 1.25, u_cameraSafe);
-    float line = 1.0 - smoothstep(linePx*0.5, linePx*0.5 + aa, dist);
-    float resolve = 1.0 - smoothstep(0.08, 0.22, grad);
-    // Line-to-stock contrast stays below 0.25, including at parameter extremes.
-    vec3 stock = wf27_stage(0.14 + 0.025*terrain, fragNorm);
-    return (stock * (1.0 - min(u_p.w, 0.25)*line*resolve)) * wfLayer;
+const CONTOUR_LINES_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 m=orbit(TAU*drift())*reach();
+    vec2 p=framePoint(fn);
+    vec2 q=turn(-0.41)*p*u_p.x+u_seed.xy;
+    float river=brush(q*1.81-0.26*m);
+    float range=brush(q*1.12+0.49*m+0.27*river);
+    float ridges=brush(q*2.48+0.16*m+0.21*range);
+    float elevation=0.63*range+0.17*river+0.08*ridges+0.39*p.y;
+    float h=elevation*u_p.y*(1.19+0.84*u_complexity);
+    float aa=max(0.0001,fwidth(h));
+    float w=clamp(0.112*u_p.z*aa/u_pxScale,0.014,0.1);
+    float line=bell((fract(h+0.5)-0.5)/(0.47*aa+w))*w/(w+0.36*aa);
+    float major=bell((fract(h*0.2+0.5)-0.5)/(0.15*aa+0.24*w))*w/(w+0.29*aa);
+    float glint=bell((p.x-0.61*sin(TAU*drift()+0.44)-0.3*p.y)*2.1);
+    vec3 green=gel(u_pal[1]),ink=gel(u_pal[2]),foil=gel(u_pal[3]);
+    vec3 c=mix(green,ink,smoothstep(-0.43,0.62,elevation))*(0.051+0.047*river);
+    c*=exp2(elevation*1.49);
+    c+=ink*line*u_p.w*(1.11+2.22*glint);
+    c+=foil*major*u_p.w*(2.3+5.1*glint);
+    c*=0.91+0.12*brush(p*254.2+u_seed.xz);
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
-const BRUSHED_BRONZE_SOURCE = stageSource(28, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float pitch = max(u_p.x / wfDensity(), mix(8.0, 12.0, u_cameraSafe));
-    float resolve = smoothstep(2.5, 5.0, pitch / max(u_pxScale, 0.001));
-    vec2 op = fragNorm*u_outputRes;
-    // Satin striations are fixed to the surface, never reseeded per frame.
-    float brush = sin(TAU*op.y/pitch + 0.3*sin(uv.x*3.0));
-    // Start the loop during a light sweep so the wrap does not coincide with a turn.
-    float a = wf28_wind()*wf28_theta() + 0.7;
-    vec2 keyA = vec2(-0.6 + 0.4*(cos(a)-1.0), 0.3 + 0.15*sin(a));
-    vec2 keyB = vec2(0.8 - 0.3*(cos(a)-1.0), -0.25 + 0.18*sin(a));
-    vec2 da = (uv-keyA)/vec2(u_p.y, 0.65);
-    vec2 db = (uv-keyB)/vec2(0.7*u_p.y, 0.9);
-    float light = exp(-dot(da,da)) + 0.55*exp(-dot(db,db));
-    float grain = 1.0 + resolve*u_p.z*0.06*brush;
-    float tone = (0.06 + 0.38*light)*grain;
-    return (wf28_stage(tone, fragNorm)) * wfLayer;
+const BRUSHED_BRONZE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    float px=1.0/u_resolution.y;
+    vec2 q=turn(0.49+0.76*u_p.z)*p;
+    float scale=0.71+0.63*u_complexity;
+    vec2 grain=q*vec2(2.4,0.88*u_outputRes.y/u_p.x)*scale;
+    float brushwork=brush(grain+u_seed.zw)+0.52*brush(vec2(0.31*grain.x,6.2*grain.y));
+    vec3 steel=gel(u_pal[1]),copper=gel(u_pal[2]),light=gel(u_pal[3]);
+    float y=q.y+0.13*sin(1.83*q.x+u_seed.z)+brushwork*0.00067;
+    float cell=floor(y*3.3);
+    float v=fract(y*3.3);
+    float tilt=0.063*cell+0.092*sin(cell+u_seed.y);
+    float flag=q.x+tilt+0.6*sin(t+0.874)+0.31*v+0.023*brushwork;
+    float spec=bell(flag*3.87/u_p.y);
+    float bevel=exp(-abs(v-0.014)/(0.011+2.8*px));
+    float rim=bell((flag-0.17)*19.32);
+    vec3 metal=mix(steel,copper,0.29+0.47*v);
+    vec3 c=metal*(0.064+0.16*bell(flag*1.76)+0.088*cos(v*2.34));
+    c+=mix(copper,light,0.54+0.29*u_p.z)*(0.43*spec+0.38*bevel*rim+0.09*rim);
+    c*=0.22+0.78*smoothstep(0.0,0.19+px,1.0-v);
+    c+=light*bevel*(0.033+0.47*spec);
+    c*=exp2(brushwork*(0.53-0.27*u_p.z)*(1.0-0.42*u_cameraSafe));
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
-const FOLDED_PAPER_SOURCE = stageSource(29, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float pitch = max(u_p.x / wfDensity(), mix(40.0, 56.0, u_cameraSafe)*wf29_px());
-    float a = TAU*uv.x/pitch + u_seed.x/64.0;
-    // Rounded triangular pleats: finite normals, no hard crease or outline.
-    float slope = sin(a) / sqrt(0.12 + sin(a)*sin(a));
-    vec3 n = normalize(vec3(u_p.y*slope, 0.12*sin(uv.y*2.0), 1.0));
-    float swing = u_p.z*sin(wf29_osc()*wf29_theta());
-    vec3 key = normalize(vec3(-0.8 + swing, 0.25, 0.45));
-    float lambert = 0.5 + 0.5*dot(n,key);
-    float grazing = pow(lambert, 2.0);
-    float window = 0.35 + 0.65*exp(-pow((uv.x+0.35)/0.9, 2.0));
-    return (wf29_stage(0.025 + 0.47*grazing*window, fragNorm)) * wfLayer;
+const FOLDED_PAPER_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_osc*u_theta;
+    float pitch=u_p.x/(0.75+0.5*u_complexity);
+    vec2 q=turn(0.29)*p;
+    float r=sin(1.83*q.y+u_seed.z);
+    float x=q.x/pitch+0.27*r+u_seed.x;
+    float y=abs(q.y+0.14*sin(x*0.71+t)*u_p.z);
+    x+=y*0.42*u_p.y;
+    float side=fract(x);
+    float ridge=1.0-abs(2.0*side-1.0);
+    float fuzz=brush(p*vec2(82.1,187.0)+u_seed.zw);
+    float spec=bell((q.x+0.1*r+u_p.z*1.43*sin(t)+0.17*floor(x))*2.81);
+    float tint=0.41+0.57*hash12(vec2(floor(x),u_seed.w));
+    vec3 dark=gel(u_pal[1]),paper=gel(u_pal[2]),edge=gel(u_pal[3]);
+    vec3 stock=mix(dark,paper,tint);
+    float light=0.77+0.37*sin(t+0.53*floor(x));
+    float face=1.0-smoothstep(0.49,0.51,side);
+    float occlusion=0.12+0.88*pow(max(0.0,ridge),0.26*u_p.y);
+    vec3 c=stock*occlusion*(0.034+0.091*ridge+0.21*face*light);
+    c+=edge*spec*(0.15*face+0.12*ridge)*light;
+    c+=edge*bell((side-0.5)*94.16)*(0.12+0.32*spec);
+    c*=1.0+0.29*fuzz*(1.0-0.57*u_cameraSafe);
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
-const SPECTRAL_CURTAIN_SOURCE = stageSource(30, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float theta = wf30_theta();
-    float pitch = max(u_p.x / wfDensity(), mix(40.0, 56.0, u_cameraSafe)*wf30_px());
-    float billow = pfbm(uv*vec2(1.0, 0.45), theta, wf30_radius(), 3, 1.1, u_seed.xy);
-    float sway = u_p.y*(sin(uv.y*2.1 + wf30_osc()*theta) + 0.6*billow);
-    float a = TAU*(uv.x + 0.08*sway)/pitch;
-    float fold = 0.5 + 0.5*cos(a + 0.35*sin(a));
-    float velvet = fold*fold*fold;
-    float fall = 0.45 + 0.55*fragNorm.y;
-    float pool = exp(-pow((fragNorm.y-0.12)/0.2, 2.0));
-    return (wf30_stage(0.018 + u_p.z*(0.35*velvet*fall + 0.08*pool), fragNorm)) * wfLayer;
+const SPECTRAL_CURTAIN_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_osc*u_theta;
+    vec2 m=reach()*orbit(t);
+    float pitch=u_p.x/(0.83+0.34*u_complexity);
+    float arc=p.y+0.12*sin(t+2.51*p.x);
+    float b=brush(p*vec2(1.7,1.31)+u_seed.wy+0.49*m);
+    float x=p.x+0.21*u_p.y*b+0.06*m.x;
+    float u=TAU*x/pitch+u_seed.z+0.67*arc*arc;
+    float v=u+0.48*sin(1.82*u-0.18*p.y);
+    float fold=0.5-0.5*cos(v);
+    float slope=sin(v)*(1.0+0.74*cos(1.82*u-0.18*p.y));
+    float key=bell((p.x+0.49*sin(t)-0.17*p.y)*1.94);
+    float sheen=bell((slope-0.64*cos(t))*1.93);
+    float nap=brush(vec2(x*351.0,p.y*77.3)+u_seed.xw);
+    float spec=sheen*fold*key;
+    vec3 deep=gel(u_pal[1]),silk=gel(u_pal[2]),tip=gel(u_pal[3]);
+    vec3 c=deep*(0.017+0.038*fold)+silk*fold*(0.074+0.189*key);
+    c+=mix(silk,tip,0.42)*spec*u_p.z*0.31;
+    c+=tip*bell((slope-0.12)*6.43)*key*fold*u_p.z*0.061;
+    c*=exp2(1.76*b*u_p.y+0.28*nap);
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
-const AURORA_RIBBON_SOURCE = stageSource(31, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float theta = wf31_theta()*wf31_osc();
-    float side = u_p.z;
-    float mid = mix(0.16, 0.84, side);
-    float path = mid + 0.035*sin(uv.x*2.3 + theta)
-               + 0.018*sin(uv.x*4.6 - theta);
-    float width = max(u_p.x, mix(8.0, 12.0, u_cameraSafe)*wf31_px());
-    float d = (fragNorm.y-path)/width;
-    float silk = exp(-d*d) * (0.65 + 0.35*cos(uv.x*1.7 - theta));
-    float scatter = exp(-d*d*0.1);
-    float centerRoom = smoothstep(0.19, 0.32, abs(fragNorm.y-0.5));
-    float energy = centerRoom*u_p.y*(0.65*silk + 0.06*scatter);
-    // A fixed accent hue with intensity variation, never a hue-cycling rainbow.
-    vec3 c = mix(u_pal[0], samplePalette(0.64), energy);
-    return (wf31_color(c, fragNorm)) * wfLayer;
+const AURORA_RIBBON_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=u_theta*u_osc;
+    float signY=u_p.z>0.5?-1.0:1.0;
+    p.y*=signY;
+    float air=stream(p*vec2(2.6,4.1)+u_seed.zy,vec2(2.02,0.39),u_phase*u_osc+0.23);
+    vec3 dark=gel(u_pal[1]),color=gel(u_pal[2]),light=gel(u_pal[3]);
+    vec3 c=u_pal[0]+dark*(0.029+0.086*exp2(1.77*air));
+    for(int i=0;i<7;i++){
+      float k=float(i);
+      float key=sin(3.63*p.x+t+0.36*k);
+      float bend=0.073*sin(p.x*2.44+u_seed.y+t)+0.063*cos(4.12*p.x-0.198*k-t);
+      float y=p.y+0.38-0.039*k-bend-0.094*key;
+      float width=u_p.x*(0.7+1.2*abs(key));
+      float aa=0.72/u_resolution.y;
+      float rim=bell(y/(0.002+aa))*0.002/(0.002+aa);
+      float ribbon=bell((y-0.17*width)/width)*smoothstep(-aa-0.009,0.018,y);
+      float sparkle=bell((p.x-0.67*sin(t+2.18*k))*3.21);
+      vec3 dye=mix(color,light,sparkle*0.76);
+      float darkening=0.21*ribbon+0.26*exp(-abs(y+0.008)*37.0);
+      c*=1.0-darkening;
+      c+=dye*u_p.y*(0.23+0.64*sparkle)*(0.61*ribbon+0.58*rim);
+    }
+    return exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
-const ECLIPSE_RIM_SOURCE = stageSource(32, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    vec2 view = u_resolution/min(u_resolution.x,u_resolution.y);
-    float a = wf32_wind()*wf32_theta() + 0.8;
-    vec2 light = vec2(cos(a), sin(a));
-    vec2 center = vec2(u_p.z*view.x, -0.35*view.y) + 0.075 * vec2(light.y, -light.x);
-    vec2 p = uv-center;
-    float r = length(p);
-    vec2 normal = p/max(r, 0.00001);
-    // Ambient light keeps the drifting rim visible while the bright side is offscreen.
-    float facing = 0.18 + 0.82 * exp(2.4 * (dot(normal, light) - 1.0));
-    float width = max(u_p.y, mix(6.0, 10.0, u_cameraSafe)*wf32_px());
-    float d = (r-u_p.x)/width;
-    float rim = exp(-d*d)*facing;
-    float atmosphere = exp(-d*d*0.035)*facing;
-    float body = 1.0 - smoothstep(u_p.x-width, u_p.x+width, r);
-    return (wf32_stage(0.018*(1.0-0.7*body) + 0.75*rim + 0.1*atmosphere, fragNorm)) * wfLayer;
+const ECLIPSE_RIM_SOURCE = STARS + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(t);
+    float aa=0.86/u_resolution.y;
+    vec2 center=vec2(u_p.z*u_resolution.x/u_resolution.y,-0.317)+0.028*m;
+    vec2 v=p-center;
+    float radius=u_p.x*0.91;
+    float d=length(v)-radius;
+    vec2 n=v/max(length(v),0.001);
+    vec2 sun=vec2(-sin(0.034+0.43*sin(t)),cos(0.034+0.43*sin(t)));
+    float side=dot(n,sun);
+    float arc=smoothstep(-0.13,1.0,side);
+    float scatter=billow(n*12.6+u_seed.zy+0.68*m);
+    float dust=stream(p*vec2(4.71,6.31)+u_seed.yw,vec2(1.18,0.27),drift()+0.174);
+    vec3 night=gel(u_pal[1]),air=gel(u_pal[2]),key=gel(u_pal[3]);
+    vec3 sky=u_pal[0]+night*(0.013+0.053*exp2(2.34*dust));
+    sky+=stars(p+0.069*m,47.32,11.7,t,0.34*u_complexity,0.62,key);
+    float limb=exp(-abs(d)*0.31/u_p.y)*arc;
+    sky+=air*limb*exp2(1.33*scatter)*0.52;
+    float crater=billow(v*6.32+u_seed.zw+0.16*m);
+    vec3 planet=u_pal[0]+night*(0.008+0.029*exp2(1.87*crater))*arc;
+    planet+=air*bell(d*4.94)*exp2(1.42*crater)*arc*0.092;
+    vec3 c=mix(planet,sky,smoothstep(-aa,aa,d));
+    c+=mix(air,key,arc)*(0.031+0.75*arc)*bell(d/(u_p.y*0.41+aa));
+    c+=key*bell(d/(aa+0.0023))*0.0031/(aa+0.0031)*arc;
+    vec2 q=v-radius*sun;
+    c+=key*spot(q*11.3)*0.73;
+    float margin=smoothstep(0.24,0.49,abs(p.y));
+    c/=1.0+0.86*(1.0-margin)*luma709(c);
+    float star=starburst(q,0.247,0.21);
+    return exposeLight(c,fn)+key*(0.33*star+0.28*star*star);
   }
-`);
+`;
 
-const ARCH_COLONNADE_SOURCE = stageSource(33, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float pitch = max(u_p.x / wfDensity(), mix(80.0, 112.0, u_cameraSafe)*wf33_px());
-    float a = TAU*uv.x/pitch;
-    // A smooth barrel vault descends into piers; all edges are light gradients.
-    float vault = 0.08 + u_p.y*(0.5 + 0.5*cos(a));
-    float soft = max(0.045, mix(6.0, 10.0, u_cameraSafe)*wf33_px());
-    float arch = exp(-pow((uv.y-vault)/soft, 2.0));
-    float pier = exp(-7.0*(1.0+cos(a)));
-    float under = 1.0-smoothstep(vault-soft, vault+soft, uv.y);
-    float sweep = 0.5 + 0.5*cos(uv.x*1.1 - wf33_wind()*wf33_theta());
-    float key = 0.25 + 0.75*sweep*sweep;
-    float shape = 0.45*arch + 0.18*pier*under;
-    return (wf33_stage(0.02 + u_p.z*shape*key, fragNorm)) * wfLayer;
+const ARCH_COLONNADE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    float aa=1.02/u_resolution.y;
+    float pitch=u_p.x/(0.85+0.3*u_complexity);
+    float walk=0.15*sin(t+0.31);
+    float seed=sin(u_seed.w);
+    float x=(p.x+0.043*seed)/pitch+0.5;
+    float u=(fract(x)-0.5)*pitch;
+    float z=0.125;
+    float r=pitch*0.405;
+    float arch=length(vec2(u/r,max(0.0,p.y-z)/u_p.y))-1.0;
+    float d=arch*r;
+    vec2 st=p*vec2(3.1,8.33)+u_seed.yz;
+    float sky=stream(st,vec2(1.37,0.33),drift()+0.15);
+    vec3 stone=gel(u_pal[1]),dusk=gel(u_pal[2]),key=gel(u_pal[3]);
+    float sun=bell((p.x+0.48-walk)*2.11);
+    vec3 view=stone*(0.174+0.043*sky)+dusk*exp2(2.03*sky)*(0.16+0.18*sun);
+    view+=key*bell((p.y-0.082)*5.41)*(0.16+0.39*sun);
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float h=0.031-0.071*k+0.073*brush(vec2(3.8*p.x+u_seed.z+k,0.35*k));
+      view=mix(stone*(0.039+0.039*(3.0-k)),view,smoothstep(h-aa,h+aa,p.y));
+    }
+    float light=0.35+0.49*sun+0.12*sin(t+1.93*floor(x));
+    float grain=brush(p*83.3+u_seed.xy);
+    vec3 wall=stone*(0.018+0.051*light)*(1.0+0.21*grain);
+    float bevel=bell((d-0.012)*149.0)+0.32*bell((d-0.03)*217.0);
+    float cornice=bell((p.y-z)*122.0);
+    wall+=dusk*exp(-abs(d)*26.2)*0.096*light;
+    wall+=key*light*0.27*(bevel+0.21*cornice)*u_p.z;
+    vec3 c=mix(view*u_p.z,wall,smoothstep(-aa,aa,d+0.013*cornice));
+    float floorY=p.y+0.286;
+    float q=(p.x+floorY*(0.63+walk))/pitch;
+    float shadow=abs(fract(q+0.5)-0.5);
+    vec3 floorColor=stone*0.037+dusk*0.064;
+    floorColor+=key*(1.0-smoothstep(0.29,0.44,shadow))*0.51*sun*u_p.z;
+    floorColor*=1.0+0.27*grain;
+    floorColor*=0.36+0.64*smoothstep(0.0,0.063,-floorY);
+    c=mix(floorColor,c,smoothstep(-aa,aa,floorY));
+    float shaft=bell((p.x-0.41*p.y+0.48-walk)*4.4);
+    c+=key*shaft*exp2(1.67*sky)*u_p.z*0.076;
+    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
   }
-`);
+`;
 
 const PRISM_FLUTES_SOURCE = ATMOSPHERE + glsl`
   // A long studio softbox seen through polished, bevel-ground glass.
@@ -286,71 +362,106 @@ const PRISM_FLUTES_SOURCE = ATMOSPHERE + glsl`
   }
 `;
 
-const RAIN_GLASS_SOURCE = stageSource(35, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float pitch = max(u_p.x / wfDensity(), mix(16.0, 24.0, u_cameraSafe)*wf35_px());
-    float lane = TAU*uv.x/pitch;
-    // The complete trail is periodic in height; no new drops pop into cells.
-    float y = TAU*uv.y/u_p.y + wf35_wind()*wf35_theta();
-    float trail = exp(-5.0*(1.0-cos(lane + 0.12*sin(y))));
-    float beads = exp(-2.2*(1.0-cos(y + 0.3*sin(lane))));
-    vec2 p = uv + u_p.z*0.018*vec2(sin(lane)*beads, trail*sin(y));
-    float lamps = 0.0;
-    for (int i = 0; i < 4; i++) {
-      float f = float(i);
-      vec2 h = hash22(vec2(f+17.0, u_seed.z));
-      vec2 center = vec2((h.x-0.5)*2.2, mix(-0.42,0.42,h.y));
-      vec2 d = (p-center)/vec2(0.1 + 0.07*h.y, 0.16);
-      lamps += exp(-dot(d,d));
-    }
-    float fog = pnoise(uv*1.2, 0.0, 0.0, u_seed.xy);
-    float tone = (0.02 + 0.54*lamps)*(1.0 - 0.16*trail*beads) + 0.015*fog;
-    return (wf35_stage(tone, fragNorm)) * wfLayer;
+const RAIN_GLASS_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
+  // Each lane repeats after an integer number of drops. Their centres
+  // can wobble freely within a lane without changing the looping period.
+  vec3 droplets(vec2 p,float pitch,float seed,float fall){
+    vec2 q=p/vec2(pitch,pitch*2.06*u_p.y)+seed;
+    float lane=floor(q.x);
+    vec2 laneHash=hash22(vec2(lane,seed)+u_seed.xw);
+    float period=fall+floor(5.0*laneHash.y);
+    float cycle=drift()*period;
+    q.y+=cycle+laneHash.x*2.17+0.041*sin(TAU*cycle+9.72*laneHash.y);
+    vec2 cell=vec2(lane,mod(floor(q.y),period));
+    vec2 h=hash22(cell+u_seed.zy+seed);
+    vec2 v=fract(q)-0.5;
+    v.x+=0.31*(h.x-0.5)+0.037*sin(11.0*v.y+3.6*laneHash.y);
+    v.y*=1.62;
+    v.y+=0.21*(h.y-0.5);
+    float cover=smoothstep(0.39,0.68,h.y+0.17*u_complexity);
+    float radius=0.046+0.174*h.x;
+    float width=0.79/(u_resolution.y*pitch);
+    vec2 u=v*vec2(1.0+0.78*v.y,0.91);
+    float d=length(u);
+    float body=1.0-smoothstep(radius-width,radius+width,d);
+    float rim=bell((d-radius)/(0.019+width));
+    float tail=bell(v.x/(0.024+0.18*radius))*smoothstep(0.0,0.22,v.y)*(1.0-smoothstep(0.21,0.68,v.y));
+    float shine=spot((v-vec2(0.39,-0.47)*radius)/(0.034+width))*0.032/(width+0.032);
+    float inside=1.0-smoothstep(0.222,0.272,abs(v.x));
+    return vec3(body*v/radius,0.52*rim+0.18*tail+1.71*shine)*cover*inside;
   }
-`);
+  vec3 renderLook(vec2 uv,vec2 fn){
+    float t=TAU*drift();
+    vec2 p=framePoint(fn);
+    vec3 drops=droplets(p,u_p.x,4.96,3.0);
+    drops+=0.46*droplets(p,u_p.x*0.438,1.54,3.0);
+    vec3 blurred=lamp(p)*0.26;
+    for(int i=0;i<8;i++){
+      float a=float(i)*2.4;
+      blurred+=lamp(p+0.057*vec2(cos(a),sin(a))*sqrt(0.3+float(i)))*0.0925;
+    }
+    vec3 light=lamp(p-0.24*drops.xy);
+    float mist=billow(p*vec2(5.7,3.6)+u_seed.xw+0.16*orbit(t));
+    vec3 c=blurred*0.39+gel(u_pal[1])*(0.018+0.028*exp2(1.72*mist));
+    c+=gel(u_pal[2])*0.24*spot((p+vec2(0.48,0.19)-0.115*orbit(t))*vec2(2.7,4.2));
+    c=mix(c,light,clamp(length(drops.xy)*1.39,0.0,1.0)*u_p.z);
+    c+=(gel(u_pal[3])+1.67*light)*drops.z*u_p.z*0.57;
+    c*=diffuseKey(fn);
+    return u_pal[0]+exposeLight(c,fn);
+  }
+`;
 
-const STARFIELD_DRIFT_SOURCE = stageSource(36, glsl`
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    // Broad secondary illumination: less layering at 0, exact baseline at 128.
-    // Static, multiplicative and <=1: preserves closure, pitch and lyric luminance.
-    float wfLayer = 1.0 - abs(u_complexity - 0.5) * 0.55 *
-      (0.5 + 0.5 * sin(uv.x * wfDensity() * 5.0 + 0.7 * sin(uv.y * 3.0) + u_seed.x));
-    float phase = wf36_wind()*wf36_theta();
-    float glow = 0.0;
-    // Fixed seed planes and cosine distance make every tile seam analytic.
-    // Every plane crosses an integer number of complete spatial periods.
-    for (int layer = 0; layer < 3; layer++) {
-      float f = float(layer);
-      float period = 1.8 + 0.6*f;
-      vec2 p = uv/period;
-      p.x -= (f+1.0)*phase/TAU;
-      p.y += f*phase/TAU;
-      for (int i = 0; i < 8; i++) {
-        float j = float(i);
-        vec2 star = hash22(vec2(j + 19.0*f, u_seed.x + 2.0));
-        vec2 a = TAU*(p-star);
-        float sigma = max(u_p.x*(1.0+0.3*f), mix(6.0,10.0,u_cameraSafe)*wf36_px());
-        // Chord distance agrees with Euclidean distance near each soft bokeh.
-        float variance = pow(TAU*sigma/period, 2.0);
-        float d = (2.0-cos(a.x)-cos(a.y))/variance;
-        float strength = mix(0.22,0.65,hash12(star+vec2(7.0,3.0)))/(1.0+f);
-        glow += strength*exp(-d);
-      }
-    }
-    float haze = pfbm(uv*0.8, wf36_theta(), wf36_radius(), 2, 1.05, u_seed.zw);
-    return (wf36_stage(0.012 + 0.016*u_p.z*(0.5+haze) + u_p.y*glow, fragNorm)) * wfLayer;
+const STARFIELD_DRIFT_SOURCE = LENS + LIGHT_RESPONSE + glsl`
+  vec2 beacon(vec2 cell,float t,float seed){
+    vec2 h=hash22(cell+u_seed.xy+seed);
+    return 0.5+(h-0.5)*0.68+0.082*vec2(sin(t+5.29*h.x),cos(t+4.23*h.y));
   }
-`);
+  float segment(vec2 p,vec2 v){
+    return length(p-v*clamp(dot(p,v)/max(0.0001,dot(v,v)),0.0,1.0));
+  }
+  vec3 renderLook(vec2 uv,vec2 fn){
+    vec2 p=framePoint(fn);
+    float t=TAU*drift();
+    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
+    float px=0.72/u_resolution.y;
+    vec3 deep=gel(u_pal[1]),blue=gel(u_pal[2]),key=gel(u_pal[3]);
+    vec3 c=velvet(p,fn,1.91*u_p.z,1.04)+deep*0.029;
+    c+=stars(p+0.051*m,38.0,17.9,t,0.31+0.46*u_complexity,u_p.y*0.94,key);
+    c+=stars(p-0.029*m,87.0,11.8,t,0.18+0.39*u_complexity,u_p.y*0.42,blue);
+    float pitch=0.37/(0.76+0.48*u_complexity);
+    vec2 grid=(p+0.034*m)/pitch+u_seed.xw;
+    vec2 cell=floor(grid);
+    // A link can enter a cell only through one of its four neighbours.
+    // Evaluate it from both sides using the same owner and fade.
+    vec2 a=beacon(cell,t,8.14);
+    vec2 v=(fract(grid)-a)*pitch;
+    vec2 h=hash22(cell+u_seed.zy);
+    for(int i=0;i<4;i++){
+      vec2 axis=i<2?vec2(1,0):vec2(0,1);
+      vec2 stepCell=i%2==0?axis:-axis;
+      vec2 b=stepCell+beacon(cell+stepCell,t,8.14)-a;
+      float fade=1.0-smoothstep(0.59,1.21,length(b));
+      float d=segment(v,b*pitch);
+      float fil=bell(d/(0.00092+px))*0.0014/(0.001+px);
+      vec2 origin=min(cell,cell+stepCell);
+      vec3 tint=mix(blue,key,0.17+0.83*hash12(origin+u_seed.zy));
+      c+=tint*fil*fade*u_p.y*0.54;
+    }
+    float r=(0.25+0.63*h.y)*u_p.x;
+    float light=0.71+0.29*sin(t+8.12*h.y);
+    vec2 edge=0.5-abs(fract(grid)-0.5);
+    float clip=smoothstep(0.0,0.076,min(edge.x,edge.y));
+    c+=mix(blue,key,h.x)*light*u_p.y*clip*(spot(v/(r+px))*1.36+0.13*spot(v/(r*4.2)));
+    c+=bulbs(p+0.039*m,fn,1.16,0.64,0.39,0.37,0.13,false)*0.41*u_p.y;
+    return exposeLight(c*diffuseKey(fn),fn);
+  }
+`;
 
 /** IDs 25..36 are permanent; array position is never serialized. */
 export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   {
     id: 25, slug: 'horizon-planes', name: 'Horizon Planes', family: 'form',
-    version: 1, composition: 'horizon', channels: ['W'],
+    version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.15,
     defaultPaletteId: 34, defaultFinishId: 0,
@@ -364,13 +475,13 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 26, slug: 'light-bars', name: 'Kinetic Lightbars', family: 'form',
-    version: 1, composition: 'columns', channels: ['W'],
+    version: 2, composition: 'columns', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 25, defaultFinishId: 0,
     params: [
       param('pitch', 'Bar spacing', 0.08, 0.3, 0.16, true),
-      param('width', 'Bar softness', 0.12, 0.4, 0.24, true),
+      param('width', 'Bar width', 0.12, 0.4, 0.24, true),
       param('glow', 'Stage glow', 0, 1, 0.45, false),
     ],
     fragmentSource: LIGHT_BARS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
@@ -378,8 +489,8 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 27, slug: 'contour-lines', name: 'Topographic Drift', family: 'material',
-    version: 1, composition: 'field', channels: ['E'],
-    nativeRate: 0.045, nativeWinding: 0, nativeOsc: 0,
+    version: 2, composition: 'field', channels: ['E', 'W'],
+    nativeRate: 0.045, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.1, boilThreshold: 1.5, bitrateBoost: 1.15,
     defaultPaletteId: 28, defaultFinishId: 0,
     params: [
@@ -393,7 +504,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 28, slug: 'brushed-bronze', name: 'Brushed Metal', family: 'material',
-    version: 1, composition: 'field', channels: ['W'],
+    version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 27, defaultFinishId: 0,
@@ -407,7 +518,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 29, slug: 'folded-paper', name: 'Paper Folds', family: 'material',
-    version: 1, composition: 'columns', channels: ['O'],
+    version: 2, composition: 'columns', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 33, defaultFinishId: 0,
@@ -421,7 +532,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 30, slug: 'spectral-curtain', name: 'Velvet Curtain', family: 'current',
-    version: 1, composition: 'columns', channels: ['E', 'O'],
+    version: 2, composition: 'columns', channels: ['E', 'O'],
     nativeRate: 0.035, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 29, defaultFinishId: 0,
@@ -435,7 +546,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 31, slug: 'aurora-ribbon', name: 'Soft Ribbon', family: 'current',
-    version: 1, composition: 'horizon', channels: ['O'],
+    version: 2, composition: 'horizon', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 30, defaultFinishId: 0,
@@ -449,7 +560,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 32, slug: 'eclipse-rim', name: 'Soft Rim', family: 'form',
-    version: 1, composition: 'field', channels: ['W'],
+    version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 32, defaultFinishId: 0,
@@ -463,7 +574,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 33, slug: 'arch-colonnade', name: 'Cloister Arches', family: 'form',
-    version: 1, composition: 'columns', channels: ['W'],
+    version: 2, composition: 'columns', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 26, defaultFinishId: 0,
@@ -491,7 +602,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   },
   {
     id: 35, slug: 'rain-glass', name: 'Quiet Rain', family: 'pane',
-    version: 1, composition: 'field', channels: ['W'],
+    version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 26, defaultFinishId: 0,
@@ -500,12 +611,12 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
       param('period', 'Condensation length', 0.6, 1.6, 1.1, true),
       param('glass', 'Glass relief', 0.2, 1, 0.65, false),
     ],
-    fragmentSource: RAIN_GLASS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    lightSource: STUDIO_LIGHT, fragmentSource: RAIN_GLASS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['rain', 'window', 'prayer', 'evening'],
   },
   {
     id: 36, slug: 'starfield-drift', name: 'Soft Constellation', family: 'haze',
-    version: 1, composition: 'field', channels: ['W', 'E'],
+    version: 2, composition: 'field', channels: ['W', 'E'],
     nativeRate: 0.025, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.06, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 25, defaultFinishId: 0,

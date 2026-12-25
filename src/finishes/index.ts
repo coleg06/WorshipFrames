@@ -92,8 +92,8 @@ const FROST_SOURCE = glsl`
 // ---------------------------------------------------------------------------
 
 const BLOOM_HALATION_SOURCE = glsl`
-  // Bloom & Halation — adds the renderer's bloom chain (threshold 0.85 linear,
-  // dual-Kawase) and a warm, red-shifted halation fringe (<= 15%).
+  // Bloom & Halation — adds the renderer's bloom chain (soft threshold,
+  // multiscale diffusion) and a warm, red-shifted halation fringe (<= 15%).
   // u_fp.x bloom strength  u_fp.y halation (<= 0.15)
   vec3 applyFinish(sampler2D u_tex, vec2 fragNorm, vec2 uv) {
     vec3 base = texture(u_tex, fragNorm).rgb;
@@ -107,7 +107,10 @@ const BLOOM_HALATION_SOURCE = glsl`
                       + luma709(texture(u_bloomTex, fragNorm - vec2(0.0, o.y)).rgb));
     vec3 halTint = vec3(1.0, 0.36, 0.14);
     float halAmt = min(u_fp.y, 0.15);
-    return base + bloom * u_fp.x + halTint * hal * halAmt;
+    // Normalise the UI control for scene-linear rather than encoded light.
+    // Let the softer halo travel into shadows without bleaching the source.
+    float gain=2.82/(1.0+1.47*luma709(base));
+    return base + bloom*gain*u_fp.x + halTint*hal*halAmt*2.4;
   }
 `;
 
@@ -227,7 +230,7 @@ export const FINISHES: readonly FinishManifest[] = Object.freeze([
     id: 3,
     slug: 'bloom-halation',
     name: 'Bloom & Halation',
-    version: 1,
+    version: 2,
     usesBloom: true,
     params: [
       param('bloom', 'Bloom', 0, 0.6, 0.22, true),

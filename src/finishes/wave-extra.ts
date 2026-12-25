@@ -5,41 +5,41 @@ import type { FinishManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from '../looks/shared.js';
 
 const ANAMORPHIC_STREAK_SOURCE = glsl`
-  vec3 wff6_tap(vec2 p) {
-    return texture(u_bloomTex, clamp(p, vec2(0.0), vec2(1.0))).rgb;
-  }
   vec3 applyFinish(sampler2D u_tex, vec2 fragNorm, vec2 uv) {
-    vec3 base = texture(u_tex, fragNorm).rgb;
-    float outWidth = max(u_fp.y*min(u_outputRes.x,u_outputRes.y), mix(16.0,24.0,u_cameraSafe));
-    vec2 dx = vec2(outWidth / (max(u_pxScale,0.001)*u_resolution.x), 0.0);
-    // Wide symmetric five-tap streak: weights sum to one.
-    vec3 streak = 0.375*wff6_tap(fragNorm)
-      + 0.25*(wff6_tap(fragNorm-dx) + wff6_tap(fragNorm+dx))
-      + 0.0625*(wff6_tap(fragNorm-2.0*dx) + wff6_tap(fragNorm+2.0*dx));
-    streak *= mix(vec3(1.0),vec3(1.0,0.88,0.73),u_fp.z);
-    streak *= min(u_fp.x,0.3);
-    // Smooth, bounded addition, at most 0.018 linear per channel.
-    return base + vec3(0.018)*(vec3(1.0)-exp(-streak/0.018));
+    vec3 base = texture(u_tex,fragNorm).rgb;
+    vec2 split=vec2(0.097*u_fp.y*min(u_outputRes.x,u_outputRes.y)/u_outputRes.x,0.0);
+    vec3 streak=texture(u_bloomTex,fragNorm).rgb;
+    streak.r=texture(u_bloomTex,fragNorm-split).r;
+    streak.b=texture(u_bloomTex,fragNorm+split).b;
+    streak*=mix(vec3(0.79,0.94,1.19),vec3(1.26,0.81,0.56),u_fp.z);
+    float peak=max(streak.r,max(streak.g,streak.b));
+    float light=1.0/(1.0+2.17*peak+1.95*luma709(base));
+    return base+u_fp.x*6.14*streak*light;
   }
 `;
 
 const SOFT_DIFFUSION_SOURCE = glsl`
-  vec3 wff7_sample(sampler2D image, vec2 p) {
-    return texture(image, clamp(p,vec2(0.0),vec2(1.0))).rgb;
-  }
   vec3 applyFinish(sampler2D u_tex, vec2 fragNorm, vec2 uv) {
-    vec3 base = wff7_sample(u_tex,fragNorm);
-    float radiusOut = max(u_fp.y,mix(3.0,5.0,u_cameraSafe));
-    vec2 d = vec2(radiusOut)/(max(u_pxScale,0.001)*u_resolution);
-    vec3 blur = 0.5*base + 0.125*(wff7_sample(u_tex,fragNorm+vec2(d.x,0.0))
-      + wff7_sample(u_tex,fragNorm-vec2(d.x,0.0))
-      + wff7_sample(u_tex,fragNorm+vec2(0.0,d.y))
-      + wff7_sample(u_tex,fragNorm-vec2(0.0,d.y)));
-    vec3 bloom = wff7_sample(u_bloomTex,fragNorm);
-    vec3 halo = min(u_fp.x,0.25)*bloom*vec3(1.0,0.96,0.9);
-    halo = vec3(0.012)*(vec3(1.0)-exp(-halo/0.012));
-    // A quarter-strength diffusion keeps black level and large structure intact.
-    return mix(base,blur,min(u_fp.z,0.16)) + halo;
+    vec3 base=texture(u_tex,fragNorm).rgb;
+    float radius=max(u_fp.y,mix(3.0,5.0,u_cameraSafe));
+    vec2 stepSize=vec2(radius)/u_outputRes;
+    // Two interleaved hexagons approximate the diffusion disc without
+    // producing four phantom copies of small points and edges.
+    vec3 blur=base*4.0;
+    vec2 v=vec2(1.0,0.0);
+    for(int i=0;i<6;i++){
+      vec2 next=mat2(0.5,0.8660254,-0.8660254,0.5)*v;
+      blur+=2.0*texture(u_tex,fragNorm+v*stepSize*0.43).rgb;
+      blur+=texture(u_tex,fragNorm+(v+next)*stepSize*0.57).rgb;
+      v=next;
+    }
+    vec3 bloom=texture(u_bloomTex,fragNorm).rgb;
+    vec3 silk=bloom*vec3(1.0,0.966,0.928)/(1.0+1.8*luma709(bloom));
+    // The diffuser redistributes contrast and lifts the blacks nearest
+    // the source. It keeps a sharp central image beneath the veiling light.
+    vec3 image=mix(base,blur/22.0,u_fp.z*4.43);
+    vec3 veil=mix(silk,vec3(luma709(silk)),0.27);
+    return image*(1.0-0.72*u_fp.x)+veil*u_fp.x*3.91;
   }
 `;
 
@@ -82,8 +82,8 @@ const LINEN_WEAVE_SOURCE = glsl`
 /** Additional optical finishes. IDs 6..9 are immutable. */
 export const WAVE_EXTRA_FINISHES: readonly FinishManifest[] = Object.freeze([
   {
-    id: 6, slug: 'anamorphic-streak', name: 'Anamorphic Streak', version: 1,
-    usesBloom: true,
+    id: 6, slug: 'anamorphic-streak', name: 'Anamorphic Streak', version: 2,
+    usesBloom: true, bloomShape: 'horizontal',
     params: [
       param('strength', 'Streak strength', 0, 0.3, 0.12, true),
       param('width', 'Streak width', 0.025, 0.15, 0.07, true),
@@ -92,7 +92,7 @@ export const WAVE_EXTRA_FINISHES: readonly FinishManifest[] = Object.freeze([
     fragmentSource: ANAMORPHIC_STREAK_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
   },
   {
-    id: 7, slug: 'soft-diffusion', name: 'Pro-Mist Diffusion', version: 1,
+    id: 7, slug: 'soft-diffusion', name: 'Pro-Mist Diffusion', version: 2,
     usesBloom: true,
     params: [
       param('halation', 'Highlight silk', 0, 0.25, 0.1, true),
