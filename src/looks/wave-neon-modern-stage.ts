@@ -153,7 +153,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['hazeDensity', 'Haze thickness', 0.0, 1.0, 0.68, true],
       ['washGlow', 'Ambient wash', 0.15, 1.0, 0.62, false],
     ],
-    ARENA_HAZE, 2,
+    ARENA_HAZE, 3,
   ),
 
   // -------------------------------------------------------------------------
@@ -373,7 +373,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['sheen', 'Velvet sheen', 0.15, 1.0, 0.80, false],
       ['lightSplit', 'Key light angle', 0.0, 3.14159, 0.72, false],
     ],
-    glsl`
+    STAGE_OPTICS + glsl`
       // Multi-ridge flowing draped silk topography (4-6 sculptural velvet waves
       // gliding smoothly with rich 3D curvature and organic drapery undulation).
       float vtHeight(vec2 p, float t, float scale, float c) {
@@ -391,7 +391,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       }
 
       vec3 renderLook(vec2 uv, vec2 fn) {
-        vec2 p = fn * 2.0 - 1.0;
+        vec2 p = uv * 1.65;
         float t = u_theta * u_osc;
         float c = u_complexity;
 
@@ -400,14 +400,14 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
         vec3 gGold  = nmGel(u_pal[3]); // Warm Gold Specular
 
         float scale = u_p.y * (0.76 + 0.42 * c);
-        float eps = 0.014;
+        float eps = max(0.002,1.0/u_resolution.y);
         float hC = vtHeight(p, t, scale, c);
         float hX = vtHeight(p + vec2(eps, 0.0), t, scale, c);
         float hY = vtHeight(p + vec2(0.0, eps), t, scale, c);
 
         // Crisp, smooth 3D surface normal of the undulating velvet silk folds.
         vec2 slope = vec2(hX - hC, hY - hC) / eps;
-        vec3 N = normalize(vec3(-slope.x * 0.36 * u_p.x, -slope.y * 0.36 * u_p.x, 1.0));
+        vec3 N = normalize(vec3(-slope.x * 0.22 * u_p.x, -slope.y * 0.22 * u_p.x, 1.0));
         vec3 V = normalize(vec3(-0.22 * p.x, -0.22 * p.y, 1.0));
 
         // Opposing cool & warm stage raking lights with low grazing elevation so
@@ -433,31 +433,31 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
 
         // Deep saturated jewel shadow base in the velvet valleys (never muddy, never black!).
         float sideBias = smoothstep(-0.75, 0.75, p.x * cos(ang) - p.y * sin(ang) + 0.35 * sin(t + p.y));
-        vec3 valley = u_pal[0] * 0.85 + nmMixLab(gTeal, gEmber, sideBias) * (0.042 + 0.030 * ao);
+        vec3 valley = u_pal[0] * 0.85 + nmMixLab(gTeal, gEmber, sideBias) * (0.011 + 0.018 * ao);
 
         // Clean opposing teal & ember grazing washes + gleaming golden silk ridge specular!
         vec3 coolSilk = gTeal  * ((0.22 * dCool + 0.34 * specCool) * ao + 0.11 * velvetRim * (1.0 - sideBias));
         vec3 warmSilk = gEmber * ((0.24 * dWarm + 0.30 * specWarm) * ao + 0.11 * velvetRim * sideBias);
-        vec3 goldCrest = gGold * ((0.46 * specWarm + 0.20 * specCool + 0.16 * velvetRim * (dWarm + dCool)) * u_p.z);
+        vec3 goldCrest = gGold * ((0.19 * specWarm + 0.06 * specCool + 0.16 * velvetRim * (dWarm + dCool)) * u_p.z);
 
-        vec3 col = valley + coolSilk + warmSilk + goldCrest;
+        // Nap follows the fold and catches more light at grazing angles.
+        float nap = pnoise(vec2(p.x+0.12*hC,p.y)*vec2(134.0,38.0), u_theta, u_R, u_seed.zw);
+        float pile = exp2(nap*(0.22+0.48*velvetRim));
+        vec3 col = valley + (coolSilk + warmSilk + goldCrest)*pile;
         return nmDevelop(col, fn, 0.155, 0.215);
       }
-    `,
+    `, 2,
   ),
 
   // -------------------------------------------------------------------------
   // 333 · Chromatic Contour Drift
-  // Ultra-clean glowing topographic light contours drifting gently over a
-  // lush ultra-blurry multi-color mesh gradient.
-  // -------------------------------------------------------------------------
   neonLook(
     333,
     'chromatic-contour-drift',
     'Chromatic Contour Drift',
     'form',
     'field',
-    87,
+    102,
     ['form', 'bold', 'modern', 'gradient'],
     ['E', 'O'],
     0.16,
@@ -469,94 +469,26 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['lineGlow', 'Line luminance', 0.2, 1.0, 0.82, false],
       ['meshRichness', 'Gradient depth', 0.25, 1.0, 0.80, false],
     ],
-    glsl`
-      float ccField(vec2 p, float t, float warp, float c) {
-        vec2 q = p * (1.20 + 0.42 * c);
-        vec2 flow = vec2(
-          sin(q.y * 1.45 + t + 0.55 * cos(q.x * 1.25 - t)),
-          cos(q.x * 1.35 - t + 0.55 * sin(q.y * 1.15 + t))
-        );
-        vec2 w = q + flow * (0.40 * warp);
-        float n1 = pfbm(w * 0.72, u_theta, u_R, 2, 1.2, u_seed.xy);
-        float swell = 0.44 * sin(w.x * 1.35 - t) * cos(w.y * 1.15 + t)
-          + 0.26 * cos(length(w) * 1.65 - t);
-        return 0.58 * n1 + 0.60 * swell;
-      }
-
+    STAGE_OPTICS + glsl`
       vec3 renderLook(vec2 uv, vec2 fn) {
-        vec2 p = fn * 2.0 - 1.0;
-        float t = u_theta * u_osc;
-        float c = u_complexity;
-
-        vec3 g1 = nmGel(u_pal[1]); // Deep Ocean Blue
-        vec3 g2 = nmGel(u_pal[2]); // Vibrant Coral
-        vec3 g3 = nmGel(u_pal[3]); // Luminous Aqua Mint
-
-        // Ultra-blurry, saturated 5-anchor OKLab mesh gradient (rich jewel depth, zero grey mud!).
-        vec3 lab1 = linearToOklab(g1);
-        vec3 lab2 = linearToOklab(g2);
-        vec3 lab3 = linearToOklab(g3);
-        vec3 labDeep = linearToOklab(u_pal[0] * 0.8 + g1 * 0.14);
-
-        vec3 labAcc = vec3(0.0);
-        float wAcc = 0.0;
-        float peakBlob = 0.0;
-        for (int i = 0; i < 5; i++) {
-          float fi = float(i);
-          float a = fi * (TAU / 5.0) + 0.35 + 0.08 * u_seed.x;
-          vec2 anchor = vec2(cos(a) * 0.86, sin(a) * 0.72)
-            + (0.30 * u_p.y) * vec2(cos(t + fi * 1.6), sin(t - fi * 1.4));
-          // Sharp-enough Gaussian weighting keeps each hue pure & vibrant instead of averaging to grey!
-          float w = pow(nmSpot(p - anchor, vec2(0.76, 0.70)), 1.35);
-          vec3 stopLab = (i == 0) ? lab1
-            : (i == 1) ? lab2
-            : (i == 2) ? lab3
-            : (i == 3) ? mix(lab1, labDeep, 0.45)
-            : mix(lab2, labDeep, 0.32);
-          labAcc += w * stopLab;
-          wAcc += w;
-          peakBlob = max(peakBlob, w);
-        }
-        vec3 meshPure = max(vec3(0.0), oklabToLinear(labAcc / max(wAcc, 1e-5)));
-        // Modulate mesh brightness smoothly so vibrant color pools breathe over deep ocean shadows.
-        vec3 bg = u_pal[0] * 0.70 + meshPure * (0.065 + 0.145 * peakBlob) * u_p.w;
-
-        // Gradient-normalized topographic elevation contours (uniform optical stroke weight!).
-        float eps = 0.013;
-        float fC = ccField(p, t, u_p.y, c);
-        float fX = ccField(p + vec2(eps, 0.0), t, u_p.y, c);
-        float fY = ccField(p + vec2(0.0, eps), t, u_p.y, c);
-        float gradLen = max(length(vec2(fX - fC, fY - fC)) / eps, 0.16);
-
-        float bands = u_p.x * (0.70 + 0.62 * c);
-        // Exact integer drift (1 full contour cycle per u_osc revolution).
-        float level = fC * bands + (t / TAU) * 2.0;
-        float fracDist = abs(fract(level + 0.5) - 0.5);
-        float dist = fracDist / (bands * gradLen);
-
-        float px = 1.15 / min(u_resolution.x, u_resolution.y);
-        float aa = max(px * 1.4, 0.0020);
-        float stroke = 1.0 - smoothstep(0.0024, 0.0024 + aa * 2.0, dist);
-        float softAura = exp(-dist * dist / (0.018 * 0.018));
-
-        // Every 3rd elevation ring is a luminous major index contour with neon bloom halo.
-        float majorFrac = abs(fract(level / 3.0 + 0.5) - 0.5);
-        float majorDist = majorFrac * 3.0 / (bands * gradLen);
-        float majorLine = 1.0 - smoothstep(0.0042, 0.0042 + aa * 2.2, majorDist);
-        float majorAura = exp(-majorDist * majorDist / (0.032 * 0.032));
-
-        // Chromatic contour colors glow vividly against the deep ocean/coral mesh gradient.
-        float tone = clamp(0.5 + 0.48 * sin(fC * 3.0 - t + p.x * 1.2), 0.0, 1.0);
-        vec3 minorCol = nmMixLab(g3, g2, tone * 0.68);
-        vec3 majorCol = nmMixLab(g3, g2, 0.22 + 0.55 * (1.0 - tone));
-
-        vec3 col = bg
-          + minorCol * ((0.24 * stroke + 0.075 * softAura) * u_p.z)
-          + majorCol * ((0.36 * majorLine + 0.14 * majorAura) * u_p.z);
-
-        return nmDevelop(col, fn, 0.160, 0.34);
+        float t = u_theta*u_osc;
+        vec2 p = nmRot(-0.38)*uv;
+        float drift = u_p.y*sin(t+u_seed.x);
+        float curve = p.y + 0.24*cos(2.7*p.x+drift)
+          + 0.10*sin(4.3*p.x-1.8*p.y+0.55*cos(t+u_seed.z));
+        float phase = TAU*curve*u_p.x*(0.72+0.44*u_complexity);
+        // A fluted surface with grazing, antialiased highlights. Suppress
+        // subpixel grooves when downsampling the live window.
+        float focus = 1.0-smoothstep(0.28,2.8,fwidth(phase));
+        float roll = 0.5+0.5*cos(phase);
+        float glint = pow(roll,8.0);
+        float sheen = 0.5+0.5*cos(3.5*p.x-2.2*curve+0.64*sin(t));
+        vec3 dye = mix(nmGel(u_pal[1]),nmGel(u_pal[2]),smoothstep(-0.75,0.8,p.x+0.34*drift));
+        vec3 col = u_pal[0]+dye*(0.032+0.19*u_p.w*sheen*mix(0.52,roll,focus));
+        col += nmGel(u_pal[3])*glint*focus*u_p.z*(0.013+0.22*sheen*sheen);
+        return nmDevelop(col,fn,0.15,0.34);
       }
-    `,
+    `, 2,
   ),
 
   // -------------------------------------------------------------------------
@@ -579,7 +511,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['prismSpread', 'Chromatic halo', 0.15, 1.0, 0.72, false],
       ['sway', 'Camera drift', 0.0, 0.28, 0.11, false],
     ],
-    PRISM_CORRIDOR, 2,
+    PRISM_CORRIDOR, 3,
   ),
 
   // -------------------------------------------------------------------------

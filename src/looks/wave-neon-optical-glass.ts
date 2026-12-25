@@ -15,6 +15,7 @@
  *   - Byte-exact loop closure (phase 0 === phase 1) and exact zero-speed freeze.
  */
 
+import { ATMOSPHERE } from './atmosphere.js';
 import { ACRYLIC, BOKEH_CURTAIN, DICHROIC, NAVE } from './optics.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
@@ -122,90 +123,51 @@ const OPTICAL_KIT = glsl`
 // 313 · Chromatic Caustic Pool
 // ---------------------------------------------------------------------------
 
-const CHROMATIC_CAUSTIC_POOL_SOURCE = glsl`
-  // Physically inspired cellular refractive water caustic network.
-  // Returns x = sharp glowing caustic ridge, y = softer secondary convergence web.
-  vec2 cpCausticField(vec2 p, float t, float focus, float detail) {
-    vec2 q = p;
-    vec2 swirl = pcurl(p * 0.32, u_theta, u_R * 0.95, u_seed.xy) * 0.22;
-    q += swirl;
-
-    // Iterative trigonometric refractive wave convergence (classic optical caustic web).
-    float inten = 1.0;
-    float minRidge = 10.0;
-    vec2 acc = q;
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      float ang = fi * 0.82 + 0.35;
-      acc = ogRot(ang) * acc;
-      float harm = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
-      vec2 wave = vec2(
-        sin(acc.y * (1.65 + 0.22 * fi) + t * harm + cos(acc.x * 1.4 - t * harm)),
-        cos(acc.x * (1.65 + 0.22 * fi) - t * harm + sin(acc.y * 1.4 + t * harm))
-      );
-      acc += wave * (0.48 + 0.16 * detail);
-      float ridge = abs(sin(acc.x + wave.y * 0.8) + cos(acc.y - wave.x * 0.8));
-      minRidge = min(minRidge, ridge);
-      float w = (i == 3) ? mix(0.25, 1.0, detail) : 1.0;
-      inten += w * (1.0 / (0.16 + ridge * ridge * (2.4 + 1.2 * focus)));
-      acc *= 1.18 + 0.12 * detail;
+const CHROMATIC_CAUSTIC_POOL_SOURCE = ATMOSPHERE + glsl`
+  // The gaps between the three closest wave fronts give a connected
+  // caustic network. Split the focal lines slightly around the first gap.
+  vec3 poolFocus(vec2 p, float t) {
+    vec2 cell = floor(p);
+    vec2 local = fract(p);
+    vec3 dist = vec3(9.0);
+    for (int y=-1; y<=1; y++) for (int x=-1; x<=1; x++) {
+      vec2 grid = vec2(x,y);
+      vec2 phase = TAU*hash22(cell+grid+u_seed.xy);
+      vec2 delta = grid+0.5+0.36*sin(phase+t)-local;
+      float d = dot(delta,delta);
+      dist.z = min(dist.z,max(dist.y,d));
+      dist.y = min(dist.y,max(dist.x,d));
+      dist.x = min(dist.x,d);
     }
-    // Crisp slender glowing caustic filaments over deep luminous sapphire water!
-    float sharp = pow(clamp((inten - 4.8) / 8.5, 0.0, 1.15), 2.1 + 0.45 * focus);
-    float crispCell = exp(-minRidge * minRidge * (11.0 + 6.5 * focus));
-    float softWeb = clamp((inten - 2.8) / 7.5, 0.0, 1.0);
-    return vec2(clamp(sharp * 0.65 + crispCell * 0.72, 0.0, 1.25), softWeb);
+    dist = sqrt(dist);
+    float gap = dist.y-dist.x;
+    float width = 0.051/u_p.z;
+    float blur = max(width,min(0.12,0.52*fwidth(gap)));
+    vec3 ridge = (gap-u_p.y*vec3(0.0,0.19,0.38))/blur;
+    float crossLight = 1.0+1.5*exp((dist.x-dist.z)*14.0);
+    return (width/blur)*exp(-ridge*ridge)*crossLight+0.14*exp(-9.0*gap);
   }
 
-  vec3 renderLook(vec2 uv, vec2 fragNorm) {
-    float t = u_theta * u_osc;
-    float scale = u_p.x;
-    float disp = u_p.y;
-    float focus = u_p.z;
-    float depthGlow = u_p.w;
-
-    vec2 p = uv * scale;
-
-    // Deep luminous sapphire-teal water volume (rich jewel darks, NEVER muddy or washed!).
-    float swellA = 0.5 + 0.5 * pfbm(uv * 1.45, u_theta, u_R, 3, 1.12, u_seed.xy);
-    float swellB = 0.5 + 0.5 * pfbm(uv * 2.1 + vec2(3.1, -2.2), u_theta, u_R * 1.1, 3, 1.1, u_seed.zw);
-
-    vec3 gelCyan = ogGel(u_pal[1]);
-    vec3 gelMag  = ogGel(ogSplitHue(u_pal[1], u_pal[2], 1.2));
-    vec3 gelGold = ogGel(u_pal[3]);
-
-    // Deep sapphire/teal water bed with glowing emerald-sapphire depth swells.
-    vec3 deepBed = ogTone(u_pal[0], 0.10, 1.25);
-    vec3 deepSapphire = ogTone(u_pal[1], 0.21 + 0.09 * depthGlow, 1.38);
-    vec3 deepPlum = ogTone(ogSplitHue(u_pal[1], u_pal[2], 1.2), 0.19 + 0.08 * depthGlow, 1.32);
-
-    float zoneSplit = smoothstep(-0.75, 0.75, uv.x * 0.65 - uv.y * 0.45 + 0.35 * (swellB - 0.5));
-    vec3 water = ogMixLab(deepSapphire, deepPlum, zoneSplit * 0.50);
-    water = ogMixLab(deepBed, water, 0.50 + 0.46 * swellA);
-
-    // Chromatic refractive dispersion direction driven by local wave slope.
-    vec2 slope = pcurl(p * 0.5, u_theta, u_R, u_seed.zw);
-    vec2 dispVec = normalize(slope + vec2(0.45, 0.28)) * disp;
-
-    // Sample caustic network at 3 dispersed wavelengths (cyan / magenta / gold)!
-    vec2 cCyan = cpCausticField(p - dispVec * 1.45, t, focus, u_complexity);
-    vec2 cMag  = cpCausticField(p, t, focus, u_complexity);
-    vec2 cGold = cpCausticField(p + dispVec * 1.45, t, focus * 1.08, u_complexity);
-
-    // Soft glowing underwater sub-surface scatter from blurred caustics.
-    vec3 subGlow = gelCyan * (cCyan.y * 0.055) + gelMag * (cMag.y * 0.040);
-    vec3 body = water + subGlow * (0.45 + 0.75 * depthGlow);
-
-    // Crisp luminous prismatic caustic webs!
-    body += gelCyan * (cCyan.x * 0.19);
-    body += gelMag  * (cMag.x  * 0.17);
-    body += gelGold * (cGold.x * 0.10);
-
-    // Pinpoint golden-prism caustic convergence diamonds where filaments cross!
-    float hotNode = pow(clamp(cCyan.x * cMag.x * 1.15 + cMag.x * cGold.x * 1.15, 0.0, 1.2), 2.2);
-    vec3 sparkle = gelGold * (hotNode * 0.22) + (gelCyan + gelMag) * (pow(max(cCyan.x, cMag.x), 3.4) * 0.08);
-
-    return ogExpose(body, sparkle, fragNorm, 0.138, 0.152);
+  vec3 renderLook(vec2 uv, vec2 fn) {
+    float t = u_theta*u_osc;
+    vec2 p = uv*u_p.x;
+    vec2 wind = airWind(u_theta)*min(1.3,u_R);
+    float swell = airCloud(p*0.81+u_seed.zw+0.31*wind);
+    float chop = airCloud(p*1.24+u_seed.xy-0.19*wind);
+    vec2 q = p*1.73;
+    q += 0.25*sin(q.yx*2.1+t+0.8*cos(q*1.9-t));
+    q += 0.12*cos(3.4*q.yx-t+0.63*sin(q*2.5+t));
+    vec3 flux = poolFocus(q+0.13*vec2(swell,chop),t);
+    flux += 0.24*poolFocus(q*1.28+wind*0.3,-t);
+    vec3 near = airTint(u_pal[1]);
+    vec3 far = airTint(u_pal[2]);
+    vec3 glint = airTint(u_pal[3]);
+    float depth = smoothstep(-0.6,0.75,uv.x-0.51*uv.y+swell);
+    vec3 water = mix(near,far,0.74*depth);
+    vec3 col = u_pal[0]+water*u_p.w*(0.013+0.058*exp2(4.5*swell));
+    vec3 light = flux.x*near+flux.y*(water+0.28)+flux.z*glint;
+    col += light*(0.09+0.16*u_p.w)*exp2(chop*3.1);
+    return airShaftExposure(col,fn);
   }
 `;
 
@@ -490,7 +452,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     slug: 'chromatic-caustic-pool',
     name: 'Chromatic Caustic Pool',
     family: 'current',
-    version: 1,
+    version: 2,
     composition: 'field',
     channels: ['E', 'O'],
     nativeRate: 0.20,
@@ -507,7 +469,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('sharpness', 'Caustic focus', 1.2, 4.8, 2.8, false),
       param('depth', 'Water glow', 0.2, 1.0, 0.74, false),
     ],
-    fragmentSource: OPTICAL_KIT + CHROMATIC_CAUSTIC_POOL_SOURCE,
+    fragmentSource: CHROMATIC_CAUSTIC_POOL_SOURCE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['current', 'water', 'caustics', 'prism'],
     tier: 'supporter',
@@ -625,7 +587,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     slug: 'nave-sunbeam-caustics',
     name: 'Nave Sunbeam Caustics',
     family: 'haze',
-    version: 2,
+    version: 3,
     composition: 'columns',
     channels: ['E', 'O'],
     nativeRate: 0.16,

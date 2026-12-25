@@ -17,14 +17,28 @@ npm run test
 npm run test:browser
 ```
 
-## Version 0.6.1 and reproducibility
+## Version 0.6.4 and reproducibility
 
-Twenty-one Looks have new lighting and seed-driven layouts. The IDs, parameter
-ranges and WF1 representation are stable. A Frame Code restores the design
+Ten mesh gradients now use the chosen stops without generating complementary
+hues. Obsidian Prism Bevel and Chromatic Contour Drift use new relief patterns.
+Nebula Cloud Drift, Twilight Cloud Sea and Sunlit Reef Drift have revised
+lighting and palettes. Eight affected Sunday presets advance to revision 2.
+
+### Version 0.6.3
+
+Ocean Bioluminescence and Waterfall Silk Veil use updated water, lighting
+and motion. The Living Water at Night and Waterfall Sanctuary presets
+use revision 3 of their Looks.
+
+Version 0.6.2 updated lighting, materials or terrain for thirteen Looks. Arena Haze Sweep
+retains visible shafts throughout the haze range. Its Beam spread control
+still sets their width at minimum haze.
+
+The IDs, parameter ranges and WF1 representation are stable. A Frame Code restores the design
 using the installed renderer. For pixel comparisons, retain the original
 engine version, Recipe, frame index, dimensions, timing and graphics backend.
 The strict Recipe reader checks the Look revision against the active catalog.
-Keep 0.6.0 available when reproducing older exports of changed Looks.
+Keep the previous engine for reproducing older exports of changed Looks.
 
 The browser suite renders all curated Looks with two unsigned seeds, restores
 one from its Frame Code after seeking a whole loop, and compares the pixels.

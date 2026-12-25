@@ -211,7 +211,7 @@ const velvetCloudGradient = glsl`
 // Organic curl-warped multi-hue alcohol ink blooms with delicate luminous
 // warm-gold boundary veins.
 // ---------------------------------------------------------------------------
-const macroAlcoholInk = glsl`
+const macroAlcoholInk = nfOptics + glsl`
   vec3 renderLook(vec2 uv, vec2 fn) {
     vec2 p = uv * u_p.z;
     float t = nfTime();
@@ -238,7 +238,7 @@ const macroAlcoholInk = glsl`
     float f3 = 0.56 * sin(1.30 * q.y - 1.45 * q.x + t + 1.55 * (driftN - detailN)) - 0.26 * detailN - 0.12;
 
     // Softmax weights keep ink blooms saturated & distinct with organic feathered margins.
-    float k = 3.2 + 0.75 * u_complexity;
+    float k = 4.1 + 1.7 * u_complexity;
     float w1 = exp(k * f1);
     float w2 = exp(k * f2);
     float w3 = exp(k * f3);
@@ -257,22 +257,22 @@ const macroAlcoholInk = glsl`
     // Dramatic translucent ink depth: velvety pooled shadows + luminous blooming hearts.
     float poolHi = max(f1, max(f2, f3));
     float poolDepth = (0.20 + 0.85 * smoothstep(-0.55, 0.72, poolHi) + 0.22 * smoothstep(-0.3, 0.6, detailN)) * richness;
-    vec3 col = inkCol * poolDepth;
+    // Dense pigment absorbs transmitted light near the drying front.
+    float contour = poolHi + 0.16*detailN;
+    float rim = exp(-abs(contour-0.33)*17.0);
+    float tide = sin(54.0*contour+4.0*driftN);
+    float sediment = pnoise(q*32.0,u_theta,u_R,s1);
+    float opacity = 1.35*rim+0.48*detailN+0.26*tide*rim+0.28*sediment;
+    vec3 col = u_pal[0]*0.54+inkCol*poolDepth*0.63*exp2(-opacity);
 
     // Delicate luminous molten-gold boundary veins tracing where ink pools collide.
-    float b12 = abs(f1 - f2);
-    float b23 = abs(f2 - f3);
-    float b31 = abs(f3 - f1);
-    float minB = min(b12, min(b23, b31));
-
-    float veinCore = exp(-minB / (0.036 + 0.012 * (1.0 - u_complexity)));
-    float veinHalo = exp(-minB / 0.14);
-    // Strictly integer harmonic t for exact seamRatio ~ 1.00!
-    float filigree = exp(-abs(sin(3.4 * (driftN + 0.52 * detailN) + t)) / (0.055 + 0.024 * (1.0 - u_complexity)));
-    float goldShimmer = 0.55 + 0.45 * smoothstep(-0.35, 0.55, pnoise(q * 2.8, u_theta, u_R, s2 + 12.1));
-
-    float goldWeight = (veinCore * 1.15 + veinHalo * 0.26 + filigree * 0.24 * u_complexity) * goldShimmer * veinAmt;
-    col += goldCol * goldWeight * 0.82;
+    // Only the two pigments on top can deposit a visible metallic edge.
+    float runnerUp = max(min(f1,f2),min(max(f1,f2),f3));
+    float gap = poolHi-runnerUp;
+    float width = max(0.011,0.48*fwidth(gap));
+    float vein = exp(-gap/width)*0.011/width;
+    float flakes = smoothstep(-0.21,0.32,sediment+0.76*driftN);
+    col += goldCol*veinAmt*flakes*(0.64*vein+0.24*rim*rim);
 
     return nfExpose(col, fn, 0.195, 0.305);
   }
@@ -603,7 +603,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['scale', 'Bloom scale', 0.65, 1.75, 1.08],
       ['richness', 'Pigment depth', 0.55, 1.4, 1.05],
     ],
-    macroAlcoholInk,
+    macroAlcoholInk, 2,
   ),
   fluidLook(
     323,
@@ -645,16 +645,16 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     'Twilight Cloud Sea',
     'haze',
     'horizon',
-    67,
+    3,
     ['haze', 'sky', 'gradient', 'worship', 'multicolor'],
     0.24,
     [
       ['horizon', 'Horizon glow', -0.45, 0.35, -0.1],
       ['billow', 'Cloud billow', 0.15, 0.72, 0.44],
-      ['warmth', 'Coral & gold', 0.35, 1.45, 0.98],
+      ['warmth', 'Sky warmth', 0.35, 1.45, 0.98],
       ['mist', 'Atmospheric mist', 0.4, 1.3, 0.88],
     ],
-    CLOUD_SEA, 2,
+    CLOUD_SEA, 4,
   ),
   fluidLook(
     326,
@@ -662,16 +662,16 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     'Sunlit Reef Drift',
     'current',
     'columns',
-    87,
+    55,
     ['current', 'water', 'nature', 'haze', 'multicolor'],
     0.26,
     [
       ['rays', 'Light curtains', 0.25, 1.4, 0.96],
       ['current', 'Water current', 0.1, 0.65, 0.36],
       ['caustics', 'Caustic shimmer', 0.15, 1.2, 0.82],
-      ['coral', 'Coral glow', 0.2, 1.35, 0.92],
+      ['coral', 'Shelf highlights', 0.2, 1.35, 0.92],
     ],
-    REEF, 2,
+    REEF, 4,
   ),
   fluidLook(
     327,

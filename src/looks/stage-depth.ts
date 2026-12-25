@@ -29,18 +29,21 @@ export const PRISM_CORRIDOR = ATMOSPHERE + glsl`
     float width = 1.40+0.13*cos(u_seed.x);
     float top = 1.71+0.16*sin(u_seed.y);
     // The WF1 control keeps its historical [0.2,1] mapping. Let the
-    // minimum clear the volume entirely and retain the original default.
+    // minimum leave a thin layer of air around the fixtures.
     float haze = max(0.0,(u_p.y-0.2)/0.8);
     float clearToShow = min(1.0,haze*(255.0/108.0));
     float bank = smoothstep(108.0/255.0,1.0,haze);
-    float extinction = clearToShow*(0.08+0.40*u_p.y)+0.47*bank;
+    float extinction = 0.032+0.31*haze+0.16*bank;
     float dolly = 2.18 + u_p.w*2.2*orbit.y;
     float spacing = 4.25/u_p.x;
     float floorZ = min(24.0,eye/max(-ray.y,0.001));
     vec2 ground = vec2(camera+ray.x*floorZ,floorZ-dolly);
     vec2 grainUV = ground + u_seed.zw;
     float mottling = airCloud(grainUV*5.5);
-    float grain = airNoise(grainUV*vec2(170.0,122.0))-0.5;
+    // Roughness breaks up the reflections in the foreground. Average the
+    // aggregate out as its projected footprint falls below a pixel.
+    float grit = 1.0-smoothstep(0.3,1.5,122.0*floorZ/u_resolution.y);
+    float grain = (airNoise(grainUV*vec2(170.0,122.0))-0.5)*grit;
     float matte = exp2(2.54*mottling+0.67*grain);
     // The low bank is advected in world space. It only scatters where the
     // floor catches light and fades as the camera elevation angle increases.
@@ -50,6 +53,7 @@ export const PRISM_CORRIDOR = ATMOSPHERE + glsl`
     vec3 right = airTint(u_pal[2]);
     vec3 ice = airTint(u_pal[3]);
     vec3 col = u_pal[0]*0.28;
+    float scuff = airNoise(grainUV*vec2(4.0,32.0))-0.5;
     float trans = 1.0;
     float glare = 0.0;
     float nearZ = 0.0;
@@ -76,7 +80,7 @@ export const PRISM_CORRIDOR = ATMOSPHERE + glsl`
                             dy*dy+max(dx,0.0)*max(dx,0.0));
       float spill = 0.014/(0.045+distance2);
       float roof = exp(-2.2*abs(dy)-1.55*abs(dx));
-      col += trans*(1.0-pass)*power*(gel*(spill+0.31*roof)+ice*0.008);
+      col += trans*(1.0-pass)*power*(gel*(spill+0.22*roof)+ice*0.008);
       trans *= pass;
       nearZ = stopZ;
 
@@ -103,17 +107,17 @@ export const PRISM_CORRIDOR = ATMOSPHERE + glsl`
       float dzFloor = floorZ-z;
       float pool = exp(-3.4*length(vec2(dxFloor,dzFloor)));
       float rough = 0.065+0.18*max(-dzFloor,0.0);
-      float mirror = (abs(ground.x)*z/floorZ-width)/rough;
+      float mirror = (abs(ground.x)*z/floorZ-width)/rough + 0.64*scuff;
       float spec = exp(-mirror*mirror+1.52*min(dzFloor,0.0))
         * (1.0-smoothstep(-0.045,0.09,dzFloor));
-      float groundLight = (0.108+0.145*u_complexity)*pool+0.38*spec;
+      float groundLight = (0.108+0.145*u_complexity)*pool+0.48*spec;
       col += gel*power*trans*matte*groundLight*smoothstep(0.025,0.16,-ray.y);
       float floorAir = exp(-3.3*abs(dx)-6.2*abs(xy.y-0.095));
       col += gel*power*trans*floorAir*lowMist*u_p.y*clearToShow*dz*0.086;
       trans *= 1.0-0.96*base*max(rail,footing);
     }
     col += ice * exp(-dot(ray,ray)*55.0)*u_p.y*clearToShow*(1.0-0.92*bank)*0.055;
-    return airExpose(col,fn)+min(glare*glare*0.55,0.38);
+    return airExpose(col,fn)+min(glare*glare*0.44,0.33);
   }
 `;
 

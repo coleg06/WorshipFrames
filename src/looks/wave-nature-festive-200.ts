@@ -78,7 +78,7 @@ function look(
     channels: ['W'], nativeRate: 0, nativeWinding: version === 1 ? 4 : 1, nativeOsc: 0,
     breatheThreshold: 0, boilThreshold: 1, bitrateBoost: 1.15, defaultFinishId: 0,
     provenance: BEAM_SHADER_PROVENANCE, tier: 'supporter',
-    fragmentSource: version === 2 ? scene : (SCENE_TOOLS + scene + COMPOSITE).replace(/\bnf_/g, prefix),
+    fragmentSource: version >= 2 ? scene : (SCENE_TOOLS + scene + COMPOSITE).replace(/\bnf_/g, prefix),
   };
 }
 
@@ -272,13 +272,13 @@ export const WAVE_NATURE_FESTIVE_LOOKS: readonly LookManifest[] = Object.freeze(
         return vec3(0.18*corona,0.31*arcs+0.10*corona,0.39*u_p.w*nf_line(d,0.004));
       }
     `),
-  look(193, 'nebula-cloud-drift', 'Nebula Cloud Drift', 'haze', 'field', 58,
+  look(193, 'nebula-cloud-drift', 'Nebula Cloud Drift', 'haze', 'field', 25,
     ['cosmic', 'nebula', 'clouds'], [
       param('scale', 'Cloud scale', 1.4, 4.4, 2.6, true),
       param('light', 'Internal light', 0.25, 1, 0.75, true),
       param('cavities', 'Dust cavities', 0.1, 1, 0.58, false),
       param('depth', 'Layer spacing', 0.14, 0.80, 0.46, false),
-    ], NEBULA, 2),
+    ], NEBULA, 3),
   look(194, 'shooting-star-arcs', 'Shooting Star Arcs', 'current', 'field', 51,
     ['cosmic', 'meteors', 'constellation'], [
       param('trail', 'Tail length', 0.20, 0.85, 0.58, true),

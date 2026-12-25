@@ -4,7 +4,7 @@
 import { ATMOSPHERE } from './atmosphere.js';
 import { glsl } from './shared.js';
 
-const SKY = ATMOSPHERE + glsl`
+export const SKY = ATMOSPHERE + glsl`
   // Random subpixel stars. A minimum footprint trades peak intensity for
   // area on lower resolution previews so fine stars don't strobe.
   float skyStars(vec2 p, float frequency, float seed) {
@@ -49,35 +49,39 @@ export const CLOUD_SEA = SKY + glsl`
     vec3 cool = mix(airTint(u_pal[1]),vec3(1.0),0.105);
     vec3 coral = airTint(u_pal[2]);
     vec3 gold = airTint(u_pal[3])*u_p.z;
-    vec2 sun = vec2(p.x-0.28,p.y-0.063);
-    vec3 col = skyLight(sun, wind*0.26, cool, coral, gold);
-    vec3 solar = skySun(sun,gold);
+    vec2 sun = vec2(p.x-0.56,p.y-0.064);
+    vec3 col = skyLight(sun, wind*0.26, cool, coral, gold)*0.57;
+    vec3 solar = gold*0.20*exp(-dot(sun,sun)*38.0);
     // Composite cloud banks back to front. Near banks reveal larger eddies
     // and deeper blue shadows. Sample toward the sun for self-shadowing.
     for (int i=0; i<7; i++) {
       float z = float(i)/6.0;
-      float span = 0.056 + 0.40*z*z;
-      float y = p.y+0.012+z*z*0.42;
+      float span = 0.043 + 0.42*z*z;
+      float y = p.y+0.012+z*z*0.42+0.021*sin(3.1*p.x+12.0*z+u_seed.x);
       if (y > span*1.35) continue;
       vec2 q = vec2(p.x,y) / span + u_seed.yz + float(i)*12.2;
-      q += wind*vec2(0.38,0.08);
+      q += wind*vec2(0.19+0.26*z,0.055);
       vec2 curl = vec2(airCloud(q+wind*0.18),airCloud(q.yx-0.23*wind));
       q += 0.76*curl;
       float field = airCloud(q*2.15)+0.63*curl.x;
-      float rho = 0.12-y/span + u_p.y*2.6*field;
-      float cover = smoothstep(-0.13,0.12,rho);
+      float rho = 0.12-y/span + u_p.y*1.7*field;
+      float cover = smoothstep(-0.27,0.24,rho);
       vec2 toSun = vec2(-0.22*tanh(sun.x*4.0),0.28);
-      float shadow = 0.12-y/span-toSun.y+u_p.y*2.6*(airCloud((q+toSun)*2.15)+0.63*curl.x);
+      float shadow = 0.12-y/span-toSun.y+u_p.y*1.7*(airCloud((q+toSun)*2.15)+0.63*curl.x);
       float rim = exp(-3.8*max(0.0,shadow+0.18*rho));
-      float glow = 0.15+0.85*exp(-sun.x*sun.x*4.3);
-      vec3 bank = cool*(0.025+0.066*exp(-max(rho,0.0))) + coral*0.005;
-      bank += (coral*0.12 + gold*glow*0.36)*rim*exp(-2.2*max(rho,0.0));
+      float glow = 0.11+0.89*exp(-sun.x*sun.x*5.9);
+      vec3 bank = cool*(0.013+0.062*exp(-max(rho,0.0))) + coral*0.005;
+      // Side light on the cloud tops and cooler occluded undersides.
+      float facing = clamp(0.48+0.91*(rho-shadow),0.12,1.0);
+      bank += (coral*0.105 + gold*glow*0.56)*rim*facing*exp(-3.4*max(rho,0.0));
+      bank += gold*glow*0.13*exp(-abs(rho)*9.5)*rim;
       float haze = exp(-(1.9+4.7*z)/u_p.w);
-      bank += (gold*glow+coral)*haze;
+      bank += (gold*glow+coral)*haze*0.58;
       col = mix(col,bank,cover);
       solar *= 1.0-cover;
     }
-    return airExpose(col+u_pal[0]*0.65,fn)+solar;
+    col += gold*0.075*exp(-dot(sun,sun)*23.0);
+    return airExpose(col+u_pal[0]*0.65+solar,fn);
   }
 `;
 
@@ -134,11 +138,11 @@ export const NEBULA = SKY + glsl`
     float knots = airCloud(q*14.0 + u_seed.yx + 2.1*wind + vec2(n,veil)*6.0);
     float dust = smoothstep(-0.17,0.25,veil + knots*0.36);
     float opacity = exp(-dust*u_p.z*5.0);
-    float field = (band+0.12)*exp2(n*10.0 + knots*2.1);
+    float field = (band+0.12)*exp2(n*7.0 + knots*1.2);
     vec3 cloud = mix(gas,flare,smoothstep(-0.22,0.31,n+0.18*q.x));
     cloud += stars*0.45*smoothstep(0.14,0.40,n+knots*0.25);
     vec3 col = u_pal[0]*0.56+gas*(0.004+0.015*dust);
-    col += cloud*u_p.y*field*(0.013+opacity*0.126);
+    col += cloud*u_p.y*field*(0.012+opacity*0.091);
     col += stars*(skyStars(p,16.0,u_seed.x) + 0.42*skyStars(p,45.0,u_seed.z)
       + u_complexity*0.6*skyStars(p,120.0,u_seed.y))*(0.24+opacity);
     return airExpose(col,fn);

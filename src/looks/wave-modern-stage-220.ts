@@ -45,10 +45,10 @@ type Controls = readonly [string, string, string, string];
 function stage(
   id: number, slug: string, name: string, family: LookManifest['family'],
   composition: LookManifest['composition'], defaultPaletteId: number, controls: Controls,
-  tags: string[], fragment: string, nativeWinding: number,
+  tags: string[], fragment: string, nativeWinding: number, version = 1,
 ): LookManifest {
   return {
-    id, slug, name, family, composition, defaultPaletteId, version: 1, defaultFinishId: 0,
+    id, slug, name, family, composition, defaultPaletteId, version, defaultFinishId: 0,
     channels: ['W'], nativeRate: 0, nativeOsc: 0, nativeWinding,
     breatheThreshold: 0, boilThreshold: 0, bitrateBoost: 1.15, tier: 'supporter',
     provenance: BEAM_SHADER_PROVENANCE, tags,
@@ -443,36 +443,26 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
         + msLamp((dye+1)%3)*0.052*msLine(d-0.014,0.002)*rake;
     }`, 3),
 
-  stage(220, 'obsidian-prism-bevel', 'Obsidian Prism Bevel', 'material', 'field', 58,
-    ['Plane scale', 'Cut angle', 'Bevel width', 'Edge polish'], ['broadcast', 'obsidian', 'prism'], glsl`
+  stage(220, 'obsidian-prism-bevel', 'Obsidian Prism Bevel', 'material', 'field', 34,
+    ['Plane scale', 'Cut angle', 'Bevel width', 'Edge polish'], ['broadcast', 'obsidian', 'prism', 'pattern'], glsl`
     vec3 stageLight(vec2 uv, vec2 fn, float t, float c) {
-      // The perpendicular bisector of each pair of sites is an exact planar cut.
-      vec2 p = msTurn(0.18+0.65*u_p.y)*uv/(0.44+0.25*u_p.x-0.12*c)+u_seed.xy*0.05;
-      vec2 cell = floor(p), nearest = vec2(0), site = vec2(0);
-      float best = 100.0;
-      for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) {
-        vec2 key = cell+vec2(i,j);
-        vec2 v = key+0.25+0.50*hash22(key+u_seed.zw)-p;
-        if(dot(v,v)<best) { best=dot(v,v); nearest=v; site=key; }
-      }
-      float edge = 5.0;
-      vec2 normal = vec2(1,0);
-      for(int j=-2;j<=2;j++) for(int i=-2;i<=2;i++) {
-        if(i==0 && j==0) continue;
-        vec2 key = site+vec2(i,j);
-        vec2 v = key+0.25+0.50*hash22(key+u_seed.zw)-p;
-        vec2 n = normalize(v-nearest);
-        float cut = dot(0.5*(v+nearest),n);
-        if(cut<edge) { edge=cut; normal=n; }
-      }
-      float bearing = dot(normal,vec2(cos(t+0.4),sin(t+0.4)));
-      float strip = pow(0.5+0.5*cos(dot(p,vec2(2.9,4.3))-t),3.0);
-      float width = 0.008+0.019*u_p.z;
-      int facet = int(floor(3.0*hash12(site+u_seed.xy)));
-      float polish = 0.072+0.28*u_p.w;
-      float sheen = 0.0025+0.005*(0.5+0.5*bearing);
-      return msLamp(facet)*(sheen+msBell((edge-width)/width)*(0.06+0.19*strip))
-        +msLamp((facet+1)%3)*msBell(edge/(width*0.38))*polish*(0.55+0.45*bearing)
-        +msLamp((facet+2)%3)*0.10*msBell((edge-2.1*width)/(width*0.44))*strip;
-    }`, 3),
+      // Staggered cut glass. Two families of oblique cuts share one
+      // moving softbox, with the reflection offset by each facet normal.
+      vec2 p = msTurn(0.18+0.95*u_p.y)*uv;
+      vec2 q = vec2(p.x+0.39*p.y, p.y-0.15*p.x)/(0.18+0.34*u_p.x)*(0.83+0.53*c);
+      q += 0.045*u_seed.xy;
+      q.y += 0.5*floor(q.x);
+      vec2 cell = floor(q);
+      vec2 f = fract(q);
+      vec2 tilt = hash22(cell+u_seed.zw)-0.5;
+      float angle = 2.6*p.x-1.4*p.y+0.72*tilt.x+0.43*tilt.y+0.65*sin(t+u_seed.x);
+      float softbox = msBell((angle-0.85)/0.74)+0.51*msBell((angle+1.6)/0.58);
+      float width = 0.016+0.13*u_p.z;
+      float edge = msLine(f.x,width)+0.36*msLine(1.0-f.y,width);
+      float polish = (0.15+u_p.w)*msLine(f.x-0.26*width,0.009);
+      float falloff = 0.42+0.58*f.x*f.y;
+      return vec3(0.022+0.068*falloff+0.042*tilt.x,
+        (0.21*softbox+0.04*edge)*falloff,
+        (edge*0.20+polish*0.43)*(0.08+softbox));
+    }`, 1, 2),
 ]);

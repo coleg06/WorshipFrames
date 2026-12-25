@@ -61,6 +61,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
+  assert.equal(findings.recolorChecks, 15);
   assert.equal(findings.speedClosureChecks, 1344);
   assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
@@ -126,6 +127,29 @@ async function browserChecks(native1080) {
     findings.seedChecks++;
   }
 
+  // An achromatic custom palette must remove the authored colors. Check
+  // pixels after grading, not only the saved palette or editor swatches.
+  findings.recolorChecks = 0;
+  for (const id of [193,220,301,302,303,305,306,307,308,309,310,312,325,326,333]) {
+    const look = WF.getLookById(id);
+    const design = WF.createDefaultDesign(look);
+    const draw = d => {
+      renderer.setScene({ design: d, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
+      renderer.render(120);
+      return read();
+    };
+    const normal = draw(design);
+    const neutral = draw({ ...design, paletteId: null, customStops: ['#070707','#343434','#898989','#EEEEEE'] });
+    let changed = 0;
+    for (let i = 0; i < neutral.length; i += 4) {
+      const [r,g,b] = neutral.subarray(i,i+3);
+      if (Math.max(r,g,b)-Math.min(r,g,b) > 3) throw new Error(look.slug + ': residual hue');
+      if (Math.abs(normal[i]-r)+Math.abs(normal[i+1]-g)+Math.abs(normal[i+2]-b) > 10) changed++;
+    }
+    if (changed < canvas.width*canvas.height*0.1) throw new Error(look.slug + ': palette ignored');
+    findings.recolorChecks++;
+  }
+
   // Haze is an independent, persistent control. Verify the actual pixels
   // across the range, including seeking back to the same frame from a code.
   findings.hazeChecks = 0;
@@ -144,6 +168,22 @@ async function browserChecks(native1080) {
     for (const q of [0, design.lookParams[idx], 255]) {
       design.lookParams[idx] = q;
       const pixels = draw(design, 172);
+      if (id === 329) {
+        // The wash and haze must not be the only light left at either end
+        // of the fader. Changing the spread should still move beam edges
+        // through the middle of the frame, well away from the fixtures.
+        const wide = structuredClone(design);
+        wide.lookParams[look.params.findIndex(p => p.key === 'beamWidth')] = 255;
+        const spread = draw(wide, 172);
+        let changed = 0;
+        const start = 4 * canvas.width * Math.floor(canvas.height * 0.25);
+        const end = 4 * canvas.width * Math.floor(canvas.height * 0.75);
+        for (let i = start; i < end; i += 4) {
+          if (Math.abs(pixels[i] - spread[i]) + Math.abs(pixels[i+1] - spread[i+1])
+              + Math.abs(pixels[i+2] - spread[i+2]) > 18) changed++;
+        }
+        if (changed < 0.05 * (end - start) / 4) throw new Error('Missing Arena beams at haze ' + q);
+      }
       const restored = WF.decodeFrameCode(WF.encodeFrameCode(design, look, finish), WF.DEFAULT_LOOKUP);
       if (!restored.ok || restored.design.lookParams[idx] !== q || !same(pixels, draw(restored.design, 772))) {
         throw new Error(key + ' did not replay at ' + q);

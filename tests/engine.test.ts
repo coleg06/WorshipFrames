@@ -284,7 +284,7 @@ describe('accelerated MP4 exports', () => {
 
 describe('v0.6 catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.6.1');
+    expect(ENGINE_VERSION).toBe('0.6.4');
     expect(LOOKS.map(l => l.id)).toEqual(Array.from({length:336},(_,i)=>i+1));
     expect(CURATED_LOOKS.length).toBe(111);
     expect(CURATED_LOOKS.every(l => !l.archived)).toBe(true);
@@ -297,14 +297,16 @@ describe('v0.6 catalog and portable complexity', () => {
     for (const p of PALETTES) { expect(p.tags?.length).toBeGreaterThan(0); expect(p.tier).toBe(p.id <= 12 ? 'free' : 'supporter'); }
   });
   it('versions the new lighting without changing the Arena control layout', () => {
-    const updated = new Set([34,103,107,117,118,186,193,235,304,311,315,317,318,320,325,326,327,329,334,335,336]);
-    for (const id of updated) {
+    const v2 = [34,103,107,220,235,301,302,303,304,305,306,307,308,309,310,312,333,311,313,315,317,320,322,327,332,335];
+    const v3 = [117,118,119,120,186,187,188,189,190,193,237,318,329,334];
+    for (const id of [325,326]) expect(LOOKS[id-1]!.version).toBe(4);
+    for (const id of [...v2,...v3]) {
       const look = CURATED_LOOKS.find(l => l.id === id)!;
-      expect(look.version).toBe([117,118,186].includes(id) ? 3 : 2);
+      expect(look.version).toBe(v3.includes(id) ? 3 : 2);
     }
     expect(LOOKS[328]!.params.map(p => p.key)).toEqual(['sweep','beamWidth','hazeDensity','washGlow']);
-    for (const preset of CURATED_PRESETS.filter(p => updated.has(p.lookId))) {
-      expect(preset.revision).toBe(2);
+    for (const preset of CURATED_PRESETS.filter(p => v2.includes(p.lookId) || v3.includes(p.lookId))) {
+      expect(preset.revision).toBe([318,329].includes(preset.lookId) ? 3 : 2);
     }
   });
   it('exports the catalog waves from the package entry point', () => {

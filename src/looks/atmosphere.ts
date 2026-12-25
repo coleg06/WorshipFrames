@@ -51,6 +51,12 @@ export const ATMOSPHERE = glsl`
     return color / max(0.08, max(color.r, max(color.g, color.b)));
   }
 
+  // Smooth exposure across long light shafts that cross the lyric zone.
+  vec3 airShaftExposure(vec3 col, vec2 fn) {
+    float edge = pow(abs(2.0*fn.y-1.0),4.0);
+    return col/(1.0+luma709(col)/(0.195+0.53*edge));
+  }
+
   // Roll off highlights smoothly at lyric height, allowing more latitude
   // at the frame edges. The shoulder retains hue without clipping a channel.
   vec3 airExpose(vec3 radiance, vec2 fn) {

@@ -109,10 +109,12 @@ export const NAVE = SUSPENSION + glsl`
     vec3 ruby = airTint(u_pal[2]);
     vec3 amber = airTint(u_pal[3]);
     float fog = airSmoke(p*vec2(1.9,2.8)+u_seed.xy,wind*0.36);
-    float haze = u_p.y*exp2(fog*4.5);
+    float haze = u_p.y*exp2(fog*2.1);
     // Apertures separated by stone piers. Narrow mullions interrupt the
     // sunlight near the window and soften as light travels across the nave.
-    float penumbra = 0.008+depth*(0.038+0.071*u_p.w);
+    float penumbra = 0.009+depth*(0.085+0.12*u_p.w);
+    float shards = mix(airNoise(vec2(x*83.0,u_seed.y+0.22*wind.x)),
+      airNoise(vec2(x*16.0,u_seed.z)), smoothstep(0.0,0.56,depth));
     vec3 shafts = vec3(0);
     for (int i=0; i<4; i++) {
       float n = float(i);
@@ -123,15 +125,14 @@ export const NAVE = SUSPENSION + glsl`
       float trunk = aperture*(1.0-bar*exp(-depth*7.0));
       float bloom = exp(-offset*offset*32.0)*0.115;
       vec3 glass = i == 0 ? mix(stone,amber,0.66) : (i == 2 ? mix(ruby,amber,0.7) : amber);
-      float shards = airNoise(vec2(x*129.0,u_seed.y+0.58*wind.x));
-      shafts += glass*(trunk*(0.12+0.91*shards)+bloom)*(i == 1 ? 1.35 : 0.36);
+      shafts += glass*(trunk*(0.18+0.91*shards)+bloom)*(i == 1 ? 1.35 : 0.36);
     }
     float dust = opticsDust(p,wind*2.4,u_seed.w);
     vec3 col = u_pal[0]+stone*(0.009+0.014*haze);
-    col += (amber+0.34*ruby)*0.060*haze*exp(-1.7*depth);
-    col += shafts*(0.45*haze+0.26)*exp(-3.1*depth);
+    col += (amber+0.34*ruby)*0.038*haze*exp(-1.7*depth);
+    col += shafts*(0.56*haze+0.35)*exp(-2.65*depth);
     col += (0.17*amber+shafts*1.4)*dust*u_p.z;
-    return airExpose(col,fn);
+    return airShaftExposure(col,fn);
   }
 `;
 
