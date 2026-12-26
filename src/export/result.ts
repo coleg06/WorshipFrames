@@ -39,7 +39,7 @@ export async function buildExportResult(
     totalFrames: recipe.output.frames,
     exactDurationSec: recipe.output.exactDurationSec,
     recipe, recipeJson,
-    rightsReceiptText: await buildRightsReceiptText(recipe, filename, recipeJson),
+    rightsReceiptText: await buildRightsReceiptText(recipe, filename, recipeJson, undefined, options.mode),
     shareCode: recipe.shareCode,
   };
 }

@@ -4,31 +4,18 @@ import type { DiagnosticsSnapshot, ExportProgress, ExportResult, OutputSpec, Pro
 import type { ManifestLookup } from '../code/index.js';
 import { encodeFrameCode } from '../code/index.js';
 import { assertOutputLimits, computeTotalFrames, computeExactDuration, frameTimestampUs } from '../loop/index.js';
-import { WorshipFramesRenderer } from '../renderer/webgl-renderer.js';
+import { prepareLook, WorshipFramesRenderer } from '../renderer/webgl-renderer.js';
 import { renderTestCardToCanvas } from '../renderer/test-card.js';
 import { ENGINE_VERSION } from '../version.js';
 
+import { abortError, bounded, checkAbort } from './bounded.js';
 import { avcCodecString } from './h264.js';
 import { checkedVideoConfig, videoColorSpace } from './color.js';
 import { captureCpuFrame } from './i420-readback.js';
 import { buildExportResult, manifests } from './result.js';
 export { rgbaToBt709I420 } from './color.js';
 export { avcCodecString } from './h264.js';
-function abortError(): DOMException { return new DOMException('Export cancelled', 'AbortError'); }
-function checkAbort(signal?: AbortSignal): void { if (signal?.aborted) throw abortError(); }
 function message(e: unknown): string { return e instanceof Error ? e.message : String(e); }
-/** Every pending encoder/support/flush wait has cancellation and a finite lifetime. */
-async function bounded<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
-  checkAbort(signal);
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let abort: (() => void) | undefined;
-  try {
-    return await Promise.race([promise, new Promise<never>((_, reject) => {
-      timeout = setTimeout(() => reject(new Error(`Encoder timed out after ${timeoutMs/1000}s`)), timeoutMs);
-      abort = () => reject(abortError()); signal?.addEventListener('abort',abort,{once:true});
-    })]);
-  } finally { if(timeout)clearTimeout(timeout); if(abort)signal?.removeEventListener('abort',abort); }
-}
 export interface ExportFrameRenderer {
   canvas: HTMLCanvasElement | OffscreenCanvas;
   render(frameIndex: number): void;
@@ -214,6 +201,8 @@ export async function exportLoopMp4(o: ExportOptions): Promise<ExportResult> {
   try{
     await refreshWake();checkAbort(o.signal);
     if(!writable&&o.fileHandle)writable=await acquireWritable(o.fileHandle,o.signal);
+    const pending = o.mode === 'test-card' ? undefined : prepareLook(o.scene.design.lookId, o.lookup);
+    if (pending) { await bounded(pending, 30_000, o.signal, 'Background'); checkAbort(o.signal); }
     const built=makeRenderer(o,canvas,'mp4');glRenderer=built.glRenderer;const renderer=built.renderer;
     const probe=o.probe?.ok&&matchesVideoProbe(o.probe,o.output)?o.probe:await probeH264(o.output,renderer,o.signal);
     if(!probe.ok)throw new Error(probe.reason);checkAbort(o.signal);renderer.setCodec?.(probe.codec);
@@ -336,6 +325,8 @@ export async function exportStillPng(o: ExportOptions): Promise<ExportResult> {
   const canvas=document.createElement('canvas');canvas.width=o.output.width;canvas.height=o.output.height;
   let glRenderer:WorshipFramesRenderer|null=null;
   try{
+    const pending = options.mode === 'test-card' ? undefined : prepareLook(options.scene.design.lookId, options.lookup);
+    if (pending) { await bounded(pending, 30_000, o.signal, 'Background'); checkAbort(o.signal); }
     const built=makeRenderer(options,canvas);glRenderer=built.glRenderer;built.renderer.render(frameIndex);
     const blob=await bounded(new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png')),30000,o.signal);
     if(glRenderer?.contextLost)throw new Error('Graphics context was reset during PNG export');

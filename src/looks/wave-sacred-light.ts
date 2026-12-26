@@ -3,9 +3,11 @@
 
 /**
  * Sacred light studies, IDs 37-52: volumetric rays, glass, caustics and
- * celestial light. Every Look is original procedural work by Beam Networks.
+ * celestial light. The candlelit nave includes a locally relit still.
  */
 
+import { stillLife } from './still-life.js';
+import { NIGHT_NAVE } from './architecture.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { LENS } from './lens.js';
 import { STARS } from './cosmos.js';
@@ -510,38 +512,6 @@ const STAR_TRAILS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
   }
 `;
 
-// 50 - Candlelit Nave. Twin rows of candles receding under ribbed vaults.
-const CANDLELIT_NAVE_SOURCE = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn),m=orbit(t)*reach();
-    vec2 q=p+0.013*m;
-    vec3 stone=gel(u_pal[1]),flame=gel(u_pal[2]),white=gel(u_pal[3]);
-    float fog=billow(p*vec2(3.71,6.81)+u_seed.xy+0.16*m);
-    vec3 c=u_pal[0]+stone*(0.027+0.061*bell(p.y*2.71))*exp2(2.37*fog);
-    float aa=0.71/u_resolution.y;
-    for(int i=0;i<8;i++){
-      float k=float(i),z=exp(-0.29*k);
-      vec2 v=vec2(abs(q.x),q.y)/z;
-      float vault=length(vec2(v.x+0.23,max(v.y-0.31,0.0)))-0.878;
-      float d=abs(vault);
-      c+=flame*exp(-d*23.1)*z*u_p.z*exp2(1.13*fog)*0.17;
-      c*=1.0-0.53*bell((vault-0.013)*39.1);
-      v-=vec2(0.52,-0.31);
-      float a=t+2.51*k+u_seed.x+step(0.0,q.x);
-      float pulse=0.78+0.23*u_p.y*sin(3.0*a)+0.16*u_p.y*sin(5.0*a);
-      float fire=spot((v-vec2(0.006*sin(3.0*a),0.16))*vec2(111.0,34.7));
-      float glow=spot((v-vec2(0,0.159))*vec2(8.61,6.7));
-      float wax=1.0-smoothstep(-aa,aa,max(abs(v.x)-0.024,abs(v.y-0.061)-0.068));
-      c=mix(c,flame*(0.079+0.34*bell((v.y-0.131)*27.1)),wax);
-      c+=flame*glow*u_p.x*pulse*0.34;
-      c+=white*(1.18*fire+0.11*spot((v-vec2(0,0.16))*18.4))*u_p.x*pulse;
-    }
-    c+=stars(p+0.117*m,13.73,2.21,t,0.44*u_complexity,0.52,white);
-    return exposeLight(c,fn)+0.21*c*smoothstep(0.7,1.4,luma709(c));
-  }
-`;
-
 // 51 - Radiant Sunburst. A sun on the sea line throwing slow wheeling rays.
 const SUNBURST_SOURCE = STARS + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
@@ -780,10 +750,10 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: STAR_TRAILS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['stars', 'night', 'advent', 'long-exposure'],
   },
-  {
+  stillLife({
     id: 50, slug: 'candlelit-nave', name: 'Candlelit Nave', family: 'haze',
-    version: 2, composition: 'horizon', channels: ['E', 'O'],
-    nativeRate: 0.03, nativeWinding: 0, nativeOsc: 1,
+    version: 2, composition: 'horizon', channels: ['W'],
+    nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.1, boilThreshold: 1.2, bitrateBoost: 1.15,
     defaultPaletteId: 1, defaultFinishId: 0,
     params: [
@@ -791,9 +761,9 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('flicker', 'Flicker', 0, 1, 0.5, true),
       param('vaultLight', 'Vault light', 0, 1, 0.5, false),
     ],
-    fragmentSource: CANDLELIT_NAVE_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    fragmentSource: NIGHT_NAVE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['candles', 'christmas-eve', 'nave', 'vigil'],
-  },
+  }, 'chapel', 'architecture'),
   {
     id: 51, slug: 'sunburst-horizon', name: 'Sunburst Horizon', family: 'form',
     version: 2, composition: 'horizon', channels: ['E', 'W'],

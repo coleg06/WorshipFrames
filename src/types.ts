@@ -123,6 +123,9 @@ export interface LookManifest {
    * survive RGBA8 fallback. Read and write normalized vector fields directly.
    */
   readonly lightSource?: string;
+  /** Optional bundled, top-down sRGB plate. u_material samples linear light.
+   * This key belongs to the trusted manifest, never to a design or recipe. */
+  readonly material?: string;
   /** For data that varies only across the screen, use one texel per column
    * for each row of data instead of a half-resolution image. The profile
    * shader may use uniform float u_frameAspect for the final frame aspect. */

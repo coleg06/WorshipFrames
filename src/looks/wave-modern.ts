@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { stillLife } from './still-life.js';
+import { CLOISTER, WINDOW_AIR } from './architecture.js';
 import { LENS } from './lens.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { STARS } from './cosmos.js';
@@ -272,53 +274,6 @@ const ECLIPSE_RIM_SOURCE = STARS + LIGHT_RESPONSE + glsl`
   }
 `;
 
-const ARCH_COLONNADE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float aa=1.02/u_resolution.y;
-    float pitch=u_p.x/(0.85+0.3*u_complexity);
-    float walk=0.15*sin(t+0.31);
-    float seed=sin(u_seed.w);
-    float x=(p.x+0.043*seed)/pitch+0.5;
-    float u=(fract(x)-0.5)*pitch;
-    float z=0.125;
-    float r=pitch*0.405;
-    float arch=length(vec2(u/r,max(0.0,p.y-z)/u_p.y))-1.0;
-    float d=arch*r;
-    vec2 st=p*vec2(3.1,8.33)+u_seed.yz;
-    float sky=stream(st,vec2(1.37,0.33),drift()+0.15);
-    vec3 stone=gel(u_pal[1]),dusk=gel(u_pal[2]),key=gel(u_pal[3]);
-    float sun=bell((p.x+0.48-walk)*2.11);
-    vec3 view=stone*(0.174+0.043*sky)+dusk*exp2(2.03*sky)*(0.16+0.18*sun);
-    view+=key*bell((p.y-0.082)*5.41)*(0.16+0.39*sun);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      float h=0.031-0.071*k+0.073*brush(vec2(3.8*p.x+u_seed.z+k,0.35*k));
-      view=mix(stone*(0.039+0.039*(3.0-k)),view,smoothstep(h-aa,h+aa,p.y));
-    }
-    float light=0.35+0.49*sun+0.12*sin(t+1.93*floor(x));
-    float grain=brush(p*83.3+u_seed.xy);
-    vec3 wall=stone*(0.018+0.051*light)*(1.0+0.21*grain);
-    float bevel=bell((d-0.012)*149.0)+0.32*bell((d-0.03)*217.0);
-    float cornice=bell((p.y-z)*122.0);
-    wall+=dusk*exp(-abs(d)*26.2)*0.096*light;
-    wall+=key*light*0.27*(bevel+0.21*cornice)*u_p.z;
-    vec3 c=mix(view*u_p.z,wall,smoothstep(-aa,aa,d+0.013*cornice));
-    float floorY=p.y+0.286;
-    float q=(p.x+floorY*(0.63+walk))/pitch;
-    float shadow=abs(fract(q+0.5)-0.5);
-    vec3 floorColor=stone*0.037+dusk*0.064;
-    floorColor+=key*(1.0-smoothstep(0.29,0.44,shadow))*0.51*sun*u_p.z;
-    floorColor*=1.0+0.27*grain;
-    floorColor*=0.36+0.64*smoothstep(0.0,0.063,-floorY);
-    c=mix(floorColor,c,smoothstep(-aa,aa,floorY));
-    float shaft=bell((p.x-0.41*p.y+0.48-walk)*4.4);
-    c+=key*shaft*exp2(1.67*sky)*u_p.z*0.076;
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
 const PRISM_FLUTES_SOURCE = ATMOSPHERE + glsl`
   // A long studio softbox seen through polished, bevel-ground glass.
   // The grooves stay registered to the seed while the illumination travels.
@@ -572,7 +527,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: ECLIPSE_RIM_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['celestial', 'rim', 'conference', 'modern'],
   },
-  {
+  stillLife({
     id: 33, slug: 'arch-colonnade', name: 'Cloister Arches', family: 'form',
     version: 2, composition: 'columns', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -580,12 +535,12 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     defaultPaletteId: 26, defaultFinishId: 0,
     params: [
       param('pitch', 'Arch spacing', 0.38, 0.95, 0.62, true),
-      param('height', 'Vault rise', 0.12, 0.38, 0.26, true),
+      param('height', 'Camera height', 0.12, 0.38, 0.26, true),
       param('light', 'Grazing light', 0.3, 1, 0.75, false),
     ],
-    fragmentSource: ARCH_COLONNADE_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    fragmentSource: CLOISTER, lightSource: WINDOW_AIR, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['cloister', 'architectural', 'sanctuary', 'warm'],
-  },
+  }, 'loggia', 'architecture'),
   {
     id: 34, slug: 'prism-flutes', name: 'Beveled Glass', family: 'pane',
     version: 2, composition: 'columns', channels: ['O'],

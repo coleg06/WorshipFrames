@@ -58,12 +58,12 @@ try {
   assert.equal(findings.presetChecks, 420);
   assert.equal(findings.lookFinishChecks, 3520);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
-  assert.equal(findings.seedChecks, 240);
+  assert.equal(findings.seedChecks, findings.curatedLookCount);
   assert.deepEqual(findings.seedFailures, []);
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 31);
+  assert.equal(findings.recolorChecks, 40);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1408);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -72,7 +72,7 @@ try {
   assert.equal(findings.writeFailure.error, 'disk full'); assert.equal(findings.writeFailure.aborted, true);
   assert.equal(findings.loupeDifferentComponents, 0); assert.equal(findings.glError, 0);
   assert.ok(findings.contrast.contrastRatio >= 4.5);
-  assert.deepEqual(findings.recovery, { lost: true, identical: true, lightIdentical: true });
+  assert.deepEqual(findings.recovery, { lost: true, identical: true, lightIdentical: true, materialIdentical: true });
   assert.equal(findings.fallback.floatFbo, false);
   assert.equal(findings.fallback.glError, 0);
   assert.equal(findings.fallback.visible, true);
@@ -196,6 +196,7 @@ function opticsChecks() {
 
 async function browserChecks(native1080) {
   const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, lookFinishChecks: 0, shaderFailures: [], freezeFailures: [], anchorFailures: [], speedClosureChecks: 0, speedClosureFailures: [], exports: {} };
+  findings.curatedLookCount = WF.CURATED_LOOKS.length;
   findings.paletteCount = WF.PALETTES.length;
   findings.presetCount = WF.CURATED_PRESETS.length;
   const firstLook = WF.LOOKS[0], firstFinish = WF.FINISHES[0];
@@ -270,7 +271,9 @@ async function browserChecks(native1080) {
   // An achromatic custom palette must remove the authored colors. Check
   // pixels after grading, not only the saved palette or editor swatches.
   findings.recolorChecks = 0;
-  for (const id of [193,220,301,302,303,305,306,307,308,309,310,312,325,326,333, ...WF.MOTION_STUDIES.map(l => l.id)]) {
+  const materials = WF.LOOKS.filter(l => l.material);
+  for (const id of new Set([193,220,301,302,303,305,306,307,308,309,310,312,325,326,333,
+    ...WF.MOTION_STUDIES.map(l => l.id), ...materials.map(l => l.id)])) {
     const look = WF.getLookById(id);
     const design = WF.createDefaultDesign(look);
     const draw = d => {
@@ -448,13 +451,23 @@ async function browserChecks(native1080) {
   ctx.drawImage(bitmap, 0, 0);
   bitmap.close();
   findings.seededPngIdentical = same(preview,ctx.getImageData(0,0,size.width,size.height).data);
+  const wreath = { ...sceneForPng, design: WF.createDefaultDesign(WF.getLookById(221)) };
+  renderer.setScene(wreath);
+  renderer.render(36);
+  const lit = read();
+  const photo = await WF.exportStillPng({ scene: wreath, frameIndex: 36, output: pngOutput });
+  const still = await createImageBitmap(photo.blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none' });
+  ctx.drawImage(still, 0, 0);
+  still.close();
+  if (!same(lit, ctx.getImageData(0, 0, size.width, size.height).data) ||
+      !photo.rightsReceiptText.includes('AI-assisted')) throw new Error('Material PNG or receipt mismatch');
   const frozen = await WF.exportStillPng({
     scene: { ...sceneForPng, design: { ...variation, speed: 0 } }, frameIndex: 187, output: pngOutput,
   });
   if (frozen.recipe.output.frameIndex !== undefined) throw new Error('Frozen PNG has a nonzero frame');
-  const card = await WF.exportStillPng({ scene: sceneForPng, frameIndex: 187, output: pngOutput, mode: 'test-card' });
+  const card = await WF.exportStillPng({ scene: wreath, frameIndex: 187, output: pngOutput, mode: 'test-card' });
   if (card.recipe.output.frameIndex !== undefined || card.filename.endsWith('_f187.png') ||
-      card.rightsReceiptText.includes(' · frame 187')) throw new Error('Static test card has a frame clock');
+      card.rightsReceiptText.includes(' · frame 187') || card.rightsReceiptText.includes('AI-assisted')) throw new Error('Static test card has a frame clock');
 
   for (const look of WF.LOOKS) {
     const d = WF.createDefaultDesign(look), scene = { design: d, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 };
@@ -525,8 +538,49 @@ async function browserChecks(native1080) {
   const lightIdentical = same(lightFrame, read());
   renderer.setScene(smallScene);
   renderer.render(0);
-  findings.recovery = { lost, identical: same(crop, read()), lightIdentical };
-  renderer.dispose(true);
+  const identical = same(crop, read());
+  const materialScene = { ...smallScene, design: WF.createDefaultDesign(WF.getLookById(223)) };
+  renderer.setScene(materialScene);
+  renderer.render(26);
+  const plate = renderer.material.texture;
+  const print = read();
+  renderer.setScene(materialScene);
+  renderer.resize(32, 18);
+  renderer.render(26);
+  if (renderer.material.texture !== plate) throw new Error('Redundant material upload');
+  const materialLoss = renderer.gl.getExtension('WEBGL_lose_context');
+  const materialRecovery = new Promise(resolve => { restored = resolve; });
+  canvas.addEventListener('webglcontextlost', () => setTimeout(() => materialLoss.restoreContext(), 50), { once: true });
+  materialLoss.loseContext();
+  await materialRecovery;
+  const replacement = renderer.material.texture;
+  const materialIdentical = replacement !== plate && same(print, read());
+  renderer.setScene(smallScene);
+  renderer.setScene(materialScene);
+  if (!renderer.hasMaterial(223) || renderer.material.texture !== replacement) throw new Error('Revisited a warm material without reuse');
+  const originalRead = renderer.options.readMaterial;
+  renderer.options.readMaterial = () => { throw new Error('interrupted'); };
+  let failed = false;
+  try { renderer.setScene(wreath); } catch (error) { failed = error.message === 'interrupted'; }
+  renderer.options.readMaterial = originalRead;
+  renderer.render(26);
+  if (!failed || renderer.material.texture !== replacement || !same(print, read())) {
+    throw new Error('Failed material load corrupted the previous scene');
+  }
+  renderer.setScene(wreath);
+  renderer.setScene({ ...smallScene, design: WF.createDefaultDesign(WF.getLookById(211)) });
+  const second = renderer.material.texture;
+  if (renderer.hasMaterial(223) || renderer.textures.size > 2 || renderer.gl.isTexture(replacement)) throw new Error('Unbounded WebGL material cache');
+  renderer.gl.pixelStorei(renderer.gl.UNPACK_FLIP_Y_WEBGL, 1);
+  renderer.gl.pixelStorei(renderer.gl.UNPACK_ROW_LENGTH, 4);
+  renderer.setScene(materialScene);
+  renderer.render(26);
+  if (!same(print, read())) throw new Error('Reuploaded material changed pixels');
+  const activeMaterial = renderer.material.texture;
+  findings.recovery = { lost, identical, lightIdentical, materialIdentical };
+  renderer.dispose();
+  if (renderer.gl.isTexture(activeMaterial) || renderer.gl.isTexture(second)) throw new Error('Material retained after disposal');
+  renderer.gl.getExtension('WEBGL_lose_context').loseContext();
   const fallbackCanvas = document.createElement('canvas'); fallbackCanvas.width = 32; fallbackCanvas.height = 18;
   const gl = fallbackCanvas.getContext('webgl2'), originalExtension = gl.getExtension.bind(gl);
   gl.getExtension = name => ['EXT_color_buffer_float', 'EXT_color_buffer_half_float'].includes(name) ? null : originalExtension(name);
@@ -549,6 +603,13 @@ async function browserChecks(native1080) {
   const lamp = new Uint8Array(4);
   gl.readPixels(16, 9, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, lamp);
   glass.grade.lyricRoom = 198;
+  for (const look of materials) {
+    fallback.setScene({ ...smallScene, design: WF.createDefaultDesign(look) });
+    fallback.render(120);
+    const rgba = new Uint8Array(32 * 18 * 4);
+    gl.readPixels(0, 0, 32, 18, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    if (!rgba.some((v,i) => i % 4 !== 3 && v > 64)) throw new Error(look.slug + ': missing RGBA8 material');
+  }
   fallback.setScene(glassScene);
   fallback.render(182);
   const fallbackPixels = new Uint8Array(32 * 18 * 4);
@@ -722,7 +783,9 @@ async function acceleratedChecks(workerSource) {
   async function checkWorker(videoTransfer) {
     workerCompleted = false;
     let completed = false;
-    const result = await WF.exportMp4WithWorker({ scene, output: { ...output, videoTransfer }, onProgress: p => { completed ||= p.frame === 3; } }, createWorker);
+    const workerScene = videoTransfer === 'srgb' ? { ...scene, design: WF.createDefaultDesign(WF.getLookById(221)) } : scene;
+    const result = await WF.exportMp4WithWorker({ scene: workerScene, output: { ...output, videoTransfer }, onProgress: p => { completed ||= p.frame === 3; } }, createWorker);
+    if (videoTransfer === 'srgb' && !result.rightsReceiptText.includes('AI-assisted')) throw new Error('Worker skipped material');
     const bytes = new Uint8Array(await result.blob.arrayBuffer());
     const atom = type => {
       for (let i = 4; i < bytes.length - 4; i++)

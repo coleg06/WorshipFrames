@@ -10,6 +10,11 @@ export const BEAM_SHADER_PROVENANCE: ProvenanceRecord = Object.freeze({
   origin: 'original',
 });
 
+export const MATERIAL_PROVENANCE: ProvenanceRecord = Object.freeze({
+  ...BEAM_SHADER_PROVENANCE,
+  notes: 'Original AI-assisted still material, relit and animated procedurally by Worship Frames.',
+});
+
 /**
  * Declares a parameter with its default given in real units. The quantized
  * uint8 default is derived with the same `floatToQuant` the Frame Code uses,

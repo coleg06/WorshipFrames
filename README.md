@@ -17,6 +17,29 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.10.0 and photographic materials
+
+Nine Advent, candlelight, Communion, Good Friday, church interior and Christmas Looks combine
+AI-assisted still materials with procedural illumination and motion.
+The materials travel with the engine. No remote image service, video player
+or runtime generation service is required. The Look manifest, tags and
+export receipt identify these scenes. A saved Frame Code keeps its controls
+and opens with the new artwork. Keep the old engine to reproduce older pixels.
+
+The standard import includes every material for synchronous, offline use.
+Bundlers can opt into the `wf-deferred` export condition for both the main
+thread and export worker. With that condition, call `await prepareLook(lookId)`
+before `renderer.setScene(scene)`. Preparation shares in-flight requests.
+It returns `undefined` for an already available or procedural scene. The
+built-in exporters prepare their own materials. A slim `PreviewRenderer`
+embed can import `prepareMaterial` and `readMaterial` from
+`@worshipframes/engine/materials`, await `prepareMaterial(look.material)`,
+then supply `readMaterial` in the constructor options. A site can call
+`setMaterialDecoder` with an asynchronous decoder for these fixed JPEGs.
+The `@worshipframes/engine/material-worker` entry accepts one encoded source
+per message and returns decoded RGBA pixels in a transferable buffer.
+Only two decoded images per module and two textures per renderer stay cached.
+
 ## Version 0.9.1 and Sunday presets
 
 The sixteen presets paired with Looks 371–386 now use their own compositions
@@ -122,7 +145,7 @@ and export of textured designs.
 
 `LOOKS`, `PALETTES`, and `FINISHES` contain 352 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 240 Looks selected for the Studio.
+categories. `CURATED_LOOKS` contains the 241 Looks selected for the Studio.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.

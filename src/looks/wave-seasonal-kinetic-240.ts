@@ -9,6 +9,7 @@ import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS } from './wave-rebuild-nature-mountains.js';
 import { WAVE_REBUILD_CHRISTMAS_LOOKS } from './wave-rebuild-christmas.js';
 import { TIDELINE } from './ocean.js';
+import { stillLife } from './still-life.js';
 import { ADVENT_RING } from './candle.js';
 import { ATMOSPHERE } from './atmosphere.js';
 import type { LookManifest } from '../types.js';
@@ -33,8 +34,8 @@ function look(
 }
 
 export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freeze([
-  look(221,'advent-candle-rings','Advent Candle Rings','form','field',67,
-    ['Wreath size','Candle flicker','Wax halo','Rose light'],['advent','liturgical'],{ source: ADVENT_RING }),
+  stillLife(look(221,'advent-candle-rings','Advent Candle Rings','form','field',67,
+    ['Wreath size','Candle flicker','Wax halo','Rose light'],['advent','liturgical'],{ source: ADVENT_RING }), 'advent'),
 
   look(222,'palm-frond-shadows','Palm Frond Shadows','material','columns',62,
     ['Frond sway','Leaflet length','Backlight spread','Gold shafts'],['palm-sunday','easter','nature'],{ source: PALM_SHADOWS }),

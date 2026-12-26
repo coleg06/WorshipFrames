@@ -31,6 +31,7 @@ uniform vec4 u_fp;
 uniform float u_cameraSafe;
 uniform float u_composition;
 uniform highp sampler2D u_lightField;
+uniform highp sampler2D u_material;
 const float PI = 3.141592653589793;
 const float TAU = 6.283185307179586;
 // Float targets carry radiance directly. With only eight bits per channel,

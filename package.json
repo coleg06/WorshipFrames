@@ -1,6 +1,6 @@
 {
   "name": "@worshipframes/engine",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Deterministic procedural worship motion graphics WebGL2 engine, Loop Contract stdlib, Frame Code codec, and WebCodecs exporter.",
   "license": "Apache-2.0",
   "type": "module",
@@ -9,6 +9,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "wf-deferred": "./dist/deferred.js",
       "import": "./dist/index.js"
     },
     "./preview": {
@@ -17,7 +18,16 @@
     },
     "./export-worker": {
       "types": "./dist/export/export-worker.d.ts",
+      "wf-deferred": "./dist/export/deferred-worker.js",
       "import": "./dist/export/export-worker.js"
+    },
+    "./material-worker": {
+      "types": "./dist/materials/worker.d.ts",
+      "import": "./dist/materials/worker.js"
+    },
+    "./materials": {
+      "types": "./dist/materials/deferred.d.ts",
+      "import": "./dist/materials/deferred.js"
     }
   },
   "files": [
@@ -35,6 +45,7 @@
     "test:seam": "node tests/seam-audit.mjs"
   },
   "dependencies": {
+    "jpeg-js": "0.4.4",
     "mp4-muxer": "5.2.2"
   },
   "devDependencies": {

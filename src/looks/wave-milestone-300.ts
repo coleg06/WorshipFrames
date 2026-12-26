@@ -6,7 +6,8 @@ import {
   MIDNIGHT_PASS, MOSAIC_DIADEM, PROSCENIUM, SATELLITES, SHEERS, SHOT_SILK, STARLIT_SWELL,
   TRANSEPT,
 } from './milestone-studies.js';
-import { COMMUNION_RINGS } from './sacred.js';
+import { stillLife } from './still-life.js';
+import { COMMUNION_RINGS } from './communion.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
@@ -82,11 +83,11 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
       ['slant','Shaft angle',0.12,0.65,0.39], ['pitch','Lancet pitch',2.5,6.5,4.2],
       ['pane','Glazing width',0.040,0.18,0.103], ['lead','Mullion width',0.012,0.11,0.050],
     ], { source: TRANSEPT }),
-  stage(292, 'chalice-light-rings', 'Rings on the Communion Cup', 'form', 'horizon', 62,
+  stillLife(stage(292, 'chalice-light-rings', 'Rings on the Communion Cup', 'form', 'horizon', 62,
     ['sacred','prayer'], [
-      ['bowl','Cup diameter',0.43,0.91,0.71], ['rim','Rim depth',0.14,0.46,0.28],
-      ['stack','Foot separation',0.06,0.21,0.14], ['polish','Brass polish',0.2,1.25,0.82],
-    ], { source: COMMUNION_RINGS }),
+      ['bowl','Cup size',0.43,0.91,0.71], ['rim','Rim light',0.14,0.46,0.28],
+      ['stack','Light spread',0.06,0.21,0.14], ['polish','Brass polish',0.2,1.25,0.82],
+    ], { source: COMMUNION_RINGS }), 'patina'),
   stage(293, 'mosaic-crown-halo', 'A Diadem Cut in Cames', 'pane', 'horizon', 69,
     ['stained-glass','sacred'], [
       ['tiles','Crown facets',8,22,14], ['spires','Finial height',0.055,0.24,0.15],

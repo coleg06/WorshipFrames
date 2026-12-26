@@ -257,7 +257,7 @@ function assertRecipeShareCode(code: string, d: RecipeV1['design'], lookup: Mani
   }
 }
 
-const OUTPUT_GRANT_V1 = `Worship Frames Output Grant v1.0
+export const OUTPUT_GRANT_V1 = `Worship Frames Output Grant v1.0
 worshipframes-output-grant-1.0 · Effective 10 December 2026 · Published by Beam Networks
 
 You may use, copy, edit, livestream, post, archive, and distribute any video or
@@ -291,6 +291,7 @@ export async function buildRightsReceiptText(
   filename: string,
   recipeJson = canonicalRecipeJson(recipe),
   renderedNote = 'locally in your browser. Nothing was uploaded.',
+  mode: 'look' | 'test-card' = 'look',
 ): Promise<string> {
   const bytes = new TextEncoder().encode(recipeJson);
   const hash = [...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -301,13 +302,17 @@ export async function buildRightsReceiptText(
   const safeCode = sanitizeReceiptField(recipe.shareCode ?? '', '');
   const safeCodec = sanitizeReceiptField(o.codec, 'unknown');
   const safeContainer = sanitizeReceiptField(o.container, 'unknown').toUpperCase();
+  // A historical recipe can name an earlier, entirely procedural revision.
+  // Only describe the matching built-in source, never caller-supplied text.
+  const source = LOOKS.find(l => l.id === d.look.id && l.slug === d.look.slug && l.version === d.look.version);
+  const material = mode === 'look' && source?.material ? `Material     ${source.provenance.notes}\n` : '';
   const stillFrame = o.container === 'png' && d.motion.speed !== 0 && uint(o.frameIndex, o.frames - 1) && o.frameIndex > 0 ? ` · frame ${o.frameIndex}` : '';
   return `WORSHIP FRAMES RIGHTS RECEIPT                                      receipt v1
 -------------------------------------------------------------------------------
 File         ${safeFile}
 Rendered     ${sanitizeReceiptField(recipe.createdAt, '')}, ${sanitizeReceiptField(renderedNote, 'locally on your device.')}
 Design       ${safeLook} (v${d.look.version}) · palette ${safePal} · seed ${d.seed}
-Share code   ${safeCode}
+${material}Share code   ${safeCode}
 Recipe       sha256:${hash}  (${safeFile.replace(/\.[^.]+$/, '')}.recipe.json)
 Output       ${o.width} x ${o.height} · ${o.fps.num}/${o.fps.den} fps · ${o.frames} frames (${o.exactDurationSec.toFixed(3)} s) · ${safeCodec} · ${safeContainer}${stillFrame}${o.videoTransfer === 'srgb' ? ' · sRGB transfer' : ''}
 Engine       ${sanitizeReceiptField(recipe.engine.name, '@worshipframes/engine')} ${sanitizeReceiptField(recipe.engine.version, ENGINE_VERSION)} (${sanitizeReceiptField(recipe.engine.commit, 'unknown')}) · Apache-2.0

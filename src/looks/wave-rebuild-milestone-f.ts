@@ -4,7 +4,9 @@ import { FESTIVAL, JUBILEE, CROWN } from './celebration.js';
 import { EMBER_GALAXY, ORION } from './cosmos.js';
 import { HIGH_WINDOWS, OPAL_LEADLIGHT } from './tracery.js';
 import { TRINITY, LOOM } from './metalwork.js';
-import { STORM_LIGHT, GOOD_FRIDAY, CHALICE, PENTECOST } from './sacred.js';
+import { stillLife } from './still-life.js';
+import { CHALICE } from './communion.js';
+import { STORM_LIGHT, GOOD_FRIDAY, PENTECOST } from './sacred.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
@@ -12,9 +14,10 @@ type Sliders = readonly [string,string,string,string];
 function rebuilt(id:number,slug:string,name:string,family:LookManifest['family'],
   composition:LookManifest['composition'],palette:number,sliders:Sliders,shader:string,
   tags:readonly string[],lightSource?:string):LookManifest {
+  const windOnly=shader===CHALICE || shader===GOOD_FRIDAY;
   return {
-    id,slug,name,family,composition,version:3,channels:['E','W','O'],
-    nativeRate:.028,nativeWinding:1,nativeOsc:1,breatheThreshold:0,boilThreshold:4,
+    id,slug,name,family,composition,version:3,channels:windOnly?['W']:['E','W','O'],
+    nativeRate:windOnly ? 0 : 0.028,nativeWinding:1,nativeOsc:windOnly?0:1,breatheThreshold:0,boilThreshold:4,
     bitrateBoost:1.25,defaultPaletteId:palette,defaultFinishId:0,
     params:sliders.map((label,i)=>param(['scale','flow','body','light'][i]!,label,.15,1.55,
       [.80,.85,.90,.85][i]!,i<2)),
@@ -24,10 +27,10 @@ function rebuilt(id:number,slug:string,name:string,family:LookManifest['family']
 }
 
 export const WAVE_REBUILD_MILESTONE_F_LOOKS: readonly LookManifest[] = Object.freeze([
-  rebuilt(215,'sanctuary-chalice-glow','Sanctuary Chalice Glow','haze','field',80,
-    ['Sanctuary scale','Velvet drift','Candle haze','Golden bloom'],CHALICE,['sacred','velvet','amber']),
-  rebuilt(223,'good-friday-cross-light','Good Friday Cross Light','haze','field',80,
-    ['Cross scale','Wind','Cloud depth','Backlight'],GOOD_FRIDAY,['good-friday','chiaroscuro'],STORM_LIGHT),
+  stillLife(rebuilt(215,'sanctuary-chalice-glow','Sanctuary Chalice Glow','haze','field',80,
+    ['Sanctuary scale','Light drift','Window haze','Golden bloom'],CHALICE,['sacred','velvet','amber']), 'supper'),
+  stillLife(rebuilt(223,'good-friday-cross-light','Good Friday Cross Light','haze','field',80,
+    ['Cross scale','Wind','Cloud depth','Backlight'],GOOD_FRIDAY,['good-friday','chiaroscuro'],STORM_LIGHT), 'timber', 'landscape'),
   rebuilt(224,'pentecost-wind-flames','Pentecost Wind Flames','current','field',86,
     ['Current scale','Wind turbulence','Flame softness','Radiant air'],PENTECOST,['pentecost','fire','wind']),
   rebuilt(251,'metatron-star-loom','Metatron Star Loom','pane','field',61,

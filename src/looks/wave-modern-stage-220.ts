@@ -7,6 +7,7 @@ import {
 } from './stage-light.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { STUDIO_LIGHT } from './glass.js';
+import { stillLife } from './still-life.js';
 import { CANDLELIGHT } from './candle.js';
 import { ARCH_FRAMES, EQUALIZER, FLARE_SWEEP, GLASS_SLATS } from './stage-optics.js';
 import type { LookManifest } from '../types.js';
@@ -100,8 +101,8 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stage(210, 'chromatic-prism-grid', 'Chromatic Prism Grid', 'pane', 'field', 48,
     ['Cell scale', 'Grid tilt', 'Wave spread', 'Facet light'], ['youth', 'prism', 'geometry'], { source: PRISM_GRID, lightSource: STUDIO_LIGHT }, 2),
 
-  stage(211, 'candlelight-halo-drift', 'Candlelight Halo Drift', 'haze', 'field', 48,
-    ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1),
+  stillLife(stage(211, 'candlelight-halo-drift', 'Candlelight Halo Drift', 'haze', 'field', 48,
+    ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1), 'solace'),
 
   stage(212, 'incense-ribbon-plume', 'Incense Ribbon Plume', 'current', 'columns', 58,
     ['Plume curl', 'Ribbon width', 'Separation', 'Silver lining'], ['prayer', 'smoke', 'incense'], { source: INCENSE_PLUME }, 1),

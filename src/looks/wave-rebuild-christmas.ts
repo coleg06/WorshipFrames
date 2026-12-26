@@ -4,12 +4,14 @@
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
+import { stillLife } from './still-life.js';
+import { ORNAMENT } from './ornament.js';
 import * as scene from './seasonal-light.js';
 
 function opticalLook(
   id: number, slug: string, name: string, family: LookManifest['family'],
   composition: LookManifest['composition'], palette: number,
-  labels: readonly [string,string,string,string], shader: string, tags: readonly string[],
+  labels: readonly [string,string,string,string], shader: string | { source: string }, tags: readonly string[],
 ): LookManifest {
   return {
     id,slug,name,family,composition,version:3,
@@ -19,7 +21,7 @@ function opticalLook(
     defaultPaletteId:palette,defaultFinishId:0,
     params:labels.map((label,i)=>param(['density','diffusion','spread','radiance'][i]!,label,0,1,[0.68,0.58,0.62,0.7][i]!,i<2)),
     provenance:BEAM_SHADER_PROVENANCE,tier:'supporter',tags,
-    fragmentSource: scene.SEASONAL + shader,
+    fragmentSource: typeof shader === 'string' ? scene.SEASONAL + shader : shader.source,
   };
 }
 
@@ -40,8 +42,8 @@ export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze
     ['Flurry density','Snow defocus','Velvet drift','Winter glow'],scene.SNOW,['christmas','winter','velvet','snow','flurry']),
   opticalLook(198,'champagne-sparkle-curtain','Champagne Sparkle Curtain','current','columns',64,
     ['Sparkle fullness','Champagne defocus','Curtain falloff','Celebration glow'],scene.CHAMPAGNE,['christmas','new-years-eve','champagne','sparkle','curtain']),
-  opticalLook(199,'festive-ornament-bokeh','Festive Ornament Bokeh','material','field',73,
-    ['Lens layering','Aperture softness','Parallax spread','Festive glow'],scene.ORNAMENT,['christmas','festive','cinema','ornament','bokeh']),
+  stillLife(opticalLook(199,'festive-ornament-bokeh','Festive Ornament Bokeh','material','field',73,
+    ['Ornament scale','Aperture softness','Reflection sweep','Festive glow'],{ source: ORNAMENT },['christmas','festive','cinema','ornament','bokeh']), 'bauble'),
   opticalLook(200,'resurrection-dawn-burst','Resurrection Dawn Burst','form','horizon',75,
     ['Ray depth','Dawn diffusion','Sunrise height','Dawn radiance'],scene.EASTER,['easter','resurrection','sunrise','dawn','atmosphere']),
   opticalLook(226,'epiphany-star-compass','Epiphany Star Compass','form','field',67,

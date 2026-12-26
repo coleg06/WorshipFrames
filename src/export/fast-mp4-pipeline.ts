@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { assertOutputLimits, computeExactDuration, computeTotalFrames } from '../loop/index.js';
-import { WorshipFramesRenderer } from '../renderer/webgl-renderer.js';
+import { prepareLook, WorshipFramesRenderer } from '../renderer/webgl-renderer.js';
 import type { ExportResult, ProbeResult, RationalFps, VideoTransfer } from '../types.js';
+import { bounded } from './bounded.js';
 import { avcCodecString } from './h264.js';
 import { exportLoopMp4, matchesVideoProbe, probeH264, type ExportOptions } from './index.js';
 import { buildExportResult } from './result.js';
@@ -217,6 +218,8 @@ export async function exportFastMp4(o: FastOptions): Promise<ExportResult> {
   validatePolicy(o);
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined')
     throw new Error('This browser does not provide WebCodecs H.264 encoding');
+  const pending = prepareLook(o.scene.design.lookId, o.lookup);
+  if (pending) { await bounded(pending, 30_000, o.signal, 'Background'); o.signal?.throwIfAborted(); }
   const canvas = typeof document === 'undefined' ? new OffscreenCanvas(width,height) : document.createElement('canvas');
   canvas.width = width; canvas.height = height;
   let renderer: WorshipFramesRenderer | undefined, capture: Capture | null = null;

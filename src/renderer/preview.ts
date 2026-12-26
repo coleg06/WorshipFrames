@@ -11,12 +11,18 @@ import { NONE_SOURCE } from '../finishes/none.js';
 export interface RendererOptions {
   preserveDrawingBuffer?: boolean;
   lookup?: ManifestLookup;
+  /** Required only by small embeds that include material-backed Looks. */
+  readMaterial?: (name: string) => { width: number; height: number; data: Uint8Array };
   onContextLost?: () => void;
   onContextRestored?: () => void;
 }
 // A long browsing session can visit hundreds of large procedural shaders.
 // Keep a working set for repeated auditions and evict both passes together.
 const MAX_CACHED_LOOKS = 16;
+// The current frame and one alternate for rapid A/B previews. Each mip
+// chain costs ~8 MiB at the catalog's native resolution.
+const MAX_MATERIALS = 2;
+interface MaterialTexture { name: string; texture: WebGLTexture }
 
 interface Target { texture: WebGLTexture; fbo: WebGLFramebuffer; width: number; height: number }
 interface Program { sceneRevision?: number; gl: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null> }
@@ -42,6 +48,8 @@ export class PreviewRenderer {
   private programs = new Map<string, Program>();
   private recentLooks = new Set<number>();
   private targets = new Map<string, Target>();
+  private textures = new Map<string, MaterialTexture>();
+  private material: MaterialTexture | null = null;
   private usedTargets = new Set<string>();
   private vao: WebGLVertexArrayObject | null = null;
   private lost = false;
@@ -52,9 +60,9 @@ export class PreviewRenderer {
   private lostListener = (event: Event): void => { event.preventDefault(); this.lost = true; this.options.onContextLost?.(); };
   private restoredListener = (): void => {
     if (this.disposed) return;
-    this.programs.clear(); this.recentLooks.clear(); this.targets.clear(); this.lost = false;
+    this.programs.clear(); this.recentLooks.clear(); this.targets.clear(); this.textures.clear(); this.material = null; this.lost = false;
     this.initialize();
-    if (this.scene) { this.compileScene(); this.render(this.frameIndex); }
+    if (this.scene) { this.setScene(this.scene); this.render(this.frameIndex); }
     this.options.onContextRestored?.();
   };
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, options: RendererOptions & { lookup: ManifestLookup }) {
@@ -90,14 +98,28 @@ export class PreviewRenderer {
     assertOutputLimits({ width: scene.outputWidth, height: scene.outputHeight, fps: scene.fps, loopSeconds: scene.loopSeconds });
     if (scene.design.complexity !== undefined && (!Number.isInteger(scene.design.complexity) || scene.design.complexity < 0 || scene.design.complexity > 255)) throw new Error('Invalid complexity: expected integer 0..255');
     if (scene.design.grade.overlay !== undefined) assertOverlay(scene.design.grade.overlay);
-    // Copy quantized state: recovery must not depend on subsequent caller mutations.
-    this.scene = structuredClone(scene);
-    this.look = this.lookup.looks.find(l => l.id === scene.design.lookId) ?? null;
-    this.finish = this.lookup.finishes.find(f => f.id === scene.design.finishId) ?? null;
-    if (!this.look || !this.finish) throw new Error('Unknown Look or Finish');
-    this.metrics = computeLoopMetrics(this.look, scene.design.speed, scene.loopSeconds, scene.fps);
+    const look = this.lookup.looks.find(l => l.id === scene.design.lookId);
+    const finish = this.lookup.finishes.find(f => f.id === scene.design.finishId);
+    if (!look || !finish) throw new Error('Unknown Look or Finish');
+    // Validate the new material before publishing any state. A missing
+    // download must leave the last good scene drawable and recoverable.
+    const copy = structuredClone(scene);
+    const metrics = computeLoopMetrics(look, scene.design.speed, scene.loopSeconds, scene.fps);
+    const surface = copy.design.grade.overlay;
+    const gradeKey = surface?.amount ? 'grade:' + surface.id : 'grade';
+    if (!this.lost) {
+      this.compileScene(copy, look, finish, gradeKey);
+      this.material = this.materialFor(look.material);
+      this.retainLook(look.id);
+    } else if (look.material) {
+      this.readPixels(look.material);
+    }
+    this.scene = copy;
+    this.look = look;
+    this.finish = finish;
+    this.metrics = metrics;
+    this.gradeKey = gradeKey;
     this.sceneRevision++;
-    if (!this.lost) this.compileScene();
   }
   private retainLook(id: number): void {
     this.recentLooks.delete(id);
@@ -112,29 +134,89 @@ export class PreviewRenderer {
       this.programs.delete(key);
     }
   }
-  private compileScene(): void {
-    if (!this.look || !this.finish) return;
-    const surface = this.scene?.design.grade.overlay;
-    this.gradeKey = surface?.amount ? 'grade:' + surface.id : 'grade';
-    if (surface && !this.programs.has(this.gradeKey)) {
-      this.program(this.gradeKey, gradeFragment(overlaySource(surface.id)));
+  /** A preview can reuse its own upload even if another renderer evicted
+   * the CPU copy while making a still or preparing a second screen. */
+  hasMaterial(lookId: number): boolean {
+    const name = this.lookup.looks.find(l => l.id === lookId)?.material;
+    return !!name && !this.contextLost && this.textures.has(name);
+  }
+  private readPixels(name: string) {
+    if (!this.options.readMaterial) throw new Error(`Missing material reader for ${name}`);
+    const { width, height, data } = this.options.readMaterial(name);
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || Math.max(width, height) > this.maxTextureSize || data.length !== width * height * 4) {
+      throw new Error(`Invalid material dimensions: ${width} × ${height}`);
     }
-    this.retainLook(this.look.id);
-    const lookKey = `look:${this.look.id}`;
-    if (this.look.lightSource && !this.programs.has(`light:${this.look.id}`)) {
-      this.program(`light:${this.look.id}`, lookFragment(this.look.lightSource, true));
+    return { width, height, data };
+  }
+  private materialFor(name?: string): MaterialTexture | null {
+    if (!name) return null;
+    if (this.material?.name === name) return this.material;
+    const previous = this.textures.get(name);
+    if (previous) {
+      this.textures.delete(name);
+      this.textures.set(name, previous);
+      return previous;
     }
-    const finishKey = `finish:${this.finish.id}`;
-    if (!this.programs.has(lookKey)) this.program(lookKey, lookFragment(this.look.fragmentSource));
-    if (this.finish.fragmentSource !== NONE_SOURCE && !this.programs.has(finishKey)) {
-      this.program(finishKey, finishFragment(this.finish.fragmentSource));
+    const { width, height, data } = this.readPixels(name);
+    const gl = this.gl;
+    // The context is public for capture. A previous reader may have left
+    // an error flag or unpack parameters set. Isolate validation to this
+    // upload. WebGL exposes one pending flag per distinct error type.
+    if (gl.isContextLost()) throw new Error('Graphics context was reset');
+    for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++) { /* clear prior flags */ }
+    const texture = gl.createTexture();
+    if (!texture) throw new Error(`Cannot allocate material: ${name}`);
+    try {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      // Decode before filtering, especially for needles in a small preview.
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      if (gl.getError() !== gl.NO_ERROR) throw new Error(`Cannot upload material: ${name}`);
+    } catch (error) {
+      gl.deleteTexture(texture);
+      throw error;
     }
-    if ((this.finish.usesBloom && this.finish.bloomShape !== 'horizontal') || this.scene?.design.grade.lyricRoom) {
+    const result = { name, texture };
+    this.textures.set(name, result);
+    if (this.textures.size > MAX_MATERIALS) {
+      const oldest = this.textures.values().next().value!;
+      this.textures.delete(oldest.name);
+      gl.deleteTexture(oldest.texture);
+    }
+    return result;
+  }
+  private compileScene(scene: SceneConfig, look: LookManifest, finish: FinishManifest, gradeKey: string): void {
+    const surface = scene.design.grade.overlay;
+    if (surface && !this.programs.has(gradeKey)) {
+      this.program(gradeKey, gradeFragment(overlaySource(surface.id)));
+    }
+    const lookKey = `look:${look.id}`;
+    if (look.lightSource && !this.programs.has(`light:${look.id}`)) {
+      this.program(`light:${look.id}`, lookFragment(look.lightSource, true));
+    }
+    const finishKey = `finish:${finish.id}`;
+    if (!this.programs.has(lookKey)) this.program(lookKey, lookFragment(look.fragmentSource));
+    if (finish.fragmentSource !== NONE_SOURCE && !this.programs.has(finishKey)) {
+      this.program(finishKey, finishFragment(finish.fragmentSource));
+    }
+    if ((finish.usesBloom && finish.bloomShape !== 'horizontal') || scene.design.grade.lyricRoom) {
       this.program('down', BLOOM_DOWNSAMPLE_FRAGMENT);
     }
-    if (this.finish.usesBloom) {
+    if (finish.usesBloom) {
       this.program('threshold', BLOOM_THRESHOLD_FRAGMENT);
-      if (this.finish.bloomShape === 'horizontal') this.program('spread', BLOOM_HORIZONTAL_FRAGMENT);
+      if (finish.bloomShape === 'horizontal') this.program('spread', BLOOM_HORIZONTAL_FRAGMENT);
       else this.program('up', BLOOM_UPSAMPLE_FRAGMENT);
     }
   }
@@ -189,7 +271,7 @@ export class PreviewRenderer {
       this.targets.delete(key);
     }
   }
-  private bindTexture(p: Program, name: string, t: Target, unit: number): void {
+  private bindTexture(p: Program, name: string, t: { texture: WebGLTexture }, unit: number): void {
     const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.uniform1i(this.loc(p, name), unit);
   }
   private draw(key: string, dest: Target | null, source?: Target, extra?: (p: Program) => void): void {
@@ -261,6 +343,7 @@ export class PreviewRenderer {
       }
     }
     if (source) this.bindTexture(p, 'u_tex', source, 0);
+    if (this.material && this.loc(p, 'u_material')) this.bindTexture(p, 'u_material', this.material, 2);
     extra?.(p); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   private halfTarget(key: string, source: Target): Target {
@@ -342,7 +425,7 @@ export class PreviewRenderer {
     if (this.contextLost) throw new Error('Graphics context lost');
     if (!this.scene || !this.look || !this.finish) throw new Error('Set a scene before rendering');
     const width = this.loupe.enabled ? this.scene.outputWidth : this.canvas.width, height = this.loupe.enabled ? this.scene.outputHeight : this.canvas.height;
-    if (width < 1 || height < 1 || Math.max(width, height) > Math.min(this.maxTextureSize, this.maxRenderbufferSize)) throw new Error('Canvas exceeds GPU dimensions');
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || Math.max(width, height) > Math.min(this.maxTextureSize, this.maxRenderbufferSize)) throw new Error('Canvas exceeds GPU dimensions');
     this.usedTargets.clear();
     const out = this.target('out', width, height, false);
     this.renderOutput(frameIndex, out, width, height);
@@ -391,6 +474,9 @@ export class PreviewRenderer {
     this.canvas.removeEventListener('webglcontextlost', this.lostListener); this.canvas.removeEventListener('webglcontextrestored', this.restoredListener);
     for (const p of this.programs.values()) this.gl.deleteProgram(p.gl);
     for (const t of this.targets.values()) this.deleteTarget(t);
+    for (const material of this.textures.values()) this.gl.deleteTexture(material.texture);
+    this.textures.clear();
+    this.material = null;
     this.gl.deleteVertexArray(this.vao); this.programs.clear(); this.recentLooks.clear(); this.targets.clear();
     if (loseContext) this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
