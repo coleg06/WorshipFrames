@@ -91,7 +91,7 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
     ['sacred','prayer'], [
       ['bowl','Cup size',0.43,0.91,0.71], ['rim','Rim light',0.14,0.46,0.28],
       ['stack','Light spread',0.06,0.21,0.14], ['polish','Brass polish',0.2,1.25,0.82],
-    ], { fragmentSource: COMMUNION_RINGS }), 'patina'),
+    ], { fragmentSource: COMMUNION_RINGS }), 'patina', 'still-life', 4),
   stage(293, 'mosaic-crown-halo', 'A Diadem Cut in Cames', 'pane', 'horizon', 69,
     ['stained-glass','sacred'], [
       ['tiles','Crown facets',8,22,14], ['spires','Finial height',0.055,0.24,0.15],

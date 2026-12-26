@@ -7,7 +7,7 @@ import {
 } from './signature-studies.js';
 import { STARLIT_ALPINE } from './borealis.js';
 import { LANTERN_DRIFT } from './khom.js';
-import { CATHEDRAL_DAWN } from './vespers.js';
+import { CATHEDRAL_DAWN, VALE } from './vespers.js';
 import { LAKE_WEATHER, MOONLIT_LOCH } from './lakes.js';
 import { stillLife } from './still-life.js';
 import { STUDIO_LIGHT } from './glass.js';
@@ -31,7 +31,7 @@ function look(
 }
 
 export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
-  look({
+  stillLife(look({
     id: 261, slug: 'cathedral-dawn-wash', name: 'Cathedral Dawn Wash',
     family: 'haze', composition: 'horizon', defaultPaletteId: 67,
     tags: ['haze', 'gradient', 'dawn'],
@@ -41,7 +41,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('shimmer', 'Mist shimmer', 0.12, 0.86, 0.5, false),
       param('arch', 'Horizon curve', 0, 0.33, 0.16, false),
     ],
-  }, { fragmentSource: CATHEDRAL_DAWN }),
+  }, { fragmentSource: CATHEDRAL_DAWN, lightSource: VALE }), 'matins', 'architecture'),
   look({
     id: 262, slug: 'velvet-aurora-curves', name: 'Velvet Aurora Curves',
     family: 'current', composition: 'field', defaultPaletteId: 68,

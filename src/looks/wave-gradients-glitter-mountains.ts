@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { CANDLELIGHT_VEIL } from './vigil-veil.js';
 import { LENS } from './lens.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import type { LookManifest } from '../types.js';
@@ -513,40 +514,6 @@ const GILDED_CONFETTI = COLOR_AND_MOTION + PARTICLE_FIELD + glsl`
   }
 `;
 
-const CANDLELIGHT_VEIL = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 m=orbit(t);
-    vec3 amber=gel(u_pal[2]),gold=gel(u_pal[3]);
-    vec3 c=u_pal[0]+gel(u_pal[1])*0.039;
-    float wind=0.14*sin(t+u_seed.z);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      float scale=1.84+1.87*k;
-      vec2 q=turn(0.47*k+0.32)*p*scale+vec2(3.9*k,u_seed.w);
-      q+=u_p.z*0.43*orbit(t+1.48*k);
-      q.x+=brush(vec2(q.y*0.71,k+wind))*0.126;
-      vec2 cell=floor(q);
-      vec2 h=hash22(cell+u_seed.zy);
-      vec2 v=fract(q)-0.5-0.34*(h-0.5);
-      float r=0.061+0.13*h.y;
-      float light=0.68+0.29*cos(2.0*t+27.2*h.x);
-      float gate=1.0-smoothstep(0.228,0.326,length(v));
-      float lens=pupil(v/r,fn-0.5,0.17+u_p.y*(0.69-0.17*k));
-      float spill=spot(v/(r*1.82));
-      float on=smoothstep(1.07,1.26,h.x+u_p.x*(0.61+0.66*u_complexity));
-      vec3 lamp=mix(gold,amber,u_p.w*h.y);
-      c+=(lens+0.29*spill)*lamp*light*on*gate*(0.33+0.246*k);
-    }
-    float pool=brush(p*vec2(4.7,1.68)+0.39*m+u_seed.yw);
-    c+=amber*exp2(2.71*pool)*exp(-3.62*fn.y)*0.57;
-    c+=stars(p+0.071*m,23.7,31.5,t,u_p.x*0.74,1.37,gold);
-    c*=diffuseKey(fn);
-    return exposeLight(c,fn);
-  }
-`;
-
 const TERRAIN = glsl`
   float waveNoise1(float x, float seed) {
     float cell = floor(x);
@@ -941,7 +908,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 116, version: 2, slug: 'candlelight-sparkle-veil', name: 'Candlelight Sparkle Veil',
+    id: 116, version: 3, slug: 'candlelight-sparkle-veil', name: 'Candlelight Sparkle Veil',
     family: 'haze', composition: 'field', defaultPaletteId: 18,
     params: [
       param('orb-count', 'Orb Count', 0.21, 1, 0.77, true),

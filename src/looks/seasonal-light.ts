@@ -198,38 +198,6 @@ export const EPIPHANY = GUIDING_LIGHT + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){return guidingLight(fn,true);}
 `;
 
-export const EASTER = glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    vec2 q=p-vec2(0.22*u_resolution.x/u_resolution.y,-0.4+0.29*u_p.z);
-    vec3 sun=gel(u_pal[3]),rose=gel(u_pal[2]),sky=gel(u_pal[1]);
-    float t=TAU*drift();
-    float a=atan(q.x,max(0.013,q.y));
-    float cloud=stream(p*vec2(3.1,12.8)+u_seed.wx,vec2(1.3,0.09),drift());
-    float shine=brush(vec2(7.3*a,u_seed.y)+0.27*orbit(t));
-    shine+=0.53*brush(vec2(18.6*a,u_seed.x)-0.23*orbit(t));
-    float glow=0.094+0.11*u_p.x*shine;
-    float horizon=bell(q.y*(3.6-1.8*u_p.y));
-    vec3 c=u_pal[0]+sky*(0.058+0.044*cloud);
-    c+=rose*(0.081+0.046*cloud)*horizon;
-    float fit=mix(0.56,1.0,smoothstep(0.56,1.67,u_resolution.x/u_resolution.y));
-    vec2 disk=q/fit;
-    c+=sun*(max(0.0,glow)*bell(length(disk)*2.6)+0.84*bell(length(disk)*15.3));
-    vec3 core=sun*(0.71*bell(length(disk)*38.0)+starburst(disk,0.23,0.1));
-    c+=core;
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      float hill=-0.325+0.09*billow(vec2(2.9*p.x,u_seed.y+k*4.31))-0.047*k;
-      hill+=0.067*bell(q.x*4.6)+0.128*bell((p.x+0.74)*2.4);
-      float vapour=bell((p.y-hill+0.038+cloud*0.046)*25.0);
-      vec3 land=u_pal[0]+(sky*0.04+rose*0.14+sun*0.14*vapour)*exp(-0.87*k);
-      c=mix(c,land,1.0-smoothstep(-0.004,0.001,p.y-hill));
-      c+=rose*0.051*vapour*exp(-0.57*k);
-    }
-    return seasonalLight(balanceGel(c,sky,fn),fn)+min(c,core)*(0.13+0.52*u_p.w);
-  }
-`;
-
 // Sixfold dendrites. Repeated side branches meet a single central spine,
 // all drawn with the same screen-space filter width.
 export const GLINT = glsl`

@@ -5,7 +5,8 @@ import { CAUSTIC_POOL, WATER_NORMALS } from './tides.js';
 import { STUDIO_LIGHT, REEDED, DICHROIC, ACRYLIC } from './glass.js';
 import { OPAL } from './silk.js';
 import { ANAMORPHIC, BOKEH_CURTAIN } from './lens.js';
-import { NAVE } from './optics.js';
+import { stillLife } from './still-life.js';
+import { NAVE, NAVE_AIR } from './optics.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
@@ -145,7 +146,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     tags: ['pane', 'stage', 'modern', 'gradient'],
     tier: 'supporter',
   },
-  {
+  stillLife({
     id: 318,
     slug: 'nave-sunbeam-caustics',
     name: 'Nave Sunbeam Caustics',
@@ -167,11 +168,11 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('dust', 'Bokeh dust', 0.0, 1.0, 0.78, false),
       param('spread', 'Beam softness', 0.2, 1.0, 0.52, false),
     ],
-    fragmentSource: NAVE,
+    lightSource: NAVE_AIR, fragmentSource: NAVE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['haze', 'stained-glass', 'sacred', 'cathedral'],
     tier: 'supporter',
-  },
+  }, 'flagstones', 'architecture'),
   {
     id: 319,
     slug: 'opaline-silk-prism',

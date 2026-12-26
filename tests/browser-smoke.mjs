@@ -3,7 +3,7 @@
 // Uses Chrome's private debugging pipe. No server, network requests, or fixtures.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { build } from 'esbuild';
+import { build, stop as stopBuildService } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const bundleOptions = { absWorkingDir: fileURLToPath(new URL('../', import.meta.url)), bundle: true, format: 'iife', write: false, platform: 'browser' };
@@ -11,6 +11,9 @@ const [bundle, workerBundle] = await Promise.all([
   build({ ...bundleOptions, entryPoints: ['src/index.ts'], globalName: 'WF' }),
   build({ ...bundleOptions, entryPoints: ['src/export/export-worker.ts'] }),
 ]);
+// The engine and export worker are bundled. Drop the build service's
+// artwork before Chrome opens the two in-memory bundles.
+await stopBuildService();
 const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
 chrome.stderr.resume();
 let pageLoadResolve;
@@ -81,7 +84,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 81);
+  assert.equal(findings.recolorChecks, 115);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1408);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -121,7 +124,7 @@ function opticsChecks() {
   canvas.width = width;
   canvas.height = height;
   const lamp = {
-    ...WF.getLookById(1), id: 900,
+    ...WF.getLookById(2), id: 900,
     fragmentSource: `vec3 renderLook(vec2 uv, vec2 fn) {
       float d = length((fn-0.5)*u_resolution);
       return u_pal[0]+u_pal[3]*(1.0-smoothstep(2.5,3.5,d));
@@ -313,6 +316,7 @@ async function browserChecks(native1080) {
     }
     if (changed < canvas.width*canvas.height*0.1) throw new Error(look.slug + ': palette ignored');
     findings.recolorChecks++;
+    if (findings.recolorChecks % 50 === 0) reportSmoke('Palette checks ' + findings.recolorChecks);
   }
 
   // Bright points reveal a red halo or a dispersed streak more clearly
@@ -534,7 +538,7 @@ async function browserChecks(native1080) {
   // Both speeds snap to one winding on a two-second loop. These Looks
   // also model continuous travel. Editing speed must leave the paused
   // first frame alone, while producing different motion after it.
-  for (const id of [74, 76, 82, 83, 110]) {
+  for (const id of [12, 33, 50, 74, 76, 82, 83, 110, 152, 153, 154, 155, 199, 211, 215, 221, 223, 292]) {
     const look = WF.getLookById(id);
     const design = WF.createDefaultDesign(look);
     const short = { design, loopSeconds: 2, fps, outputWidth: 1920, outputHeight: 1080 };
@@ -545,6 +549,9 @@ async function browserChecks(native1080) {
     if (!same(start, read())) throw new Error('Short loop moved its anchor: ' + look.slug);
     renderer.render(11);
     if (same(normal, read())) throw new Error('Short loop ignored speed: ' + look.slug);
+    design.speed = 0;
+    renderer.setScene(short); renderer.render(11);
+    if (!same(start, read())) throw new Error('Paused loop moved its anchor: ' + look.slug);
   }
 
   for (const look of WF.LOOKS) {
@@ -687,7 +694,8 @@ async function browserChecks(native1080) {
   gl.readPixels(16, 9, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, lamp);
   glass.grade.lyricRoom = 198;
   reportSmoke('Fallback material playback');
-  for (const look of materials) {
+  for (const [index, look] of materials.entries()) {
+    if (index && index % 25 === 0) reportSmoke('Fallback checks ' + index);
     fallback.setScene({ ...smallScene, design: WF.createDefaultDesign(look) });
     fallback.render(120);
     const rgba = new Uint8Array(32 * 18 * 4);

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LIGHT_MOTION } from './light-motion.js';
+import { MOVING_AIR } from './house-lights.js';
 import { glsl } from './shared.js';
 import { FINE_DUST, STILL_LIFE } from './still-life.js';
 import { RADIANCE } from './radiance.js';
@@ -6,11 +8,11 @@ import { WAX } from './candle.js';
 
 // Architecture is stationary. Atmospheric density behind a window and
 // within each beam varies at a lower frequency than the stone surface.
-export const WINDOW_AIR = RADIANCE + glsl`
+export const WINDOW_AIR = RADIANCE + MOVING_AIR + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 v=framePoint(fn)*vec2(1.89,5.79)+u_seed.zw;
-    float sky=stream(v,vec2(1.32,0.12),drift());
-    float vapor=stream(v*vec2(2.76,2.17)+0.33*sky,vec2(2.38,0.53),drift()+0.306);
+    float sky=carry(v,vec2(1.32,0.12),0.0);
+    float vapor=carry(v*vec2(2.76,2.17)+0.33*sky,vec2(2.38,0.53),0.306);
     return clamp(vec3(0.50+0.32*sky,0.50+0.35*vapor,0),0.0,1.0);
   }
 `;
@@ -74,7 +76,7 @@ const AISLE = glsl`
   }
 `;
 
-export const MORNING_NAVE = STILL_LIFE + AISLE + FINE_DUST + glsl`
+export const MORNING_NAVE = STILL_LIFE + LIGHT_MOTION + AISLE + FINE_DUST + glsl`
   // Each high window subtends an angle. In side view its light widens
   // below the sill and moves across the piers as a cloud passes outside.
   float lancetLight(vec2 p,vec2 center,float rake,float softness,float driftCloud) {
@@ -91,13 +93,16 @@ export const MORNING_NAVE = STILL_LIFE + AISLE + FINE_DUST + glsl`
     float aspect=u_resolution.x/u_resolution.y;
     float scale=1.0+0.646*(u_p.x-0.3)+0.12*smoothstep(1.86,3.71,aspect);
     vec2 p=camera(fn,vec2(0.5,0.5),vec2(828,473),scale);
-    float aa=plateFootprint(scale);
-    vec3 stone=apse(p,aa,false);
+    float aa=detailFootprint(scale);
+    vec3 stone=apse(p,plateFootprint(scale),false);
     vec2 x=p/941.0;
-    float t=TAU*drift()+u_seed.w*0.134;
+    float travel=lightTravel(1.0);
+    float phase=lightPhase();
+    float start=u_seed.w*0.134;
+    float t=start+phase;
     vec2 vapor=texture(u_lightField,fn).rg-0.5;
-    float a=sin(t)+0.23*cos(2.0*t+u_seed.z);
-    float b=cos(t)+0.21*sin(3.0*t+u_seed.y);
+    float a=swingAt(start,phase,travel)+0.23*swingAt(2.0*start+u_seed.z+0.5*PI,2.0*phase,travel);
+    float b=swingAt(start+0.5*PI,phase,travel)+0.21*swingAt(3.0*start+u_seed.y,3.0*phase,travel);
     float rake=1.284+0.061*a;
     float width=0.61+1.04*u_p.y;
     float light=lancetLight(x,vec2(1.337,0.071),rake,width,t+1.87)*(0.69+0.251*a);
@@ -136,9 +141,10 @@ export const NIGHT_NAVE = WAX + AISLE + FINE_DUST + glsl`
     float aspect=u_resolution.x/u_resolution.y;
     float scale=1.014+0.16*smoothstep(2.0,4.98,aspect);
     vec2 p=camera(fn,vec2(0.5,0.5),vec2(839,474),scale);
-    float aa=plateFootprint(scale);
-    vec3 plate=apse(p,aa,true);
-    float t=TAU*drift(),phase=t+u_seed.w*0.173;
+    float aa=detailFootprint(scale);
+    float pixel=plateFootprint(scale);
+    vec3 plate=apse(p,pixel,true);
+    float t=u_theta,phase=t+u_seed.w*0.173;
     vec3 warm=mix(vec3(1.0,0.535,0.168),gel(u_pal[3]),0.19);
     vec3 blue=mix(vec3(0.22,0.482,1.0),gel(u_pal[1]),0.31);
     float window=smoothstep(0.003,0.033,plate.b-plate.r);
@@ -167,7 +173,7 @@ export const NIGHT_NAVE = WAX + AISLE + FINE_DUST + glsl`
           // fragment, so the clean plate never catches the original flame.
           vec2 edge=vec2(0.247*h,0.0);
           vec2 row=vec2(BASE[i].x,p.y);
-          vec3 surround=mix(negativeAt(row-edge,aa),negativeAt(row+edge,aa),
+          vec3 surround=mix(negativeAt(row-edge,pixel),negativeAt(row+edge,pixel),
                             smoothstep(-edge.x,edge.x,delta.x));
           plate=mix(plate,surround,strip);
         }
@@ -192,14 +198,14 @@ export const NIGHT_NAVE = WAX + AISLE + FINE_DUST + glsl`
   }
 `;
 
-export const CLOISTER = STILL_LIFE + glsl`
+export const CLOISTER = STILL_LIFE + LIGHT_MOTION + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     float aspect=u_resolution.x/u_resolution.y;
     float tilt=385.0*(u_p.y-0.26);
     float scale=1.002+0.611*(u_p.x-0.38)+0.148*smoothstep(2.05,4.72,aspect);
     scale+=(1.0-smoothstep(1.0,1.17,scale))*abs(tilt)*0.00244;
     vec2 p=camera(fn,vec2(0.50),vec2(824,470.5),scale);
-    float aa=plateFootprint(scale);
+    float pixel=plateFootprint(scale);
     // A small extra crop leaves room to tilt the camera up or down even
     // at the widest spacing. Both edges stay on real stone.
     float travel=470.5*(1.0-1.0/scale);
@@ -210,13 +216,16 @@ export const CLOISTER = STILL_LIFE + glsl`
     const float pitch=568.0;
     vec2 q=p;
     if(outer>0.0) q.x=534.5+mod(p.x<0.0?p.x:p.x-1672.0,pitch);
-    vec3 plate=negativeAt(q,aa);
+    vec3 plate=negativeAt(q,pixel);
     if(outer>0.0 && outer<22.0) {
       vec2 edge=vec2(p.x<0.0?0.5:1671.5,p.y);
-      plate=mix(negativeAt(edge,aa+outer*0.71),plate,smoothstep(0.0,22.0,outer));
+      plate=mix(negativeAt(edge,pixel+outer*0.71),plate,smoothstep(0.0,22.0,outer));
     }
     vec2 x=p/941.0;
-    float t=TAU*drift()+u_seed.y*0.18;
+    float start=u_seed.y*0.18;
+    float phase=lightPhase();
+    float span=lightTravel(1.0);
+    float breeze=swingAt(start,phase,span);
     vec2 wind=texture(u_lightField,fn).rg-0.5;
     // Sky, lake and hills all carry cool skylight. The dry stone is warm.
     float outside=smoothstep(0.003,0.027,plate.b-plate.r*0.84)
@@ -230,7 +239,7 @@ export const CLOISTER = STILL_LIFE + glsl`
       if(p.x>1672.0) ridgeX=1672.0-ridgeX;
       float height=0.217*min(880.0,outer)+11.0*sin(0.009*outer);
       float ridgeY=q.y+(167.0+height)*max(0.0,1.0-q.y/611.0);
-      vec3 tree=negativeAt(vec2(ridgeX,ridgeY),aa);
+      vec3 tree=negativeAt(vec2(ridgeX,ridgeY),pixel);
       float mist=bell((ridgeY-483.0)*0.009);
       tree+=vec3(0.015,0.019,0.032)*mist*(0.61+wind.x);
       // The red band of sunset is still sky. Classify the upper arch
@@ -240,12 +249,12 @@ export const CLOISTER = STILL_LIFE + glsl`
       plate=mix(plate,tree,outside*smoothstep(0.0,14.0,outer));
     }
     float shore=smoothstep(0.382,0.486,x.y);
-    float lowCloud=bell((x.y-0.51-0.071*wind.x+0.039*sin(t+0.37*x.x))*9.8);
+    float lowCloud=bell((x.y-0.51-0.071*wind.x+0.039*swingAt(start+0.37*x.x,phase,span))*9.8);
     float cloud=exp2(-2.33*wind.x-0.81*wind.y);
     float mist=smoothstep(-0.115,0.213,wind.y+0.53*wind.x)*lowCloud;
     float side=smoothstep(0.0,1041.0,outer);
-    float opening=bell((x.x-1.47+0.38*sin(t))*1.84);
-    float sunlight=(0.46+0.38*cos(t+0.26*x.x)+0.24*opening)*u_p.z;
+    float opening=bell((x.x-1.47+0.38*breeze)*1.84);
+    float sunlight=(0.46+0.38*swingAt(start+0.26*x.x+0.5*PI,phase,span)+0.24*opening)*u_p.z;
     vec3 warm=mix(vec3(1.0,0.428,0.173),gel(u_pal[3]),0.28);
     vec3 dawn=mix(vec3(0.431,0.534,0.77),gel(u_pal[1]),0.32);
     vec3 c=roomLight(plate,0.47);
@@ -254,10 +263,10 @@ export const CLOISTER = STILL_LIFE + glsl`
     c+=outside*(dawn*mist*(0.064+0.115*shore)+warm*sunlight*horizon*(0.075+0.18*opening));
     // Cloud shadows crossing the water break up the narrow sun track.
     float water=smoothstep(438.0,451.0,p.y)*(1.0-smoothstep(496.0,532.0,p.y));
-    float glints=brush(vec2(x.x*68.0,x.y*517.0)+u_seed.wx+1.08*orbit(t));
+    float glints=brush(vec2(x.x*68.0,x.y*517.0)+u_seed.wx+1.08*(orbit(start)+span*(orbit(start+phase)-orbit(start))));
     float lake=water*bell((x.x-0.925)*7.23)*smoothstep(0.067,0.127,plate.b);
     c+=warm*lake*sunlight*smoothstep(0.36,0.99,glints)*0.083;
-    float floorLight=bell((x.x+1.97*x.y-2.77+0.56*sin(t))*2.07);
+    float floorLight=bell((x.x+1.97*x.y-2.77+0.56*breeze)*2.07);
     c+=plate*warm*smoothstep(0.79,0.901,x.y)*(0.21+1.71*floorLight)*u_p.z;
     c*=mix(1.0,0.29+0.114*cos(x.x),side);
     return c/(1.0+luma709(c)*4.42);

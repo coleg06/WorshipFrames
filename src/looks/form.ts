@@ -100,5 +100,5 @@ export const FORM_LOOKS: readonly LookManifest[] = [
     fragmentSource: MORNING_NAVE, lightSource: WINDOW_AIR,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['architectural', 'columns', 'ultrawide', 'warm'],
-  }, 'abbey', 'architecture'),
+  }, 'abbey', 'architecture', 4),
 ];

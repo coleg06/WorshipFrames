@@ -286,6 +286,13 @@ own license and terms. Future revisions never narrow rights already granted.
 Engine source code is licensed under Apache-2.0. Trademarks are reserved.
 https://worshipframes.com/license/output-v1`;
 
+// Revisions with the same local material and disclosure before the
+// 0.12 relight. Earlier, entirely procedural versions keep their receipts.
+const priorMaterialRevision = new Map<number, number>([
+  [12, 3], [33, 3], [50, 3], [110, 4], [199, 4], [211, 3],
+  [215, 4], [221, 3], [223, 4], [292, 3],
+]);
+
 export async function buildRightsReceiptText(
   recipe: RecipeV1,
   filename: string,
@@ -302,9 +309,10 @@ export async function buildRightsReceiptText(
   const safeCode = sanitizeReceiptField(recipe.shareCode ?? '', '');
   const safeCodec = sanitizeReceiptField(o.codec, 'unknown');
   const safeContainer = sanitizeReceiptField(o.container, 'unknown').toUpperCase();
-  // A historical recipe can name an earlier, entirely procedural revision.
-  // Only describe the matching built-in source, never caller-supplied text.
-  const source = LOOKS.find(l => l.id === d.look.id && l.slug === d.look.slug && l.version === d.look.version);
+  // Only describe a known built-in source, never caller-supplied text.
+  const prior = priorMaterialRevision.get(d.look.id);
+  const source = LOOKS.find(l => l.id === d.look.id && l.slug === d.look.slug &&
+    (l.version === d.look.version || (prior !== undefined && prior === d.look.version)));
   const material = mode === 'look' && source?.material ? `Material     ${source.provenance.notes}\n` : '';
   const stillFrame = o.container === 'png' && d.motion.speed !== 0 && uint(o.frameIndex, o.frames - 1) && o.frameIndex > 0 ? ` · frame ${o.frameIndex}` : '';
   return `WORSHIP FRAMES RIGHTS RECEIPT                                      receipt v1

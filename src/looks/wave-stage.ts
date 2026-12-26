@@ -1,80 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { GARDEN, QUARRIES } from './quarries.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
-import { LENS } from './lens.js';
+import { HOUSE_AIR, SANCTUARY } from './house-lights.js';
+import { RUBY_VIGIL } from './votive.js';
 import { STARS } from './cosmos.js';
+import { LAKE_WEATHER, REED_BANK } from './lakes.js';
+import { stillLife } from './still-life.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
-
-// 13 - Sanctuary Beams. Ceiling light caught by slow, large-scale dust.
-const SANCTUARY_BEAMS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 m=reach()*orbit(t);
-    float a=u_resolution.x/u_resolution.y;
-    float air=stream(p*vec2(3.16,5.04)+u_seed.xy+0.19*m,vec2(1.55,0.29),u_phase*u_osc+0.16);
-    float fog=exp2(1.43*air);
-    vec3 cool=gel(u_pal[1]),warm=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=u_pal[0]+cool*(0.013+0.031*fog);
-    float h=0.65-p.y;
-    float field=0.0;
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      float x=p.x-a*(k-2.0)*0.19;
-      float sway=sin(t+0.43*k+u_seed.z)*radians(u_p.z);
-      float center=(2.0-k)*0.155+sway*2.13;
-      float u=x/h-center;
-      float width=(0.102+0.058*sin(2.53*k))*u_p.x;
-      float wash=bell(u/(2.6*width+0.08));
-      float keyRay=bell(u/(width+0.025));
-      float flutes=brush(vec2(17.2*u+0.083*m.x,u_seed.w+k));
-      float rays=exp2(1.84*flutes+0.63*brush(vec2(47.5*u+0.34*m.x,k)));
-      float beam=(0.19*wash+0.46*keyRay)*rays*fog*exp(-2.74*h);
-      float lamp=spot(vec2(x-0.17*center,h-0.083)*vec2(11.4,9.1));
-      c+=mix(warm,key,0.46+0.27*cos(k))*u_p.y*beam;
-      c+=key*lamp*(0.21+1.4*keyRay);
-      field+=beam;
-    }
-    c+=stars(p-0.06*m,23.6,6.02,t,0.52*u_complexity,0.83,key)*(0.1+3.29*field);
-    return exposeLight(c*(0.49+0.78*smoothstep(-0.22,0.48,p.y)),fn);
-  }
-`;
-
-// 14 - Candlelight Motes. Defocused embers with flat, invisible lifetime joins.
-const CANDLELIGHT_MOTES_SOURCE = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    vec3 ember=gel(u_pal[2]),key=gel(u_pal[3]);
-    float air=stream(p*vec2(4.25,2.04)+u_seed.xz,vec2(-0.27,1.37),drift()+0.17);
-    vec3 c=u_pal[0]+gel(u_pal[1])*(0.026+0.057*exp2(2.71*air));
-    float flicker=brush(vec2(5.61*p.x+0.143*m.x,0.27*sin(2.0*t)+u_seed.z));
-    float skirt=exp(-3.48*(p.y+0.5));
-    c+=ember*skirt*exp2(1.48*air+flicker)*u_p.z;
-    for(int i=0;i<7;i++){
-      float k=float(i),z=k/6.0;
-      float pitch=16.8*exp(-2.46*z);
-      vec2 cell=p*pitch+u_seed.yz+6.72*k;
-      cell.x+=0.16*sin(4.17*p.y+t+0.51*k)+0.14*m.x;
-      cell.y-=drift()*(4.0-floor(2.2*z));
-      cell.y+=hash12(vec2(floor(cell.x),u_seed.x));
-      vec2 h=hash22(vec2(floor(cell.x),mod(floor(cell.y),4.0-floor(2.2*z)))+k);
-      vec2 v=fract(cell)-0.5-0.41*(h-0.5);
-      float radius=(0.046+0.067*z*z)*(0.75+0.79*h.y)*u_p.y;
-      float blur=0.16+0.27*z;
-      float level=pupil(v/radius,fn-0.5,blur)+0.36*spot(v/(radius*1.52));
-      float fade=1.0-smoothstep(0.18,0.27,length(v));
-      float pick=smoothstep(0.96,1.17,h.x+u_p.x*(0.42+0.78*u_complexity));
-      vec3 hue=mix(ember,key,h.y);
-      c+=level*fade*pick*hue*u_p.z*(1.32-z)*(0.64+0.33*sin(t+11.97*h.x));
-    }
-    return exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
 
 // 15 - Velvet Dusk. Three broad cloud veils above a quiet, dark stage floor.
 const VELVET_DUSK_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
@@ -153,41 +89,6 @@ const RISING_MIST_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
   }
 `;
 
-// 18 - Still Waters. Long swells, dark water, and a distant reflected sky.
-const STILL_WATERS_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float y=p.y-u_p.z;
-    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    float blue=bell((p.x-0.48+0.089*m.x)*1.37);
-    vec3 dark=gel(u_pal[1]),pool=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec2 st=p*vec2(2.76,14.61)+u_seed.xy;
-    float cloud=stream(st,vec2(2.11,0.21),drift()+0.173);
-    float sky=exp2(1.58*cloud);
-    vec3 c=dark*(0.025+0.074*sky)+pool*(0.018+0.139*sky*blue);
-    c+=key*exp(-abs(y)*12.7)*(0.079+0.82*blue);
-    if(y<0.0){
-      float z=-y;
-      vec2 water=vec2(p.x/(z+0.29),0.41/(z+0.21))*0.26/u_p.y;
-      vec2 q=water*vec2(0.84,12.12)+u_seed.wz;
-      float swell=brush(q+0.92*m+0.61*orbit(t));
-      float ripple=brush(q*vec2(2.31,3.21)+swell+1.14*orbit(t+1.71));
-      float small=brush(q*vec2(6.5,8.3)+0.61*orbit(2.0*t));
-      float grad=(swell+0.49*ripple+0.26*small*(0.55+u_complexity))*smoothstep(0.0,0.25,z);
-      float sheen=exp2(1.92*grad);
-      float reflection=bell((p.x-0.38+0.36*grad+0.089*m.x)*3.43);
-      float line=bell((grad-0.32+0.21*y)*12.42)*reflection;
-      c=dark*(0.017+0.029*sheen)+pool*(0.01+0.139*sheen*blue)*exp(-1.82*z);
-      c+=key*(reflection*0.24*sheen+line*0.92)*exp(-3.6*z)*u_p.x;
-      c+=key*(0.046+0.129*blue)*exp(-z*28.4);
-    }
-    c+=key*(0.23+blue)*bell(y*136.8)*0.33;
-    c*=diffuseKey(fn);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 // 19 - Ribbon Fold. Analytic satin normals and a grazing, directional rim.
 const RIBBON_FOLD_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
@@ -218,36 +119,6 @@ const RIBBON_FOLD_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
       c=mix(c,silk,edge);
     }
     return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-// 20 - Cathedral Glass. Organic thickness, seeded air, broad refracted light.
-const CATHEDRAL_GLASS_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 st=p/u_p.z;
-    vec2 q=st*vec2(1.94,0.91)+u_seed.xy;
-    float ripple=billow(q);
-    vec2 normal=vec2(brush(q*5.3+ripple),brush(q*7.16-ripple));
-    float bubbles=brush(st*49.7+3.7*ripple);
-    vec2 tile=turn(PI*0.25)*(st*vec2(1.26,0.74));
-    vec2 h=hash22(floor(tile)+u_seed.zw);
-    vec2 v=fract(tile)-0.5;
-    float d=0.5-max(abs(v.x),abs(v.y));
-    float px=1.0/(u_resolution.y*u_p.z);
-    vec2 lens=(0.14*normal+0.087*v+0.021*bubbles)*u_p.x;
-    vec3 c=splitRay(p+lens,0.026*normal*u_p.x);
-    vec3 tint=mix(gel(u_pal[1]),gel(u_pal[2]),h.x);
-    c=mix(c,c*tint*1.41,0.61);
-    float sheen=bell((ripple+0.42*normal.x+0.34*sin(t+p.y))*5.8);
-    c+=tint*0.043*(0.43+h.y);
-    c+=gel(u_pal[3])*sheen*u_p.y*(0.11+0.21*h.x);
-    c*=exp2(1.12*ripple+0.22*bubbles);
-    c*=0.04+0.96*smoothstep(0.005-px,0.015+px,d);
-    float rim=bell((d-0.023)/(0.005+px))*0.012/(0.012+px);
-    c+=gel(u_pal[3])*rim*(0.14+0.104*normal.x)*u_p.y;
-    return exposeLight(c*diffuseKey(fn),fn);
   }
 `;
 
@@ -354,7 +225,7 @@ const EMBER_ASH_SOURCE = STARS + LIGHT_RESPONSE + glsl`
 
 /** Twelve original stage Looks; immutable, append-only IDs 13 through 24. */
 export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     id: 13,
     slug: 'sanctuary-beams',
     name: 'Sanctuary Beams',
@@ -375,11 +246,11 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('hazeLight', 'Haze light', 0.35, 1.0, 0.7, true),
       param('sway', 'Beam sway', 0, 3, 2, false, { unit: 'deg' }),
     ],
-    fragmentSource: SANCTUARY_BEAMS_SOURCE,
+    lightSource: HOUSE_AIR, fragmentSource: SANCTUARY,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['stage', 'volumetric', 'overhead', 'lyric-friendly'],
-  },
-  {
+  }, 'cedarstage', 'architecture'),
+  stillLife({
     id: 14,
     slug: 'candlelight-motes',
     name: 'Candlelight Motes',
@@ -400,10 +271,10 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('defocus', 'Defocus', 0.8, 1.8, 1.2, true),
       param('glow', 'Ember glow', 0.25, 0.8, 0.55, false),
     ],
-    fragmentSource: CANDLELIGHT_MOTES_SOURCE,
+    fragmentSource: RUBY_VIGIL,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['christmas', 'eve', 'communion', 'bokeh', 'warm'],
-  },
+    tags: ['christmas', 'eve', 'communion', 'bokeh', 'warm', 'votive', 'chapel'],
+  }, 'rubyvigil'),
   {
     id: 15,
     slug: 'velvet-dusk',
@@ -478,7 +349,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['fog', 'stage', 'horizon', 'lyric-friendly'],
   },
-  {
+  stillLife({
     id: 18,
     slug: 'still-waters',
     name: 'Still Waters',
@@ -499,10 +370,11 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('swellScale', 'Swell scale', 0.06, 0.18, 0.11, true),
       param('horizon', 'Horizon height', 0.12, 0.24, 0.2, false),
     ],
-    fragmentSource: STILL_WATERS_SOURCE,
+    lightSource: LAKE_WEATHER,
+    fragmentSource: REED_BANK,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['baptism', 'water', 'lake', 'contemplative'],
-  },
+    tags: ['baptism', 'water', 'lake', 'contemplative', 'twilight'],
+  }, 'reedbank', 'landscape'),
   {
     id: 19,
     slug: 'ribbon-fold',
@@ -529,7 +401,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['satin', 'drapery', 'warm', 'quiet'],
   },
-  {
+  stillLife({
     id: 20,
     slug: 'cathedral-glass',
     name: 'Cathedral Glass',
@@ -550,10 +422,10 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('glassSheen', 'Glass sheen', 0.1, 0.9, 0.45, true),
       param('hammerScale', 'Hammer scale', 0.25, 0.65, 0.4, false),
     ],
-    lightSource: STUDIO_LIGHT, fragmentSource: CATHEDRAL_GLASS_SOURCE,
+    lightSource: GARDEN, fragmentSource: QUARRIES,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'architectural', 'antique', 'warm'],
-  },
+  }, 'quarries', 'architecture'),
   {
     id: 21,
     slug: 'glass-block',

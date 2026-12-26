@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
-import { TRACERY } from './tracery.js';
+import { stillLife } from './still-life.js';
+import { ROSETTE } from './enamel.js';
 import { FILIGREE } from './metalwork.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { LIGHT_RESPONSE } from './radiance.js';
@@ -193,50 +194,6 @@ const HARMONIC_BANDS_SOURCE = INLAY + glsl`
       c+=gel(u_pal[3])*wire(line,0.0017,0.81/u_resolution.y)*pulse*0.51;
     }
     return burnish(c,fn);
-  }
-`;
-
-const ROSETTE_GLASS_SOURCE = TRACERY + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 q=p-0.019*sgWind();
-    float r=length(q);
-    float a=atan(q.y,q.x+0.000017);
-    float petals=floor(u_p.x+0.5);
-    float sector=TAU/petals;
-    float theta=fract(a/sector+0.5)-0.5;
-    float tile=mod(floor(a/sector+0.5),petals);
-    vec2 ray=r*vec2(cos(theta*sector),sin(theta*sector));
-    float petal=length((ray-vec2(0.29,0))*vec2(0.54,1.0))-0.264*sin(0.5*sector);
-    float spoke=abs(theta)*sector*r;
-    float rim=abs(r-0.442);
-    float halo=abs(r-0.482);
-    float border=min(abs(petal),abs(petal-0.021));
-    float heart=abs(r-0.117);
-    float lead=min(min(rim,halo),heart);
-    float tracery=u_p.w;
-    if(r>0.117&&r<0.442){
-      lead=min(lead,border);
-      if(petal>0.021)lead=min(lead,spoke);
-    }else if(r>0.482){
-      vec2 diamond=fract(turn(0.785)*p*(5.4+1.4*u_complexity))-0.5;
-      lead=min(lead,0.155*(0.5-max(abs(diamond.x),abs(diamond.y))));
-    }else if(r<0.117){
-      lead=min(lead,abs(r-0.059-0.019*cos(petals*a)));
-    }else{
-      lead=min(lead,r*sector*(0.25-abs(abs(theta)-0.25)));
-    }
-    float id=tile*3.16+step(0.021,petal)*2.0+step(0.0,petal);
-    if(r<0.117)id=4.0;
-    if(r>0.482)id=dot(floor(turn(0.785)*p*(5.4+1.4*u_complexity)),vec2(4.29,2.49));
-    vec3 c=sgGlass(q,lead,u_p.y,id,0.38+0.46*tracery);
-    c*=0.52+0.81*u_p.z;
-    float w=bell((q.x+0.6*q.y+0.55*sin(t))*3.92);
-    c+=gel(u_pal[3])*w*exp(-abs(lead)*109.3)*u_p.z*0.26;
-    c+=sgAir(p)+sgDust(p,0.39*u_p.z);
-    float shade=0.61+0.38*w;
-    return exposeLight(c*shade,fn);
   }
 `;
 
@@ -463,7 +420,7 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: HARMONIC_BANDS_SOURCE,
     tags: ['ribbons', 'harmonic', 'bold', 'multicolor', 'sweeping', 'ultrawide'],
   },
-  {
+  stillLife({
     ...MOTION,
     id: 126,
     slug: 'rosette-glass',
@@ -477,9 +434,9 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
       param('sunlight', 'Sunlight', 0, 1, 0.5, false),
       param('tracery', 'Tracery', 0, 1, 0.6, false),
     ],
-    fragmentSource: ROSETTE_GLASS_SOURCE,
+    fragmentSource: ROSETTE,
     tags: ['stained-glass', 'rosette', 'rose-window', 'bold', 'multicolor', 'pane'],
-  },
+  }, 'enamel', 'glass'),
   {
     ...MOTION,
     id: 127,

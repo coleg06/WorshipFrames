@@ -9,9 +9,11 @@ describe('photographic materials', () => {
   const scenes = LOOKS.filter(l => l.material);
   it('registers one material per photographic Look', () => {
     expect(scenes.map(l => l.id)).toEqual([
-      12,33,50,69,70,71,72,73,74,75,76,77,78,79,81,82,83,84,110,
-      117,118,119,120,186,187,188,189,190,191,195,199,211,215,221,222,223,225,231,
-      237,238,239,273,276,277,292,295,296,297,325,326,327,336,376,380,382,
+      1,12,13,14,18,20,33,35,37,38,39,40,44,48,50,69,70,71,72,73,74,75,
+      76,77,78,79,81,82,83,84,110,117,118,119,120,126,138,141,142,143,144,145,146,147,
+      148,149,150,151,152,153,154,155,186,187,188,189,190,191,195,199,200,211,215,221,222,223,
+      225,231,237,238,239,261,272,273,276,277,282,292,295,296,297,318,325,326,327,336,376,380,
+      382,
     ]);
     expect(new Set(scenes.map(l => l.material)).size).toBe(scenes.length);
     expect(prepareMaterial(undefined)).toBeUndefined();
@@ -31,12 +33,12 @@ describe('photographic materials', () => {
     await promise;
     expect(prepareMaterial(key)).toBeUndefined();
     const { width, height, data } = readMaterial(key);
-    expect(width).toBeGreaterThanOrEqual(1500);
-    expect(width).toBeLessThanOrEqual(2048);
-    if (look.tags.includes('landscape')) {
-      // The lens, horizon and ripple simulations share this film gate.
-      expect([width, height], key).toEqual([1672, 941]);
-    }
+    // Cameras and light shafts use native material coordinates. Include
+    // the square pool window and other individually framed exceptions.
+    const sizes: Record<string, [number, number]> = {
+      rosace: [1254, 1254], solace: [1536, 1024], limestone: [1681, 935],
+    };
+    expect([width, height], key).toEqual(sizes[key] ?? [1672, 941]);
     expect(data.length).toEqual(4 * width * height);
     expect(data[3]).toBe(255);
   }, 10000);

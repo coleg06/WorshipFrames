@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
-import * as glass from './tracery.js';
+import { stillLife } from './still-life.js';
+import { HOUSE_AIR } from './house-lights.js';
+import { SIDE_AISLE } from './side-aisle.js';
+import { ROSE_WINDOW, ROSE_AIR } from './rose-window.js';
+import { ABBEY, ABBEY_AIR } from './cloister.js';
+import { GOTHIC } from './grisaille.js';
+import { LANCET_LIGHT, LANCET_BEAMS } from './triptych.js';
+import { RIBBON_AIR, RIBBON_SHAFTS } from './ribbon-wall.js';
+import { TRANSEPT_AIR, TRANSEPT_GLOW } from './crossing.js';
+import { ROSE_POOL } from './rose-pool.js';
+import { CHANCEL } from './chancel.js';
+import { TIFFANY } from './opalescent.js';
+import { FACETED } from './cut-glass.js';
+import { MOSAIC } from './leadlight.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE } from './shared.js';
 
-function opticalLook(metadata: Omit<LookManifest, 'fragmentSource' | 'provenance'>, source: string): LookManifest {
-  return Object.freeze({ ...metadata, fragmentSource: glass.TRACERY + source, provenance: BEAM_SHADER_PROVENANCE });
-}
-
 /** Stable catalog identity and saved parameter ranges; revised optical renderer. */
 export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.freeze([
-  opticalLook({
+  stillLife({
     "id": 38,
     "slug": "rose-window",
     "name": "Rose Window",
@@ -63,16 +72,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "rose",
-      "cathedral",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.ROSE),
-  opticalLook({
+    tags: ['stained-glass', 'rose', 'cathedral', 'optical', 'refracted', 'full-bleed'],
+    lightSource: ROSE_AIR, fragmentSource: ROSE_WINDOW, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'rosetransept', 'architecture'),
+  stillLife({
     "id": 141,
     "slug": "lancet-sunbeams",
     "name": "Lancet Sunbeams",
@@ -127,20 +130,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "lancet",
-      "god-rays",
-      "dust",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.LANCET),
-  opticalLook({
+    tags: ['stained-glass', 'cathedral', 'multicolor', 'sacred-light', 'lancet', 'god-rays', 'dust', 'optical', 'refracted', 'full-bleed'],
+    lightSource: LANCET_LIGHT, fragmentSource: LANCET_BEAMS, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'triptych', 'architecture'),
+  stillLife({
     "id": 142,
     "slug": "rose-caustics",
     "name": "Rose Caustics",
@@ -194,19 +187,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "rose-window",
-      "caustics",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.CAUSTICS),
-  opticalLook({
+    tags: ['stained-glass', 'cathedral', 'multicolor', 'sacred-light', 'rose-window', 'caustics', 'optical', 'refracted', 'full-bleed', 'reflection'],
+    fragmentSource: ROSE_POOL, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'rosace', 'water'),
+  stillLife({
     "id": 143,
     "slug": "clerestory-shafts",
     "name": "Clerestory Shafts",
@@ -261,20 +245,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "clerestory",
-      "beams",
-      "dust",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.CLERESTORY),
-  opticalLook({
+    tags: ['stained-glass', 'cathedral', 'multicolor', 'sacred-light', 'clerestory', 'beams', 'dust', 'optical', 'refracted', 'full-bleed'],
+    lightSource: RIBBON_AIR, fragmentSource: RIBBON_SHAFTS, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'ribbonwall', 'architecture'),
+  stillLife({
     "id": 144,
     "slug": "tiffany-ribbon-glass",
     "name": "Tiffany Ribbon Glass",
@@ -328,20 +302,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "art-nouveau",
-      "ribbon",
-      "opalescent",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.TIFFANY),
-  opticalLook({
+    tags: ['stained-glass', 'ribbon', 'multicolor', 'opal', 'full-bleed'],
+    fragmentSource: TIFFANY, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'opalescent', 'glass'),
+  stillLife({
     "id": 145,
     "slug": "transept-glow",
     "name": "Transept Glow",
@@ -395,20 +359,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "transept",
-      "vault",
-      "warm-cool",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.TRANSEPT),
-  opticalLook({
+    tags: ['stained-glass', 'cathedral', 'multicolor', 'sacred-light', 'transept', 'vault', 'warm-cool', 'optical', 'refracted', 'full-bleed'],
+    lightSource: TRANSEPT_AIR, fragmentSource: TRANSEPT_GLOW, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'crossing', 'architecture'),
+  stillLife({
     "id": 146,
     "slug": "faceted-medallion",
     "name": "Faceted Medallion",
@@ -462,20 +416,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "medallion",
-      "facets",
-      "bevel",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.FACETED),
-  opticalLook({
+    tags: ['stained-glass', 'medallion', 'multicolor', 'crystal', 'full-bleed'],
+    fragmentSource: FACETED, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'medallion', 'glass'),
+  stillLife({
     "id": 147,
     "slug": "abbey-window-drift",
     "name": "Abbey Window Drift",
@@ -529,19 +473,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "abbey",
-      "clouds",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.ABBEY),
-  opticalLook({
+    tags: ['stained-glass', 'cathedral', 'abbey', 'sacred-light', 'reflections', 'sunlight', 'optical', 'full-bleed'],
+    lightSource: ABBEY_AIR, fragmentSource: ABBEY, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'cloister', 'architecture'),
+  stillLife({
     "id": 148,
     "slug": "chancel-prism-arch",
     "name": "Chancel Prism Arch",
@@ -595,20 +530,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "arch",
-      "prism",
-      "tracery",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.CHANCEL),
-  opticalLook({
+    tags: ['stained-glass', 'cathedral', 'multicolor', 'sacred-light', 'prism', 'full-bleed'],
+    fragmentSource: CHANCEL, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'chancel', 'architecture'),
+  stillLife({
     "id": 149,
     "slug": "leadlight-mosaic",
     "name": "Leadlight Mosaic",
@@ -661,19 +586,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "mosaic",
-      "leadlight",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.MOSAIC),
-  opticalLook({
+    tags: ['stained-glass', 'olive', 'leadlight', 'multicolor', 'mosaic', 'full-bleed'],
+    fragmentSource: MOSAIC, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'leadlight', 'glass'),
+  stillLife({
     "id": 150,
     "slug": "nave-dust-shafts",
     "name": "Nave Dust Shafts",
@@ -727,20 +643,10 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "nave",
-      "shafts",
-      "dust",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.NAVE),
-  opticalLook({
+    tags: ['stained-glass', 'cathedral', 'sacred-light', 'nave', 'shafts', 'dust', 'optical', 'full-bleed'],
+    lightSource: HOUSE_AIR, fragmentSource: SIDE_AISLE, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'twilightaisle', 'architecture'),
+  stillLife({
     "id": 151,
     "slug": "gothic-tracery-sweep",
     "name": "Gothic Tracery Sweep",
@@ -794,15 +700,7 @@ export const WAVE_REBUILD_STAINED_GLASS_LOOKS: readonly LookManifest[] = Object.
         "primary": false
       }
     ],
-    "tags": [
-      "stained-glass",
-      "cathedral",
-      "multicolor",
-      "sacred-light",
-      "tracery",
-      "optical",
-      "refracted",
-      "full-bleed"
-    ]
-  }, glass.GOTHIC),
+    tags: ['stained-glass', 'cathedral', 'tracery', 'gothic', 'sacred-light', 'optical', 'full-bleed'],
+    fragmentSource: GOTHIC, provenance: BEAM_SHADER_PROVENANCE,
+  }, 'grisaille', 'architecture'),
 ]);

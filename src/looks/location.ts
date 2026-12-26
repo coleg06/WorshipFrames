@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { FILM_PIXEL } from './film-gate.js';
 import { RADIANCE } from './radiance.js';
 import { glsl } from './shared.js';
 
@@ -11,12 +12,7 @@ export const LOCATION = RADIANCE + glsl`
     float ratio=u_resolution.x/(gate*u_resolution.y);
     return axis+(fn-0.5)*vec2(ratio,-1.0)/aperture;
   }
-  // The plate has its own mip pyramid. Cover the wider of the
-  // output and preview pixel footprints before final camera filtering.
-  // Reserve the more conservative opticalPixel for synthetic detail.
-  float filmPixel() {
-    return max(1.0/u_resolution.y,(1.0+0.097*u_cameraSafe)/u_outputRes.y);
-  }
+` + FILM_PIXEL + glsl`
   vec3 landscapeAt(vec2 q,float footprint) {
     return textureLod(u_material,q,log2(max(1.0,footprint))).rgb;
   }

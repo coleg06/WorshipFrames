@@ -228,7 +228,11 @@ describe('Frame Code and canonical recipes',()=>{
     const recipe = buildRecipeV1({ design, output, look, finish, palette });
     expect(await buildRightsReceiptText(recipe, 'current.mp4')).toContain('AI-assisted');
     const previous = { ...recipe, design: { ...recipe.design, look: { ...recipe.design.look, version: look.version - 1 } } };
-    expect(await buildRightsReceiptText(previous, 'previous.mp4')).not.toContain('AI-assisted');
+    expect(await buildRightsReceiptText(previous, 'previous.mp4')).toContain('AI-assisted');
+    const original = { ...recipe, design: { ...recipe.design, look: { ...recipe.design.look, version: 2 } } };
+    expect(await buildRightsReceiptText(original, 'original.mp4')).not.toContain('AI-assisted');
+    const other = { ...previous, design: { ...previous.design, look: { ...previous.design.look, slug: 'unrelated' } } };
+    expect(await buildRightsReceiptText(other, 'other.mp4')).not.toContain('AI-assisted');
   });
   it('hashes exactly the downloaded recipe bytes and states persistent output rights',async()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette,createdAt:'2026-12-10T23:41:07Z'}),json=canonicalRecipeJson(recipe);const text=await buildRightsReceiptText(recipe,'test.mp4',json);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json))),b=>b.toString(16).padStart(2,'0')).join('');for(const expected of ['WORSHIP FRAMES RIGHTS RECEIPT','Apache-2.0','CC0-1.0','worshipframes-output-grant-1.0','locally in your browser. Nothing was uploaded.','No credit required.','Worship Frames Output Grant v1.0','non-exclusive, no-charge, royalty-free, irrevocable license','sublicense, and distribute your rendered output','Future revisions never narrow rights already granted.',`sha256:${digest}`,'600 frames','test.recipe.json'])expect(text).toContain(expected);});
   it('strips Unicode line breaks, bidi controls, and ASCII controls from receipt fields', async () => {
@@ -486,14 +490,14 @@ describe('accelerated MP4 exports', () => {
 
 describe('catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.11.0');
+    expect(ENGINE_VERSION).toBe('0.12.0');
     expect(LOOKS.map(l => l.id)).toEqual([
       ...Array.from({ length: 336 }, (_, i) => i + 1),
       ...Array.from({ length: 16 }, (_, i) => i + 371),
     ]);
     expect(getLookById(337)).toBeUndefined();
     for (const look of LOOKS) expect(getLookById(look.id)).toBe(look);
-    expect(CURATED_LOOKS.length).toBe(250);
+    expect(CURATED_LOOKS.length).toBe(255);
     expect(LOOKS.filter(look => look.material && look.archived)).toEqual([]);
     expect(CURATED_LOOKS.every(l => !l.archived)).toBe(true);
     expect(CURATED_LOOKS.filter(l => l.featured).length).toBe(98);
@@ -521,13 +525,16 @@ describe('catalog and portable complexity', () => {
   it('pins Look, Finish and preset revisions and the existing Arena controls', () => {
     const v1 = new Set([371,372,373,374,375,377,378,379,381,383,384,385,386]);
     const v3 = new Set([
-      3,6,7,10,12,33,38,50,69,70,71,72,73,74,75,76,77,78,79,81,82,83,84,103,
-      107,111,112,114,115,141,142,143,144,145,146,147,148,149,150,151,191,193,195,196,197,198,200,211,
-      221,222,224,225,226,231,238,239,251,253,258,272,273,276,277,278,279,280,282,292,295,296,297,299,
-      300,301,302,303,305,306,307,308,309,310,312,313,315,317,318,320,322,332,333,335,
+      1,3,6,7,10,13,14,18,20,35,37,39,40,44,48,69,70,71,72,73,74,75,76,
+      77,78,79,81,82,83,84,103,107,111,112,114,115,116,126,138,152,153,154,155,191,193,195,
+      196,197,198,222,224,225,226,231,238,239,251,253,258,261,273,276,277,278,279,280,295,296,297,
+      299,300,301,302,303,305,306,307,308,309,310,312,313,315,317,320,322,332,333,335,
     ]);
-    const v4 = new Set([110,120,187,199,215,223,237,327,329,334,336]);
-    const v5 = new Set([117,118,119,186,188,189,190,326]);
+    const v4 = new Set([
+      12,33,38,50,120,141,142,143,144,145,146,147,148,149,150,151,187,200,211,221,237,272,282,
+      292,318,327,329,334,336,
+    ]);
+    const v5 = new Set([110,117,118,119,186,188,189,190,199,215,223,326]);
     for (const { id, version } of LOOKS) {
       expect(version, String(id)).toBe(
         id === 325 ? 6 : v5.has(id) ? 5 : v4.has(id) ? 4 : v3.has(id) ? 3 : v1.has(id) ? 1 : 2,
@@ -535,10 +542,13 @@ describe('catalog and portable complexity', () => {
     }
     expect(FINISHES.map(f => f.version)).toEqual([1,1,1,2,1,1,2,2,1,1]);
     expect(getLookById(329)!.params.map(p => p.key)).toEqual(['sweep','beamWidth','hazeDensity','washGlow']);
-    const third = [12,33,34,103,211,215,221,223,238,273,276,292,301,302,303,305,307,308,309,310,313,322,332];
-    const fourth = [117,118,119,186,188,189,190,318,327,329];
+    const third = [1,13,14,18,34,35,38,103,126,141,142,144,148,151,200,238,261,273,276,301,302,303,305,307,308,309,310,313,322,332];
+    const fourth = [12,33,117,118,119,186,188,189,190,211,215,221,223,292,327,329];
+    const fifth = [318];
     for (const p of CURATED_PRESETS.slice(0, 116)) {
-      expect(p.revision, p.recipeId).toBe(fourth.includes(p.lookId) ? 4 : third.includes(p.lookId) ? 3 : 2);
+      expect(p.revision, p.recipeId).toBe(
+        fifth.includes(p.lookId) ? 5 : fourth.includes(p.lookId) ? 4 : third.includes(p.lookId) ? 3 : 2,
+      );
     }
   });
 

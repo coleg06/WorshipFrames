@@ -30,12 +30,12 @@ const LAKE = LOCATION + SHALLOWS + glsl`
     float edge;
   };
   Coast waterAt(vec2 q,float lip,float aa,float rise,float pitch,float roughness,
-                float speed,float blend,float worldScale) {
+                float speed,float blend,float worldScale,bool fullPeriod) {
     float water=smoothstep(-1.66*aa,2.67*aa+blend,q.y-lip);
     float size=941.0*aa;
     Coast s=Coast(q,size,water,1.0,0.0,0.0,q.y-lip);
     if(water>0.0){
-      MirrorRay ray=poolRay(vec2(q.x,max(q.y,lip)),lip,rise,pitch,roughness,speed,1.0,worldScale);
+      MirrorRay ray=poolRay(vec2(q.x,max(q.y,lip)),lip,rise,pitch,roughness,speed,1.0,worldScale,fullPeriod);
       s.samplePoint=ray.hit;
       s.reflectance=ray.fresnel;
       s.crest=ray.foam;
@@ -63,7 +63,7 @@ const LAKE = LOCATION + SHALLOWS + glsl`
     float rock=brush(vec2(39.61*q.x,2.33))+0.36*brush(vec2(122.48*q.x,0.851));
     float edge=0.5+0.49*brush(vec2(10.7*q.x,4.13));
     float lip=bank-0.0041+0.0019*rock-rubble*max(0.0,edge-0.21*rock);
-    return waterAt(q,lip,aa,rise,pitch,roughness,speed,0.21*rubble,1.0);
+    return waterAt(q,lip,aa,rise,pitch,roughness,speed,0.21*rubble,1.0,false);
   }
   // Low cloud, cold air descending a slope and warm air lifting from
   // the water travel at different rates, in the bank's world space.
@@ -188,7 +188,7 @@ export const ICE_WALL = LAKE + glsl`
     float bank=calvingFront(view.x);
     float rise=bank-0.542;
     Coast s=waterAt(view,bank,filmPixel()/lens,rise,8.53,
-      0.066+0.816*u_p.y,0.857,0.00117,0.126/rise);
+      0.066+0.816*u_p.y,0.857,0.00117,0.126/rise,false);
     vec2 q=s.samplePoint;
     vec3 plate=landscapeAt(q,s.footprint);
     vec3 field=weather(q,bank);
@@ -301,5 +301,71 @@ export const MOONLIT_LOCH = LAKE + glsl`
       c+=silver*cloud*s.fetch*alignment*(0.047+0.96*flecks*flecks);
     }
     return c*mix(0.81,1.0,smoothstep(0.6,1.45,aspect));
+  }
+`;
+
+// The near reeds meet the pond in front of the distant alder grove.
+// Intersect the wave plane at each depth. Reflect only the scene above
+// the relevant waterline, including the same light travelling through fog.
+export const REED_BANK = LAKE + glsl`
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float aspect=u_resolution.x/u_resolution.y;
+    float farBank=460.0/941.0;
+    float lift=0.2-u_p.z;
+    float zoom=coverage(aspect)*(1.011+2.06*abs(lift));
+    float halfWidth=0.5*aspect/(gate*zoom);
+    float aim=clamp(0.749,halfWidth,1.0-halfWidth);
+    vec2 q=filmGate(fn,zoom,vec2(aim,farBank+(0.5-farBank-lift)/zoom));
+    float aa=filmPixel()/zoom;
+    float lip=4.73*brush(vec2(39.0*q.x,7.19))+2.21*brush(vec2(207.0*q.x,9.17));
+    float contact=(513.0-65.5*q.x+lip)/941.0;
+    float swell=(u_p.y-0.06)/0.12;
+    float pitch=19.61-13.07*swell;
+    Coast s=waterAt(q,farBank,aa,0.083,pitch,0.188+0.143*swell,0.461,0.0021,1.0,true);
+    vec2 hit=s.samplePoint;
+    float reed=0.0;
+    vec3 stalk=vec3(0.0);
+    if(q.x<0.3){
+      // The same reflected ray meets the rushes partway to the shore.
+      // Below their waterline, this is the ratio of the two ray lengths.
+      float fraction=clamp((q.y-contact)/max(0.0001,q.y-farBank),0.0,1.0);
+      vec2 nearHit=mix(q,hit,fraction);
+      stalk=landscapeAt(nearHit,mix(aa*941.0,s.footprint,fraction));
+      float shadow=1.0-smoothstep(0.0071,0.0391,stalk.b+0.16*stalk.g);
+      reed=shadow*(1.0-smoothstep(0.218,0.249,nearHit.x))*smoothstep(farBank-0.257,farBank-0.063,q.y);
+      // Reconstruct the open bank visible through gaps between stalks.
+      float delta=max(0.0,0.254-hit.x);
+      hit.x+=delta*(1.0+0.59*smoothstep(0.0,0.114,delta))*s.water;
+    }
+    vec3 plate=landscapeAt(hit,s.footprint);
+    vec3 cloud=weather(hit,farBank);
+    vec3 glow=mix(vec3(1.0,0.437,0.163),gel(u_pal[3]),0.176);
+    vec3 cool=mix(vec3(0.312,0.597,0.741),gel(u_pal[1]),0.24);
+    float warm=smoothstep(0.005,0.284,plate.r-plate.g*0.747);
+    float rim=bell((hit.x-0.944)*3.62);
+    float haze=exp2(0.789*cloud.x+0.38*cloud.y);
+    float glade=bell(8.4*(hit.y-0.355))*smoothstep(0.017,0.094,plate.b);
+    vec3 c=skylight(plate,0.228)*(0.733+0.24*haze);
+    c+=glow*warm*(0.37*plate.r+0.054)*(0.792+0.52*haze);
+    c+=cool*glade*0.019*haze;
+    c+=mix(cool,glow,rim*0.57)*cloud.z*(0.012+0.014*rim)*(1.0-0.964*reed);
+    c=highlight(c,0.466)+glow*warm*rim*0.174;
+    vec3 deep=vec3(0.0071,0.0291,0.0386);
+    // Reeds in front of the far bank are dry down to their own
+    // contact with the water. Only the reflected stems see the pond's
+    // Fresnel loss and the colour of the water below the surface.
+    float gap=0.0031+1.13*aa;
+    float wet=smoothstep(contact-gap,contact+gap,q.y);
+    vec3 leaf=skylight(stalk,0.209)*(0.799+0.128*haze);
+    // Apply the reflection to the full silhouette first. Fading it
+    // in while fading the dry stalk out exposes a hairline of the
+    // much brighter open bank at their intersection.
+    c=mix(c,leaf,reed);
+    float shade=1.0-0.59*reed*bell((q.y-contact)/0.031);
+    c=transmission(s,c,deep*shade,0.36+0.784*u_p.x);
+    float glints=smoothstep(0.663,1.24,s.crest);
+    c+=glow*s.water*s.fetch*rim*warm*(0.032+0.32*glints);
+    c=mix(c,leaf,reed*(1.0-wet));
+    return c*mix(0.714,1.0,smoothstep(0.61,1.43,aspect));
   }
 `;

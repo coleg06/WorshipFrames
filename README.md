@@ -17,9 +17,25 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.12.0 and light in the sanctuary
+
+This release revises 45 Looks. The Photographic collection grows from
+55 to 89, including stained glass, church interiors, candles, weather,
+and water. Lancet Shadows and the four Looks from Amber Apse Rays to
+Cathedral Kaleidoscope return to the Studio collection.
+
+Light through the windows follows the openings in each scene. A faster
+candle draft varies throughout the loop, and short loops adjust the
+travel of light between reflections. Camera Safe filters the small
+moving details separately from the underlying photographic texture.
+
+The 23 affected Sunday presets have new revisions. Existing Frame
+Codes keep the same controls, palettes and finishes. Archive the
+original video or engine version when you need its exact appearance.
+
 ## Version 0.11.0 and landscapes
 
-The Photographic collection now covers 55 Looks. The 46 new treatments
+The Photographic collection grew to 55 Looks. The 46 new treatments
 include mountain lakes, breaking surf, forests, winter lanterns and the
 night sky. Each scene pairs a local, AI-assisted material with a shader
 for that setting. For example, Tide Pool Ripples traces light and the
@@ -160,7 +176,7 @@ and export of textured designs.
 
 `LOOKS`, `PALETTES`, and `FINISHES` contain 352 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 250 Looks selected for the Studio.
+categories. `CURATED_LOOKS` contains the 255 Looks selected for the Studio.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.
@@ -236,5 +252,7 @@ can take tens of minutes. Independent raw-frame and decoded-MP4 workers run
 in parallel and must report identical source SHA-256 and matching Look coverage.
 The audit checks the entire catalog by default. To split the work into four
 parts, run `node tests/seam-audit.mjs --shard 1/4` and repeat with `2/4`,
-`3/4`, and `4/4`.
+`3/4`, and `4/4`. Each shard bundles the full shader catalog and embeds
+only the artwork its Looks need. Use `--serial` to run the two independent
+workers one after the other on memory-limited machines.
 `WF_AUDIT_LOOKS=1,6` and `WF_AUDIT_MP4_ONLY=1` are optional diagnostic subsets.

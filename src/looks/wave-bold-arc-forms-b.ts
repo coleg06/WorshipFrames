@@ -2,7 +2,8 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
-import { TRACERY } from './tracery.js';
+import { stillLife } from './still-life.js';
+import { ARCADE } from './arcade.js';
 import { RIGGING } from './rigging.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
@@ -278,40 +279,6 @@ const VORTEX = MATERIAL + glsl`
   }
 `;
 
-const STAINED = TRACERY + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    float pitch=1.91/(u_p.x*(0.87+0.26*u_complexity));
-    vec2 q=p-0.047*orbit(t);
-    float x=q.x/pitch;
-    float tile=floor(x+0.5);
-    vec2 v=vec2(fract(x+0.5)-0.5,q.y/pitch+0.24);
-    float arch=sgArch(v,0.47,0.43);
-    float d=abs(arch);
-    float inner=abs(sgArch(v,0.39,0.43));
-    float rib=abs(abs(v.x)-0.177);
-    float crown=abs(length(v-vec2(0,0.27))-0.174);
-    float knot=abs(length(v-vec2(0,0.27))-0.121);
-    float border=min(inner,d);
-    if(arch<0.0){
-      border=min(border,min(crown,knot));
-      if(v.y<0.27)border=min(border,rib);
-    }else{
-      float masonry=min(abs(fract(v.y*3.0+0.5)-0.5)/3.0,
-                         min(0.5-abs(v.x),abs(abs(v.x)-0.177)));
-      border=min(border,masonry);
-    }
-    float id=6.31*tile+2.71*step(0.177,abs(v.x));
-    if(arch>0.0)id+=floor(3.0*v.y);
-    else if(v.y>0.27)id=6.31*tile;
-    vec3 c=sgGlass(q,border*pitch,0.007*u_p.y,id,0.71);
-    c+=sgAir(p)+sgDust(p,0.52);
-    c+=gel(u_pal[3])*exp(-abs(crown)*18.19)*0.16;
-    return exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
 const CHEVRONS = MATERIAL + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float t=moment();
@@ -387,7 +354,7 @@ export const WAVE_BOLD_ARC_B_LOOKS: readonly LookManifest[] = Object.freeze([
   stageLook(135, 'dual-hue-stage-trusses', 'Dual-Hue Stage Trusses', TRUSS, 62, 2.8, ['truss', 'architectural']),
   stageLook(136, 'interlocking-bauhaus-curves', 'Interlocking Bauhaus Curves', BAUHAUS, 72, 3.0, ['curve', 'tile']),
   stageLook(137, 'chromatic-ribbon-vortex', 'Chromatic Ribbon Vortex', VORTEX, 68, 3.9, ['ribbon', 'spiral']),
-  stageLook(138, 'vaulted-stained-arcs', 'Vaulted Stained Arcs', STAINED, 69, 3.4, ['vault', 'stained-glass']),
+  stillLife(stageLook(138, 'vaulted-stained-arcs', 'Vaulted Stained Arcs', ARCADE, 69, 3.4, ['vault', 'stained-glass']), 'arcade', 'glass'),
   stageLook(139, 'chevron-wave-interference', 'Chevron Wave Interference', CHEVRONS, 67, 2.8, ['chevron', 'wave']),
   stageLook(140, 'parallax-light-planes', 'Parallax Light Planes', PLANES, 70, 3.0, ['parallax', 'planes']),
 ]);

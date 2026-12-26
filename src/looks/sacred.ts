@@ -2,6 +2,8 @@
 import { STILL_LIFE } from './still-life.js';
 import { RADIANCE } from './radiance.js';
 import { LENS } from './lens.js';
+import { LIGHT_MOTION } from './light-motion.js';
+import { MOVING_AIR } from './house-lights.js';
 import { glsl } from './shared.js';
 
 const SACRED = LENS + glsl`
@@ -28,7 +30,7 @@ const CROSS_CAMERA = glsl`
     return vec2(1275,456)+(fn-vec2(cx,0.511))*vec2(aspect,-1.0)*(941.0/scale);
   }
 `;
-export const STORM_LIGHT = RADIANCE + CROSS_CAMERA + glsl`
+export const STORM_LIGHT = RADIANCE + MOVING_AIR + CROSS_CAMERA + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 pos=crossPoint(fn);
     vec2 p=(pos-vec2(836,470))*vec2(1.0,-1.0)/941.0;
@@ -38,14 +40,14 @@ export const STORM_LIGHT = RADIANCE + CROSS_CAMERA + glsl`
     float altitude=max(0.39,p.y*0.84+1.03);
     vec2 v=p*vec2(2.21,6.79)/altitude+u_seed.xy;
     vec2 flow=vec2(1.90,0.119)*(0.26+0.87*u_p.y);
-    float storm=stream(v,flow,drift());
-    float veil=stream(v*vec2(3.17,2.29)+0.16*storm,flow*2.84,drift()+0.23);
-    float rift=stream(v*vec2(1.51,1.84)+vec2(0.0,0.35*veil),flow*0.92,drift()+0.51);
+    float storm=carry(v,flow,0.0);
+    float veil=carry(v*vec2(3.17,2.29)+0.16*storm,flow*2.84,0.23);
+    float rift=carry(v*vec2(1.51,1.84)+vec2(0.0,0.35*veil),flow*0.92,0.51);
     return clamp(vec3(0.5+0.25*storm,0.5+0.25*veil,0.5+0.25*rift),0.0,1.0);
   }
 `;
 
-export const GOOD_FRIDAY = STILL_LIFE + CROSS_CAMERA + glsl`
+export const GOOD_FRIDAY = STILL_LIFE + LIGHT_MOTION + CROSS_CAMERA + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     float aspect=u_resolution.x/u_resolution.y;
     float wide=smoothstep(0.68,1.67,aspect);
@@ -77,8 +79,10 @@ export const GOOD_FRIDAY = STILL_LIFE + CROSS_CAMERA + glsl`
     }
     float relief=smoothstep(0.006,0.032,dusk.b);
     float sky=weatherEdge*relief;
-    float time=TAU*drift();
-    float sun=0.79+0.23*cos(time+u_seed.z*0.147)+0.117*sin(2.0*time+u_seed.w*0.24);
+    float time=lightPhase();
+    float span=lightTravel(1.0);
+    float sun=0.79+0.23*swingAt(u_seed.z*0.147+0.5*PI,time,span)
+                  +0.117*swingAt(u_seed.w*0.24,2.0*time,span);
     float cloud=exp2(-density*(1.73+2.26*u_p.z));
     float opening=smoothstep(-0.107,0.34,0.073-density);
     float illumination=sun*u_p.w*(0.35+0.93*opening);

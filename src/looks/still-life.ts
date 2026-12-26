@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+import { FILM_PIXEL } from './film-gate.js';
 import { RADIANCE } from './radiance.js';
 import { glsl, MATERIAL_PROVENANCE } from './shared.js';
 import type { LookManifest } from '../types.js';
 
 /** Keep the original Frame Code schema, including its parameter order. */
-export function stillLife(original: LookManifest, material: string, subject = 'still-life'): LookManifest {
+export function stillLife(
+  original: LookManifest, material: string, subject = 'still-life', version = original.version + 1,
+): LookManifest {
   return {
-    ...original, material, version: original.version + 1,
+    ...original, material, version,
     provenance: MATERIAL_PROVENANCE,
     tags: [...new Set([...original.tags, 'photographic', subject])],
   };
 }
 
-export const STILL_LIFE = RADIANCE + glsl`
+export const STILL_LIFE = RADIANCE + FILM_PIXEL + glsl`
   // Source coordinates are top down, in native pixels. The camera never
   // stretches the subject or moves it relative to its light sources.
   vec2 camera(vec2 fn, vec2 screen, vec2 anchor, float scale) {
@@ -20,6 +23,9 @@ export const STILL_LIFE = RADIANCE + glsl`
     return anchor+delta*(float(textureSize(u_material,0).y)/(scale*u_resolution.y));
   }
   float plateFootprint(float scale) {
+    return float(textureSize(u_material,0).y)*filmPixel()/scale;
+  }
+  float detailFootprint(float scale) {
     return float(textureSize(u_material,0).y)*opticalPixel()/scale;
   }
   vec3 negativeAt(vec2 p, float footprint) {
@@ -106,7 +112,7 @@ export const STILL_LIFE = RADIANCE + glsl`
 export const FINE_DUST = glsl`
   // Shallow-focus dust. Each grain drifts on its own closed 3D path.
   // Conservation of area keeps subpixel grains from blinking in previews.
-  float fineDust(vec2 p,float t,float footprint) {
+  float dustAt(vec2 p,float t,float footprint,float density) {
     float dust=0.0;
     for(int i=0;i<3;i++) {
       float k=float(i);
@@ -122,9 +128,12 @@ export const FINE_DUST = glsl`
       float defocus=abs(axis.x-0.41+0.22*sin(phase));
       float area=diameter*diameter;
       float disk=area+0.005*defocus*defocus+pow(cells*footprint*0.6,2.0);
-      float intensity=smoothstep(0.924-0.25*u_complexity,0.99,axis.y);
+      float intensity=smoothstep(0.924-0.25*density,0.99,axis.y);
       dust+=intensity*area/disk*exp(-dot(uv,uv)/disk)*(0.63+0.37*sin(phase*2.0+axis.x));
     }
     return dust;
+  }
+  float fineDust(vec2 p,float t,float footprint) {
+    return dustAt(p,t,footprint,u_complexity);
   }
 `;

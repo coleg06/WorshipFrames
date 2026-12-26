@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Run: node tests/seam-audit.mjs [--shard <index>/<total>].
+// Run: node tests/seam-audit.mjs [--shard <index>/<total>] [--serial].
 // CHROME_BIN may override google-chrome.
 // Bundles CURRENT source in memory; no dist dependency, server, or disk fixtures.
 // JSON and Markdown go to stdout; progress goes to stderr. Any failed gate exits 1.
@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { build } from 'esbuild';
+import { build, stop as stopBuildService } from 'esbuild';
 
 function parseShard(value = '1/1') {
   const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
@@ -18,10 +18,40 @@ function parseShard(value = '1/1') {
   return { index, total };
 }
 
+// A full catalog contains tens of megabytes of JPEG strings. Each worker
+// would copy all of them through the build service, Node, CDP and Chrome.
+// Keep every manifest and shader, but only embed pixels used by this shard.
+// A normal full run still exercises the package's complete embedded entry.
+async function auditEntry(root, shard, onlyLooks) {
+  if (shard.total === 1 && !onlyLooks) return { entryPoints: ['src/index.ts'] };
+  const { outputFiles: [catalog] } = await build({
+    absWorkingDir: root, entryPoints: ['src/looks/index.ts'], bundle: true,
+    format: 'esm', write: false, platform: 'browser',
+  });
+  const { LOOKS } = await import('data:text/javascript;base64,' + Buffer.from(catalog.contents).toString('base64'));
+  const keys = new Set(LOOKS
+    .filter((look, index) => index % shard.total === shard.index - 1 && (!onlyLooks || onlyLooks.includes(look.id)))
+    .map(look => look.material).filter(Boolean));
+  const lines = ["import { registerMaterial } from './src/materials/index.js';"];
+  for (const key of keys) {
+    if (!/^[a-z][a-z0-9_]*$/.test(key)) throw new Error('Unexpected material name: ' + key);
+    const symbol = key.toUpperCase();
+    lines.push(`import { ${symbol} } from './src/materials/${key}.js';`,
+      `registerMaterial('${key}', ${symbol});`);
+  }
+  lines.push("export * from './src/public.js';");
+  return { stdin: { contents: lines.join('\n'), resolveDir: root, loader: 'ts' } };
+}
+
 async function runBrowserAudit(shard) {
 const root = fileURLToPath(new URL('../', import.meta.url));
-const bundle = await build({ absWorkingDir: root, entryPoints: ['src/index.ts'], bundle: true,
+const onlyLooks = process.env.WF_AUDIT_LOOKS?.split(',').map(Number) ?? null;
+const entry = await auditEntry(root, shard, onlyLooks);
+const bundle = await build({ absWorkingDir: root, ...entry, bundle: true,
   format: 'iife', globalName: 'WF', write: false, platform: 'browser' });
+// The in-memory outputs are independent of the build service. Release
+// its parsed artwork before starting a browser in each audit worker.
+await stopBuildService();
 const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', [
   '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader',
   '--enable-unsafe-swiftshader', '--remote-debugging-pipe', '--disable-background-timer-throttling',
@@ -71,7 +101,7 @@ try {
   await cdp('Runtime.enable', {}, sessionId);
   const options = {
     shard,
-    onlyLooks: process.env.WF_AUDIT_LOOKS?.split(',').map(Number) ?? null,
+    onlyLooks,
     mp4Only: process.env.WF_AUDIT_MP4_ONLY === '1',
     skipMp4: process.env.WF_AUDIT_SKIP_MP4 === '1',
   };
@@ -94,9 +124,9 @@ try {
 }
 
 // Separate raw and decoded checks use independent GPU contexts and identical
-// source bundles. Run both workers in parallel, then require complete matching
-// coverage before combining their evidence. No thresholds or samples are skipped.
-async function runParallelAudit(shard) {
+// source bundles. Memory-limited hosts can run one browser at a time.
+// Both modes require matching coverage before combining evidence.
+async function runPairedAudit(shard, serial) {
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
@@ -121,7 +151,9 @@ async function runParallelAudit(shard) {
     });
   });
   try {
-    const [raw,decoded]=await Promise.all([run('raw'),run('mp4')]);
+    const [raw,decoded] = serial
+      ? [await run('raw'), await run('mp4')]
+      : await Promise.all([run('raw'), run('mp4')]);
     const expectedLooks = Math.ceil((raw.lookCount - shard.index + 1) / shard.total);
     if (raw.sourceBundleSha256 !== decoded.sourceBundleSha256 || raw.lookCount !== decoded.lookCount ||
         raw.finishCount !== decoded.finishCount || expectedLooks < 1 ||
@@ -134,7 +166,7 @@ async function runParallelAudit(shard) {
     }
     raw.globalFailures=[...new Set([...raw.globalFailures,...decoded.globalFailures])];
     raw.diagnosticSubset=false;
-    raw.execution='parallel raw-frame and decoded-MP4 workers, matching source SHA-256';
+    raw.execution=(serial ? 'serial' : 'parallel') + ' raw-frame and decoded-MP4 workers, matching source SHA-256';
     raw.failureCount=raw.globalFailures.length+raw.looks.reduce((n,row)=>n+row.failures.length,0);
     raw.pass=raw.failureCount===0;
     printReport(raw);
@@ -165,13 +197,14 @@ function printReport(report) {
 
 const { values } = parseArgs({ options: {
   shard: { type: 'string' },
+  serial: { type: 'boolean' },
   'audit-worker': { type: 'boolean' },
 } });
 const shard = parseShard(values.shard);
 if (values['audit-worker'] || process.env.WF_AUDIT_LOOKS || process.env.WF_AUDIT_MP4_ONLY === '1' || process.env.WF_AUDIT_SKIP_MP4 === '1') {
   await runBrowserAudit(shard);
 } else {
-  await runParallelAudit(shard);
+  await runPairedAudit(shard, values.serial);
 }
 
 async function audit({ shard, onlyLooks, mp4Only, skipMp4 }) {

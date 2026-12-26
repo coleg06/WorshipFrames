@@ -102,7 +102,7 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     ['Cell scale', 'Grid tilt', 'Wave spread', 'Facet light'], ['youth', 'prism', 'geometry'], { source: PRISM_GRID, lightSource: STUDIO_LIGHT }, 2),
 
   stillLife(stage(211, 'candlelight-halo-drift', 'Candlelight Halo Drift', 'haze', 'field', 48,
-    ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1), 'solace'),
+    ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1), 'solace', 'still-life', 4),
 
   stage(212, 'incense-ribbon-plume', 'Incense Ribbon Plume', 'current', 'columns', 58,
     ['Plume curl', 'Ribbon width', 'Separation', 'Silver lining'], ['prayer', 'smoke', 'incense'], { source: INCENSE_PLUME }, 1),

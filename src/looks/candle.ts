@@ -2,7 +2,7 @@
 import { STILL_LIFE } from './still-life.js';
 import { glsl } from './shared.js';
 
-export const WAX = STILL_LIFE + glsl`
+export const WICK = STILL_LIFE + glsl`
   struct Burn {
     float lean;
     float curl;
@@ -12,9 +12,7 @@ export const WAX = STILL_LIFE + glsl`
   // A draft can reach several flames together. Each wick has its own
   // faster, phase-modulated response. Whole harmonics close at the seam,
   // including on short loops where rounding to a fixed 20 s rate aliases.
-  Burn combustion(float n, float amount) {
-    float time=TAU*drift();
-    float duration=u_loopSec*u_speed/max(u_wind,1.0);
+  Burn draft(float n, float amount, float time, float duration) {
     float s=dot(u_seed.zw,vec2(0.077,0.19))+n*2.372;
     float breeze=sin(time+0.16*u_seed.x);
     float gust=sin(time*max(1.0,floor(0.41*duration+0.5))+s+0.73*breeze);
@@ -25,6 +23,14 @@ export const WAX = STILL_LIFE + glsl`
     float curl=(0.025*sway-0.017*gust+0.012*flick)*amount;
     float heat=(0.103*gust+0.094*sway+0.051*tremor+0.024*flick)*amount;
     return Burn(tilt,curl,1.0+heat*0.39+0.027*amount*tremor,1.0+heat);
+  }
+`;
+
+export const WAX = WICK + glsl`
+  Burn combustion(float n, float amount) {
+    // One physical draft spans the entire take. Winding a short
+    // fragment several times makes every flicker repeat in lockstep.
+    return draft(n,amount,u_theta,u_loopSec*u_speed);
   }
 
   // Integrate the visible depths of a buoyant soot column, the cool fuel
@@ -93,9 +99,9 @@ export const ADVENT_RING = WAX + glsl`
     center+=0.105*smoothstep(1.85,3.36,aspect);
     float floorY=mix(0.21,0.052*scale,landscape);
     vec2 p=camera(fn,vec2(center,floorY),vec2(1193,892),scale);
-    float aa=plateFootprint(scale);
-    vec3 plate=roomAt(p,aa,vec3(0.28,0.44,0.73),WINDOW_LEFT);
-    float time=TAU*drift();
+    float aa=detailFootprint(scale);
+    vec3 plate=roomAt(p,plateFootprint(scale),vec3(0.28,0.44,0.73),WINDOW_LEFT);
+    float time=u_theta;
     float daylight=sin(time+u_seed.y*0.14)+0.29*sin(3.0*time+u_seed.x);
     vec3 c=roomLight(plate,0.32)*(0.82+0.047*daylight);
     vec3 warm=fireLight();
@@ -150,9 +156,9 @@ export const CANDLELIGHT = WAX + glsl`
     vec2 tip=vec2(1108,556);
     float lift=mix(0.253,0.346,smoothstep(1.06,1.69,aspect));
     vec2 p=camera(fn,vec2(place,lift),tip,scale);
-    float aa=plateFootprint(scale);
-    vec3 plate=roomAt(p,aa,vec3(0.28,0.34,0.56),WINDOW_LEFT);
-    vec3 wax=roomAt(p,max(aa,exp2(3.2*(1.0-u_p.z))),vec3(0.28,0.34,0.56),WINDOW_LEFT);
+    float aa=detailFootprint(scale);
+    vec3 plate=roomAt(p,plateFootprint(scale),vec3(0.28,0.34,0.56),WINDOW_LEFT);
+    vec3 wax=roomAt(p,max(plateFootprint(scale),exp2(3.2*(1.0-u_p.z))),vec3(0.28,0.34,0.56),WINDOW_LEFT);
     float carbon=1.0-smoothstep(0.008,0.084,plate.r);
     float mask=smoothstep(0.009,0.056,plate.r-plate.b);
     vec3 body=mix(plate,wax,1.0-u_p.z);
@@ -160,7 +166,7 @@ export const CANDLELIGHT = WAX + glsl`
     Burn b=combustion(1.0,0.71+0.45*u_complexity);
     float height=214.0+102.0*u_p.y;
     float glow=0.31+1.02*u_p.w;
-    float time=TAU*drift();
+    float time=u_theta;
     vec3 warm=fireLight();
     vec2 well=(p-vec2(1116,611))/325.0;
     float through=spot(well*vec2(1.82,2.27));

@@ -128,10 +128,10 @@ export const WINTER_LANTERN = WAX + SNOW + glsl`
     const vec2 tip=vec2(1404,595);
     const vec2 well=vec2(1406,613);
     vec2 p=camera(fn,vec2(x,mix(0.368,0.224,narrow)),tip,scale);
-    float aa=plateFootprint(scale);
+    float aa=detailFootprint(scale);
     float soft=1.0+1.67*u_p.y;
     vec3 cold=mix(gel(u_pal[1]),vec3(0.297,0.511,0.947),0.831);
-    vec3 plate=roomAt(p,aa,cold,LAMPS_LEFT);
+    vec3 plate=roomAt(p,plateFootprint(scale),cold,LAMPS_LEFT);
     // On a vertical canvas reserve the sky over the lantern for type.
     // A distant bank of warm window light falls away into the night.
     if(p.y<107.0){

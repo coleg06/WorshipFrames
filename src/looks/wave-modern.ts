@@ -4,7 +4,7 @@
 import { stillLife } from './still-life.js';
 import { CLOISTER, WINDOW_AIR } from './architecture.js';
 import { LENS } from './lens.js';
-import { GLASS, STUDIO_LIGHT } from './glass.js';
+import { WINDOW_RAIN } from './window-rain.js';
 import { STARS } from './cosmos.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import { ATMOSPHERE } from './atmosphere.js';
@@ -317,55 +317,6 @@ const PRISM_FLUTES_SOURCE = ATMOSPHERE + glsl`
   }
 `;
 
-const RAIN_GLASS_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
-  // Each lane repeats after an integer number of drops. Their centres
-  // can wobble freely within a lane without changing the looping period.
-  vec3 droplets(vec2 p,float pitch,float seed,float fall){
-    vec2 q=p/vec2(pitch,pitch*2.06*u_p.y)+seed;
-    float lane=floor(q.x);
-    vec2 laneHash=hash22(vec2(lane,seed)+u_seed.xw);
-    float period=fall+floor(5.0*laneHash.y);
-    float cycle=drift()*period;
-    q.y+=cycle+laneHash.x*2.17+0.041*sin(TAU*cycle+9.72*laneHash.y);
-    vec2 cell=vec2(lane,mod(floor(q.y),period));
-    vec2 h=hash22(cell+u_seed.zy+seed);
-    vec2 v=fract(q)-0.5;
-    v.x+=0.31*(h.x-0.5)+0.037*sin(11.0*v.y+3.6*laneHash.y);
-    v.y*=1.62;
-    v.y+=0.21*(h.y-0.5);
-    float cover=smoothstep(0.39,0.68,h.y+0.17*u_complexity);
-    float radius=0.046+0.174*h.x;
-    float width=0.79/(u_resolution.y*pitch);
-    vec2 u=v*vec2(1.0+0.78*v.y,0.91);
-    float d=length(u);
-    float body=1.0-smoothstep(radius-width,radius+width,d);
-    float rim=bell((d-radius)/(0.019+width));
-    float tail=bell(v.x/(0.024+0.18*radius))*smoothstep(0.0,0.22,v.y)*(1.0-smoothstep(0.21,0.68,v.y));
-    float shine=spot((v-vec2(0.39,-0.47)*radius)/(0.034+width))*0.032/(width+0.032);
-    float inside=1.0-smoothstep(0.222,0.272,abs(v.x));
-    return vec3(body*v/radius,0.52*rim+0.18*tail+1.71*shine)*cover*inside;
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=TAU*drift();
-    vec2 p=framePoint(fn);
-    vec3 drops=droplets(p,u_p.x,4.96,3.0);
-    drops+=0.46*droplets(p,u_p.x*0.438,1.54,3.0);
-    vec3 blurred=lamp(p)*0.26;
-    for(int i=0;i<8;i++){
-      float a=float(i)*2.4;
-      blurred+=lamp(p+0.057*vec2(cos(a),sin(a))*sqrt(0.3+float(i)))*0.0925;
-    }
-    vec3 light=lamp(p-0.24*drops.xy);
-    float mist=billow(p*vec2(5.7,3.6)+u_seed.xw+0.16*orbit(t));
-    vec3 c=blurred*0.39+gel(u_pal[1])*(0.018+0.028*exp2(1.72*mist));
-    c+=gel(u_pal[2])*0.24*spot((p+vec2(0.48,0.19)-0.115*orbit(t))*vec2(2.7,4.2));
-    c=mix(c,light,clamp(length(drops.xy)*1.39,0.0,1.0)*u_p.z);
-    c+=(gel(u_pal[3])+1.67*light)*drops.z*u_p.z*0.57;
-    c*=diffuseKey(fn);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 const STARFIELD_DRIFT_SOURCE = LENS + LIGHT_RESPONSE + glsl`
   vec2 beacon(vec2 cell,float t,float seed){
     vec2 h=hash22(cell+u_seed.xy+seed);
@@ -540,7 +491,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: CLOISTER, lightSource: WINDOW_AIR, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['cloister', 'architectural', 'sanctuary', 'warm'],
-  }, 'loggia', 'architecture'),
+  }, 'loggia', 'architecture', 4),
   {
     id: 34, slug: 'prism-flutes', name: 'Beveled Glass', family: 'pane',
     version: 2, composition: 'columns', channels: ['O'],
@@ -555,7 +506,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: PRISM_FLUTES_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'beveled', 'architectural', 'modern'],
   },
-  {
+  stillLife({
     id: 35, slug: 'rain-glass', name: 'Quiet Rain', family: 'pane',
     version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -566,9 +517,9 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
       param('period', 'Condensation length', 0.6, 1.6, 1.1, true),
       param('glass', 'Glass relief', 0.2, 1, 0.65, false),
     ],
-    lightSource: STUDIO_LIGHT, fragmentSource: RAIN_GLASS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['rain', 'window', 'prayer', 'evening'],
-  },
+    fragmentSource: WINDOW_RAIN, provenance: BEAM_SHADER_PROVENANCE,
+    tags: ['rain', 'window', 'prayer', 'evening', 'lake', 'water'],
+  }, 'rainpane', 'landscape'),
   {
     id: 36, slug: 'starfield-drift', name: 'Soft Constellation', family: 'haze',
     version: 2, composition: 'field', channels: ['W', 'E'],

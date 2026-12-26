@@ -7,6 +7,7 @@ import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 import { stillLife } from './still-life.js';
 import { WINTER_LANTERN } from './flurry.js';
 import { ORNAMENT } from './ornament.js';
+import { OLIVE_DAWN } from './easter.js';
 import * as scene from './seasonal-light.js';
 
 function opticalLook(
@@ -28,7 +29,7 @@ function opticalLook(
 
 export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze([
   stillLife(opticalLook(110,'snowfall-lantern-bokeh','Snowfall Lantern Bokeh','haze','field',82,
-    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],{ source: WINTER_LANTERN },['christmas','winter','snow','cinema','bokeh']), 'lampglass'),
+    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],{ source: WINTER_LANTERN },['christmas','winter','snow','cinema','bokeh']), 'lampglass', 'still-life', 5),
   opticalLook(111,'star-of-bethlehem-burst','Star of Bethlehem Burst','form','field',84,
     ['Diffraction detail','Halo softness','Beacon height','Beacon glow'],scene.BETHLEHEM,['christmas','advent','epiphany','diffraction','beacon']),
   opticalLook(112,'festive-shimmer-curtain','Festive Shimmer Curtain','material','columns',64,
@@ -44,9 +45,9 @@ export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze
   opticalLook(198,'champagne-sparkle-curtain','Champagne Sparkle Curtain','current','columns',64,
     ['Sparkle fullness','Champagne defocus','Curtain falloff','Celebration glow'],scene.CHAMPAGNE,['christmas','new-years-eve','champagne','sparkle','curtain']),
   stillLife(opticalLook(199,'festive-ornament-bokeh','Festive Ornament Bokeh','material','field',73,
-    ['Ornament scale','Aperture softness','Reflection sweep','Festive glow'],{ source: ORNAMENT },['christmas','festive','cinema','ornament','bokeh']), 'bauble'),
-  opticalLook(200,'resurrection-dawn-burst','Resurrection Dawn Burst','form','horizon',75,
-    ['Ray depth','Dawn diffusion','Sunrise height','Dawn radiance'],scene.EASTER,['easter','resurrection','sunrise','dawn','atmosphere']),
+    ['Ornament scale','Aperture softness','Reflection sweep','Festive glow'],{ source: ORNAMENT },['christmas','festive','cinema','ornament','bokeh']), 'bauble', 'still-life', 5),
+  stillLife(opticalLook(200,'resurrection-dawn-burst','Resurrection Dawn Burst','form','horizon',75,
+    ['Ray depth','Dawn diffusion','Sunrise height','Dawn radiance'],{ source: OLIVE_DAWN },['easter','resurrection','sunrise','dawn','atmosphere','olives']), 'olivet', 'landscape'),
   opticalLook(226,'epiphany-star-compass','Epiphany Star Compass','form','field',67,
     ['Optical depth','Halo diffusion','Guiding light position','Epiphany glow'],scene.EPIPHANY,['epiphany','christmas','guiding-light','anamorphic','optics']),
   opticalLook(278,'winter-frost-prism','Winter Frost Prism','pane','field',78,

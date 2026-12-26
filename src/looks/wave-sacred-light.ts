@@ -7,9 +7,14 @@
  */
 
 import { stillLife } from './still-life.js';
+import { HOUSE_AIR } from './house-lights.js';
+import { CLOISTER_GARDEN, LANCET_SHADOWS } from './west-wall.js';
+import { SPOTLIGHT_MOTES } from './follow-spot.js';
+import { CLERESTORY } from './clerestory.js';
+import { BAPTISM } from './font.js';
+import { ALTAR_BRASS } from './brass.js';
 import { NIGHT_NAVE } from './architecture.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
-import { LENS } from './lens.js';
 import { STARS } from './cosmos.js';
 import { LIGHT_RESPONSE } from './radiance.js';
 import type { LookManifest } from '../types.js';
@@ -54,36 +59,6 @@ vec3 ${p}_tone(float t, vec2 fn, float lift) {
 }
 ` + source;
 }
-
-// 37 - Cathedral God Rays. Volumetric shafts fanning from a high clerestory.
-const GOD_RAYS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 m=orbit(t)*reach();
-    float aspect=u_resolution.x/u_resolution.y;
-    vec2 source=vec2(u_p.z*aspect+0.069*m.x,0.636+0.03*m.y);
-    vec2 q=source-p;
-    float fan=atan(q.x,q.y)/u_p.y+0.43+0.19*m.x;
-    float shaft=bell(fan*1.43);
-    float sky=stream(p*vec2(3.24,5.52)+u_seed.xy+0.16*m,vec2(1.77,-0.42),u_phase*u_osc+0.19);
-    float fine=brush(vec2(fan*34.91,u_seed.z));
-    float coarse=brush(vec2(fan*7.32+0.29*m.x,u_seed.w));
-    float rays=exp2(2.49*coarse+1.23*fine);
-    float columns=0.59+0.41*cos(14.0*fan+0.37*m.x);
-    float light=shaft*rays*columns*exp(-1.81*length(q));
-    float air=exp2((0.79+1.38*u_p.w)*sky);
-    vec3 blue=gel(u_pal[1]),sun=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=u_pal[0]+blue*(0.011+0.021*air);
-    c+=sun*(0.013+0.079*air)*u_p.w*shaft;
-    c+=key*u_p.x*light*(0.48+0.83*air);
-    c+=key*u_p.x*spot(q*4.73)*1.18;
-    vec3 dust=stars(p+0.083*m,18.7,7.94,t,u_complexity*0.41,0.84,key);
-    dust+=stars(p-0.037*m,48.3,13.4,t,u_complexity*0.62,0.41,key);
-    c+=dust*(0.13+2.52*light)*air;
-    return exposeLight(c*(0.43+0.84*smoothstep(-0.3,0.48,p.y)),fn);
-  }
-`;
 
 // 38 - Rose Window. Tracery rose at the head of the nave; glass breathes with cloud light.
 const ROSE_WINDOW_SOURCE = sacredSource(38, glsl`
@@ -140,78 +115,6 @@ const ROSE_WINDOW_SOURCE = sacredSource(38, glsl`
     return wf38_grade(col, fragNorm, 0.0);
   }
 `);
-
-// 39 - Font Caustics. Water-light rippling across a stone floor, echoed on the vault.
-const FONT_CAUSTICS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  // Light focused by two oblique wave trains on a curved stone vault.
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=TAU*drift();
-    vec2 p=framePoint(fn),m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    vec2 q=p;
-    q.y+=u_p.z*0.47*q.x*q.x;
-    q=turn(-0.36)*q*u_p.y+u_seed.xy;
-    float a=brush(q*3.8+0.56*m);
-    q+=0.13*vec2(a,brush(q*4.17+0.23*m.yx));
-    float b=sin(14.1*q.y+3.6*sin(4.3*q.x+t)+t);
-    float f=sin(8.4*q.x+2.13*sin(6.3*q.y-t)-t);
-    float flux=bell((b+f+a*0.79)*4.6);
-    float seam=bell((0.53*b+f+0.19*a)*15.4);
-    float edge=smoothstep(0.04,0.54,abs(p.y)+0.11*p.x);
-    vec3 pool=gel(u_pal[1]),jade=gel(u_pal[2]),white=gel(u_pal[3]);
-    float cloud=stream(p*vec2(2.63,4.06)+u_seed.wz,vec2(1,0.2),drift()+0.23);
-    vec3 c=u_pal[0]+pool*(0.043+0.085*edge)*exp2(2.06*cloud);
-    c+=jade*(0.031+0.08*cloud+0.24*flux)*u_p.x*edge;
-    c+=white*u_p.x*(0.032+0.31*seam+0.18*flux)*edge*exp2(1.79*a);
-    c+=stars(p+0.036*orbit(t),16.0,1.56,t,0.46*u_complexity,0.33,white);
-    return exposeLight(max(vec3(0),c),fn);
-  }
-`;
-
-// 40 - Spotlight Motes. Gold dust that only shows where the cones of light catch it.
-const SPOTLIGHT_MOTES_SOURCE = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    float t=TAU*drift();
-    vec2 p=framePoint(fn);
-    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    float aspect=u_resolution.x/u_resolution.y;
-    float fog=stream(p*vec2(3.17,4.85)+u_seed.zy,vec2(-0.76,1.63),drift()+0.24);
-    float density=exp2(2.07*fog);
-    vec3 lamp=gel(u_pal[3]),gold=gel(u_pal[2]),haze=gel(u_pal[1]);
-    vec3 c=haze*(0.01+0.019*density);
-    float field=0.0;
-    for(int i=0;i<3;i++){
-      float k=float(i);
-      float y=0.742+0.062*k-p.y;
-      float x=p.x-(k-1.0)*0.33*aspect;
-      float u=x/y+(k-1.0)*0.21+0.19*sin(t+k*1.45);
-      float core=bell(u*6.71);
-      float beam=bell(u*3.27)*exp(-1.42*y);
-      float streak=exp2(0.79*brush(vec2(u*18.2+0.16*m.x,k+u_seed.z)));
-      field+=(0.072+core)*beam*streak;
-      c+=mix(gold,lamp,0.38+0.24*k)*beam*(0.203+0.72*core)*streak*density*u_p.x;
-    }
-    vec3 dust=vec3(0);
-    for(int i=0;i<6;i++){
-      float k=float(i),z=k/5.0;
-      float pitch=28.0*exp(-2.79*z);
-      vec2 q=(p+(0.023+0.054*z)*m)*pitch+u_seed.yz+6.38*k;
-      q+=0.15*orbit(t+2.27*k);
-      q.y+=hash12(vec2(floor(q.x),k+u_seed.y));
-      vec2 h=hash22(floor(q)+u_seed.wx);
-      vec2 v=fract(q)-0.5-0.47*(h-0.5);
-      float r=(0.044+0.103*z*z)*u_p.z;
-      float aa=pitch/u_resolution.y;
-      float radius=sqrt(r*r+aa*aa);
-      float lens=pupil(v/radius,fn-0.5,0.079+0.46*z);
-      float light=(1.0-smoothstep(0.19,0.26,length(v)))*r/radius;
-      float scatter=smoothstep(0.63,0.83,h.x+0.43*u_complexity);
-      dust+=mix(gold,lamp,h.y)*scatter*light*(lens+0.17*spot(v/(radius*1.93)))*(1.0-0.63*z);
-    }
-    c+=dust*min(2.0,0.043+field*4.61)*u_p.y;
-    c+=gold*field*0.094;
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
 
 // 41 - Celestial Nebula. Warped gas clouds and filaments across a deep starfield.
 const CELESTIAL_NEBULA_SOURCE = STARS + LIGHT_RESPONSE + glsl`
@@ -307,26 +210,6 @@ const INCENSE_RIBBONS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
          *u_p.x*(0.86-0.42*f);
     }
     c+=stars(p+0.07*orbit(t),21.1,1.4,t,u_complexity*0.38,0.43,pearl);
-    return exposeLight(c,fn);
-  }
-`;
-
-// 44 - Altar Brass Bokeh. Out-of-focus brass and candle glints through a rounded hex iris.
-const ALTAR_BOKEH_SOURCE = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 q=turn(0.079)*(p+0.014*reach()*orbit(t));
-    float y=q.y+0.232+0.14*q.x*q.x;
-    vec3 amber=gel(u_pal[2]),white=gel(u_pal[3]);
-    vec3 c=velvet(p,fn,0.65,0.49);
-    c+=bulbs(p,fn,u_p.y*17.3,0.29,0.74,0.21,0.91,true)*u_p.x;
-    float aa=0.71/u_resolution.y;
-    float shine=0.71+0.57*cos(4.51*q.x+t+u_seed.y);
-    float striation=brush(q*vec2(10.6,91.7)+u_seed.xy);
-    c+=amber*0.091*bell(y*24.5)*shine;
-    c+=white*0.67*bell((y+0.008)/(0.0054+aa))*shine*u_p.z*exp2(1.7*striation);
-    c+=white*starburst(vec2(q.x-0.38*sin(t),y),0.23,0.13)*u_p.z;
     return exposeLight(c,fn);
   }
 `;
@@ -444,39 +327,6 @@ const HALO_RINGS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
   }
 `;
 
-// 48 - Lancet Shadows. Sun through tall pointed lancets, laid across the stone.
-const LANCET_SHADOWS_SOURCE = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 m=orbit(t)*reach();
-    vec2 q=vec2(p.x+u_p.z*p.y,p.y+0.16*p.x)+m*0.073;
-    float width=u_p.y;
-    float cell=q.x/(3.41*width)+u_seed.x;
-    vec2 f=vec2((fract(cell)-0.5)*3.41,(q.y-0.061)/width);
-    float arch=length(vec2(abs(f.x)+0.57,max(f.y,0.0)))-1.57;
-    float lower=abs(f.y+1.24)-2.21;
-    float mullion=0.071-abs(f.x);
-    float bar=0.063-abs(f.y+1.34);
-    float rose=abs(length(f-vec2(0,0.75))-0.26)-0.061;
-    float window=max(arch,max(mullion,bar));
-    window=max(window,max(lower,-rose));
-    float soft=0.046+0.13*(0.51+0.49*sin(t+q.x*4.6));
-    float mask=1.0-smoothstep(-soft,soft,window);
-    float wall=brush(p*vec2(16.2,9.73)+u_seed.yz);
-    float dust=grainField(p,376.0);
-    float sun=bell((q.x+0.393-0.31*sin(t))*2.91);
-    vec3 stone=gel(u_pal[1]),key=gel(u_pal[2]),ivory=gel(u_pal[3]);
-    vec3 c=u_pal[0]+stone*(0.063+0.094*sun);
-    float spill=exp(-2.2*max(window,0.0));
-    c+=key*(0.036+0.57*mask+0.13*spill)*u_p.x*(0.22+0.78*sun);
-    c*=exp2(0.61*wall+0.42*dust);
-    c+=ivory*0.148*sun*bell((p.y+0.24)*4.3);
-    c+=stars(p+m*0.047,22.81,5.62,t,u_complexity*0.34,0.47,ivory);
-    return exposeLight(c,fn);
-  }
-`;
-
 // 49 - Starlight Trails. Long-exposure star arcs wheeling around a hidden pole.
 const STAR_TRAILS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
   // Populate complete circular paths. Polar distance is evaluated per
@@ -567,7 +417,7 @@ const DIAMOND_SHIMMER_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
 
 /** IDs 37..52 are permanent; array position is never serialized. */
 export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     id: 37, slug: 'clerestory-god-rays', name: 'Clerestory Rays', family: 'haze',
     version: 2, composition: 'field', channels: ['E', 'O'],
     nativeRate: 0.05, nativeWinding: 0, nativeOsc: 1,
@@ -579,9 +429,9 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('source', 'Window position', -0.45, 0.45, -0.2, false),
       param('haze', 'Haze', 0, 1, 0.5, false),
     ],
-    fragmentSource: GOD_RAYS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    lightSource: HOUSE_AIR, fragmentSource: CLERESTORY, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['volumetric', 'god-rays', 'cathedral', 'worship'],
-  },
+  }, 'highstone', 'architecture'),
   {
     id: 38, slug: 'rose-window', name: 'Rose Window', family: 'pane',
     version: 1, composition: 'field', channels: ['E', 'O'],
@@ -596,7 +446,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: ROSE_WINDOW_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['stained-glass', 'gothic', 'rose', 'cathedral'],
   },
-  {
+  stillLife({
     id: 39, slug: 'font-caustics', name: 'Font Caustics', family: 'current',
     version: 2, composition: 'horizon', channels: ['E', 'W'],
     nativeRate: 0.06, nativeWinding: 1, nativeOsc: 0,
@@ -607,10 +457,10 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('ripple', 'Ripple scale', 0.6, 2.0, 1.1, true),
       param('vault', 'Vault reflection', 0, 1, 0.5, false),
     ],
-    fragmentSource: FONT_CAUSTICS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    fragmentSource: BAPTISM, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['baptism', 'water', 'caustics', 'cathedral'],
-  },
-  {
+  }, 'baptism'),
+  stillLife({
     id: 40, slug: 'spotlight-motes', name: 'Spotlight Motes', family: 'haze',
     version: 2, composition: 'columns', channels: ['E', 'W'],
     nativeRate: 0.04, nativeWinding: 1, nativeOsc: 0,
@@ -621,9 +471,9 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('moteGlow', 'Mote glow', 0.2, 1.0, 0.7, true),
       param('moteSize', 'Mote size', 0.6, 1.6, 1.0, false),
     ],
-    fragmentSource: SPOTLIGHT_MOTES_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    lightSource: HOUSE_AIR, fragmentSource: SPOTLIGHT_MOTES, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['dust', 'spotlight', 'stage', 'gold'],
-  },
+  }, 'galleria', 'stage'),
   {
     id: 41, slug: 'celestial-nebula', name: 'Celestial Nebula', family: 'haze',
     version: 2, composition: 'field', channels: ['E', 'W'],
@@ -666,7 +516,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: INCENSE_RIBBONS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['incense', 'prayer', 'smoke', 'liturgy'],
   },
-  {
+  stillLife({
     id: 44, slug: 'altar-brass-bokeh', name: 'Altar Brass Bokeh', family: 'material',
     version: 2, composition: 'horizon', channels: ['E', 'O'],
     nativeRate: 0.03, nativeWinding: 0, nativeOsc: 1,
@@ -677,9 +527,9 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('discSize', 'Disc size', 0.04, 0.12, 0.07, true),
       param('railGleam', 'Rail gleam', 0, 1, 0.5, false),
     ],
-    fragmentSource: ALTAR_BOKEH_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    fragmentSource: ALTAR_BRASS, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['bokeh', 'brass', 'altar', 'christmas'],
-  },
+  }, 'altarbrass'),
   {
     id: 45, slug: 'prism-sunbeam', name: 'Prism Sunbeam', family: 'pane',
     version: 2, composition: 'field', channels: ['E', 'O'],
@@ -722,7 +572,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: HALO_RINGS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['halo', 'glory', 'geometric', 'easter'],
   },
-  {
+  stillLife({
     id: 48, slug: 'lancet-shadows', name: 'Lancet Shadows', family: 'form',
     version: 2, composition: 'columns', channels: ['E', 'O'],
     nativeRate: 0.03, nativeWinding: 0, nativeOsc: 1,
@@ -733,9 +583,9 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('lancetWidth', 'Lancet width', 0.06, 0.18, 0.11, true),
       param('skew', 'Sun angle', -0.6, 0.6, 0.25, false),
     ],
-    fragmentSource: LANCET_SHADOWS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    lightSource: CLOISTER_GARDEN, fragmentSource: LANCET_SHADOWS, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['gothic', 'architecture', 'sunlight', 'lent'],
-  },
+  }, 'limestone', 'architecture'),
   {
     id: 49, slug: 'starlight-trails', name: 'Starlight Trails', family: 'haze',
     version: 2, composition: 'field', channels: ['E', 'W'],
@@ -763,7 +613,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: NIGHT_NAVE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['candles', 'christmas-eve', 'nave', 'vigil'],
-  }, 'chapel', 'architecture'),
+  }, 'chapel', 'architecture', 4),
   {
     id: 51, slug: 'sunburst-horizon', name: 'Sunburst Horizon', family: 'form',
     version: 2, composition: 'horizon', channels: ['E', 'W'],

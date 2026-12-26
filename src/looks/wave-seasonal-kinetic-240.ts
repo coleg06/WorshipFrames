@@ -38,7 +38,7 @@ function look(
 
 export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freeze([
   stillLife(look(221,'advent-candle-rings','Advent Candle Rings','form','field',67,
-    ['Wreath size','Candle flicker','Wax halo','Rose light'],['advent','liturgical'],{ source: ADVENT_RING }), 'advent'),
+    ['Wreath size','Candle flicker','Wax halo','Rose light'],['advent','liturgical'],{ source: ADVENT_RING }), 'advent', 'still-life', 4),
 
   stillLife(look(222,'palm-frond-shadows','Palm Frond Shadows','material','columns',62,
     ['Frond sway','Leaflet length','Backlight spread','Gold shafts'],['palm-sunday','easter','nature'],{ source: PALM_SHADOWS, lightSource: PALM_SUN }), 'limewash', 'landscape'),

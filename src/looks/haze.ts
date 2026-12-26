@@ -3,58 +3,8 @@
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 import { RADIANCE } from './radiance.js';
-import { LENS } from './lens.js';
-
-// Pools of light within a shallow focal plane. Diffusion is strongest in
-// the distance. A few nearby lights drift across the edges of the frame.
-const LANTERN_SOURCE = LENS + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 camera=orbit(t)*reach();
-    float aspect=u_resolution.x/u_resolution.y;
-    vec2 fog=p*vec2(2.3,3.7)+u_seed.yz;
-    float haze=stream(fog,vec2(1.18,0.53),u_phase*u_osc+0.22);
-    float light=exp2(2.23*u_p.z*haze);
-    vec3 ochre=gel(u_pal[1]),amber=gel(u_pal[2]);
-    vec3 white=mix(u_pal[3],vec3(peak3(u_pal[3])),0.68);
-    vec3 lamp=mix(white,amber,u_p.x*0.92);
-    vec3 c=u_pal[0]+ochre*(0.021+0.061*light);
-    for(int i=0;i<2;i++){
-      float k=float(i);
-      float side=i==0?-1.0:1.0;
-      vec2 center=vec2(0.376*aspect*side,u_p.y+0.071*k);
-      vec2 v=p-center-0.037*orbit(t+2.34*k);
-      float pool=spot(v*vec2(1.26,0.94)/u_p.w);
-      float streak=bell(v.x*13.8)*bell(v.y*1.87);
-      c+=amber*pool*(0.093+0.17*light);
-      c+=lamp*streak*pool*0.163;
-      c+=white*spot(v*vec2(15.6,8.41))*0.13;
-    }
-    float angle=0.72+0.38*sin(p.x*3.9+0.54*p.y+0.73*haze+0.49*sin(t));
-    for(int i=0;i<8;i++){
-      float k=float(i),z=k/7.0;
-      float pitch=12.8*exp(-2.54*z);
-      vec2 q=(p+0.05*camera*(0.41+z))*pitch+u_seed.xy+6.73*k;
-      q+=vec2(sin(t+2.38*k),cos(t+1.89*k))*0.158;
-      q.y+=hash12(vec2(floor(q.x),u_seed.z));
-      vec2 cell=floor(q);
-      vec2 h=hash22(cell+u_seed.wy);
-      vec2 d=fract(q)-0.5-0.45*(hash22(cell.yx+0.82)-0.5);
-      float radius=0.047+h.x*0.13;
-      float aa=pitch/u_resolution.y;
-      float blur=0.046+0.39*abs(0.71-z)+aa/radius;
-      float lens=pupil(d/radius,fn-0.5,min(0.62,blur));
-      float glow=0.22*spot(d/(0.067+radius));
-      float pick=smoothstep(0.67,0.89,h.y+0.27*u_complexity);
-      float gate=1.0-smoothstep(0.212,0.271,length(d));
-      float level=pick*gate*angle*(0.75+0.25*cos(2.0*t+9.31*h.y));
-      c+=mix(lamp,white,h.x*h.x)*(lens+glow)*level*(0.64-0.43*z);
-    }
-    c+=stars(p+0.061*camera,19.4,2.9,t,0.39+0.34*u_complexity,0.84,white);
-    return balanceGel(c*0.63,lamp,fn);
-  }
-`;
+import { WATCH_LIGHT } from './watchlight.js';
+import { stillLife } from './still-life.js';
 
 const VESPER_VEIL_SOURCE = RADIANCE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
@@ -134,7 +84,7 @@ const DAWN_LINE_SOURCE = RADIANCE + glsl`
 `;
 
 export const HAZE_LOOKS: readonly LookManifest[] = [
-  {
+  stillLife({
     id: 1,
     slug: 'lantern',
     name: 'Lantern',
@@ -156,10 +106,10 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
       param('density', 'Haze density', 0, 1, 0.5, false),
       param('spread', 'Pool spread', 0.3, 0.6, 0.4, false),
     ],
-    fragmentSource: LANTERN_SOURCE,
+    fragmentSource: WATCH_LIGHT,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['warm', 'christmas', 'quiet', 'light-pools', 'lyric-friendly'],
-  },
+    tags: ['warm', 'christmas', 'quiet', 'light-pools', 'lyric-friendly', 'lantern', 'brass'],
+  }, 'watchlight'),
   {
     id: 2,
     slug: 'vesper-veil',
