@@ -5,12 +5,13 @@ import { STUDIO_LIGHT, SPECTRAL_FOLD } from './glass.js';
 import { FILAMENT_TIDE, INK_FIELD, PIGMENT } from './tides.js';
 import { PAPER_SHORES, PRINTED_DAWN } from './paper.js';
 import { NEBULA } from './cosmos.js';
-import { DAYBREAK } from './highlands.js';
+import { DAYBREAK } from './cascades.js';
+import { stillLife } from './still-life.js';
 import { FOOTLIGHTS, AUDITORIUM } from './footlights.js';
 import { LIGHT_VAULT, ORBITAL, SIGNAL_RAIN } from './stage-installations.js';
 import { LAST_LIGHT } from './ocean.js';
 import { LIGHT_LEAK } from './film.js';
-import { SUNLIT_GROVE, CEDARS } from './grove.js';
+import { SUNLIT_GROVE, CEDARS } from './redwood.js';
 import { ORBITAL_DAWN } from './orbit.js';
 import { SILK_CANOPY } from './canopy.js';
 
@@ -84,7 +85,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: NEBULA,
   },
-  {
+  stillLife({
     ...motion, id: 376, slug: 'daybreak-pass', name: 'Daybreak Pass',
     family: 'form', composition: 'horizon', defaultPaletteId: 115,
     tags: ['dawn', 'forest', 'sunrise', 'mountains', 'fog', 'nature'],
@@ -95,7 +96,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('shafts', 'Light shafts', 0, 1.4, 0.85, false),
     ],
     ...DAYBREAK,
-  },
+  }, 'cascades', 'landscape'),
   {
     ...motion, id: 377, slug: 'footlight-mist', name: 'Footlight Mist',
     defaultFinishId: 6, defaultFinishParams: Object.freeze([64, 81, 72]),
@@ -135,7 +136,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: ORBITAL,
   },
-  {
+  stillLife({
     ...motion, id: 380, slug: 'last-light-at-sea', name: 'Last Light at Sea',
     family: 'current', composition: 'horizon', defaultPaletteId: 124,
     tags: ['nature', 'sunset', 'ocean', 'water', 'reflection', 'worship'],
@@ -146,7 +147,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('gold', 'Gold light', 0.1, 1.8, 0.96, false),
     ],
     fragmentSource: LAST_LIGHT,
-  },
+  }, 'embersea', 'landscape'),
   {
     ...motion, id: 381, slug: 'daylight-leak', name: 'Daylight Leak',
     family: 'haze', composition: 'field', defaultPaletteId: 125,
@@ -159,7 +160,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: LIGHT_LEAK,
   },
-  {
+  stillLife({
     ...motion, id: 382, slug: 'sunlit-grove', name: 'Sunlit Grove',
     family: 'haze', composition: 'horizon', defaultPaletteId: 126,
     tags: ['nature', 'forest', 'light rays', 'prayer', 'evergreen'],
@@ -170,7 +171,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('shafts', 'Shafts', 0.12, 2.3, 1.18, false),
     ],
     lightSource: CEDARS, fragmentSource: SUNLIT_GROVE,
-  },
+  }, 'redwood', 'landscape'),
   {
     ...motion, id: 383, slug: 'orbital-dawn', name: 'Orbital Dawn',
     defaultFinishId: 6, defaultFinishParams: Object.freeze([47, 102, 76]),

@@ -26,6 +26,10 @@ chrome.stdio[4].on('data', chunk => {
     if (!raw) continue;
     const message = JSON.parse(raw);
     if (message.method === 'Page.loadEventFired') pageLoadResolve();
+    if (message.method === 'Runtime.bindingCalled' && message.params.name === 'reportSmoke') {
+      idle.refresh();
+      console.error('[browser ' + Math.round((Date.now() - started) / 1000) + 's] ' + message.params.payload);
+    }
     const pending = waiting.get(message.id);
     if (pending) { waiting.delete(message.id); message.error ? pending.reject(new Error(JSON.stringify(message.error))) : pending.resolve(message.result); }
   }
@@ -36,15 +40,29 @@ function cdp(method, params = {}, sessionId) {
     waiting.set(request.id, { resolve, reject }); chrome.stdio[3].write(JSON.stringify(request) + '\0');
   });
 }
-const deadline = setTimeout(() => { console.error('Browser validation timed out'); chrome.kill('SIGTERM'); process.exitCode = 1; for (const p of waiting.values()) p.reject(new Error('Timed out')); waiting.clear(); }, 600_000);
+// Rendering the photographic catalogue on a software GPU can exceed
+// ten minutes. Detect a stalled section independently of the total run.
+const started = Date.now();
+function timeout(reason) {
+  console.error('Browser validation timed out: ' + reason);
+  chrome.kill('SIGTERM');
+  process.exitCode = 1;
+  for (const p of waiting.values()) p.reject(new Error('Timed out: ' + reason));
+  waiting.clear();
+}
+const idle = setTimeout(() => timeout('no progress in 10 minutes'), 600_000);
+const deadline = setTimeout(() => timeout('40 minute limit'), 40 * 60_000);
 try {
   const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
   await cdp('Page.enable', {}, sessionId);
   await cdp('Page.navigate', { url: 'file:///dev/null' }, sessionId);
   await pageLoaded;
+  await cdp('Runtime.addBinding', { name: 'reportSmoke' }, sessionId);
   const expression = bundle.outputFiles[0].text + `;(async () => {
+    reportSmoke('Optics');
     (${opticsChecks.toString()})();
+    reportSmoke('Accelerated exports');
     await (${acceleratedChecks.toString()})(${JSON.stringify(workerBundle.outputFiles[0].text)});
     return (${browserChecks.toString()})(${process.env.WF_SMOKE_NATIVE1080 === '1'});
   })()`;
@@ -63,7 +81,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 40);
+  assert.equal(findings.recolorChecks, 81);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1408);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -89,6 +107,7 @@ try {
   if(findings.native1080)for(const mode of ['look','test-card']){assert.equal(findings.native1080[mode].width,1920);assert.equal(findings.native1080[mode].height,1080);assert.equal(findings.native1080[mode].frames,6);}
   console.log('Browser smoke checks PASSED.');
 } finally {
+  clearTimeout(idle);
   clearTimeout(deadline);
   if (!chrome.killed && chrome.exitCode === null) await Promise.race([cdp('Browser.close').catch(() => {}), new Promise(resolve => setTimeout(resolve, 1000))]);
   chrome.kill('SIGTERM');
@@ -215,6 +234,7 @@ async function browserChecks(native1080) {
   const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   // Presets combine a palette, Finish and Lyric Room strength that the
   // default Look audit never sees. Check the reading displayed by Studio.
+  reportSmoke('Preset contrast');
   findings.presetChecks = 0;
   for (const { recipeId, design } of WF.CURATED_PRESETS) {
     renderer.setScene({ design, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
@@ -225,6 +245,7 @@ async function browserChecks(native1080) {
         throw new Error('Preset contrast ' + JSON.stringify({ recipeId, frame, contrastRatio, meanLuma }));
       }
       findings.presetChecks++;
+      if (findings.presetChecks % 105 === 0) reportSmoke('Contrast checks ' + findings.presetChecks);
     }
   }
   // A full gallery pass must release old GPU programs, including the
@@ -256,6 +277,7 @@ async function browserChecks(native1080) {
       findings.seedFailures.push({ look: look.slug, repeatable: same(original, replay) });
     }
     findings.seedChecks++;
+    if (findings.seedChecks % 50 === 0) reportSmoke('Seed checks ' + findings.seedChecks);
   }
 
   if (oldPasses.some(program => renderer.gl.isProgram(program))) {
@@ -469,6 +491,62 @@ async function browserChecks(native1080) {
   if (card.recipe.output.frameIndex !== undefined || card.filename.endsWith('_f187.png') ||
       card.rightsReceiptText.includes(' · frame 187') || card.rightsReceiptText.includes('AI-assisted')) throw new Error('Static test card has a frame clock');
 
+  reportSmoke('Short loops and Look × Finish checks');
+  // A seamless boundary can still hide a second copy of the same snow
+  // or cloud pass. Ignore single-code-value display dither.
+  for (const [id, loopSeconds] of [[74, 60], [82, 60], [110, 20]]) {
+    const look = WF.getLookById(id), design = WF.createDefaultDesign(look);
+    const metrics = WF.computeLoopMetrics(look, design.speed, loopSeconds, fps);
+    if (metrics.winding < 2) continue;
+    renderer.setScene({ design, loopSeconds, fps, outputWidth: 1920, outputHeight: 1080 });
+    renderer.render(19); const first = read();
+    renderer.render(19 + Math.round(metrics.totalFrames / metrics.winding));
+    if (!read().some((v, i) => Math.abs(v - first[i]) > 3)) throw new Error('Repeated weather pass: ' + look.slug);
+  }
+
+  // The tide-pool light field encodes horizontal and vertical surface
+  // slopes in green and blue. A blend between static and travelling
+  // waves can cancel at the midpoint even when the loop seam is clean.
+  {
+    const design = WF.createDefaultDesign(WF.getLookById(83));
+    const context = renderer.gl;
+    for (const speed of [64, 128]) {
+      design.speed = speed;
+      renderer.setScene({ design, loopSeconds: 2, fps, outputWidth: 1920, outputHeight: 1080 });
+      const energy = [];
+      for (let frame = 0; frame < 60; frame += 5) {
+        renderer.render(frame);
+        const field = renderer.targets.get('light');
+        const floating = renderer.supportsFloatFbo;
+        const buffer = new (floating ? Float32Array : Uint8Array)(field.width * field.height * 4);
+        context.bindFramebuffer(context.FRAMEBUFFER, field.fbo);
+        context.readPixels(0, 0, field.width, field.height, context.RGBA, floating ? context.FLOAT : context.UNSIGNED_BYTE, buffer);
+        context.bindFramebuffer(context.FRAMEBUFFER, null);
+        const mid = floating ? 0.5 : 127.5;
+        let sum = 0;
+        for (let i = 0; i < buffer.length; i += 4) sum += (buffer[i + 1] - mid) ** 2 + (buffer[i + 2] - mid) ** 2;
+        energy.push(sum);
+      }
+      if (!(Math.min(...energy) > 0.65 * Math.max(...energy))) throw new Error('Loss of ripple energy at speed ' + speed);
+    }
+  }
+
+  // Both speeds snap to one winding on a two-second loop. These Looks
+  // also model continuous travel. Editing speed must leave the paused
+  // first frame alone, while producing different motion after it.
+  for (const id of [74, 76, 82, 83, 110]) {
+    const look = WF.getLookById(id);
+    const design = WF.createDefaultDesign(look);
+    const short = { design, loopSeconds: 2, fps, outputWidth: 1920, outputHeight: 1080 };
+    renderer.setScene(short); renderer.render(0); const start = read();
+    renderer.render(11); const normal = read();
+    design.speed = 64;
+    renderer.setScene(short); renderer.render(0);
+    if (!same(start, read())) throw new Error('Short loop moved its anchor: ' + look.slug);
+    renderer.render(11);
+    if (same(normal, read())) throw new Error('Short loop ignored speed: ' + look.slug);
+  }
+
   for (const look of WF.LOOKS) {
     const d = WF.createDefaultDesign(look), scene = { design: d, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 };
     try {
@@ -487,6 +565,7 @@ async function browserChecks(native1080) {
         d.finishParams = finish.params.map(p => p.defaultQuant);
         renderer.setScene(scene); renderer.render(0);
         findings.lookFinishChecks++;
+        if (findings.lookFinishChecks % 320 === 0) reportSmoke('Look × Finish checks ' + findings.lookFinishChecks);
       }
     } catch (e) { findings.shaderFailures.push({ look: look.slug, error: e.message }); }
   }
@@ -500,23 +579,27 @@ async function browserChecks(native1080) {
   for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) for (let c = 0; c < 4; c++) if (crop[(y * 32 + x) * 4 + c] !== native[((y + 9) * 64 + x + 16) * 4 + c]) cropDiff++;
   renderer.setSeamDifference(true); renderer.render(0); const difference=read(); findings.seamMax=Math.max(...difference.filter((_,i)=>i%4!==3)); renderer.setSeamDifference(false); renderer.render(0);
   findings.loupeDifferentComponents = cropDiff; findings.glError = renderer.gl.getError(); findings.gpu = renderer.gpuRenderer; findings.floatFbo = renderer.supportsFloatFbo;
-  // A square loupe on a landscape scene must use the output aspect
-  // when projecting the six mountain profiles.
-  renderer.setLoupe({ enabled: false, normX: 0.5, normY: 0.5 });
-  renderer.resize(160, 90);
-  renderer.setScene({ ...smallScene, design: WF.createDefaultDesign(WF.getLookById(376)), outputWidth: 160, outputHeight: 90 });
-  renderer.render(107);
-  const skyline = read();
-  const field = renderer.targets.get('light');
-  if (field.width !== 160 || field.height !== 6) throw new Error('Mountain profile allocation changed');
-  renderer.resize(64, 64);
-  renderer.setLoupe({ enabled: true, normX: 0.5, normY: 0.5 });
-  renderer.render(107);
-  const zoom = read();
-  for (let y = 0; y < 64; y++) {
-    const line = ((y + 13) * 160 + 48) * 4;
-    if (!same(zoom.subarray(y * 256, (y + 1) * 256), skyline.subarray(line, line + 256))) {
-      throw new Error('Mountain profile moved under the loupe');
+  // The square loupe must crop the actual widescreen render. Daybreak
+  // now uses a half-resolution fog field. The aurora uses a ray profile
+  // with two 80-segment paths, seven index rows and one range row.
+  for (const [id, width, height] of [[376, 80, 45], [296, 160, 168]]) {
+    const look = WF.getLookById(id);
+    renderer.setLoupe({ enabled: false, normX: 0.5, normY: 0.5 });
+    renderer.resize(160, 90);
+    renderer.setScene({ ...smallScene, design: WF.createDefaultDesign(look), outputWidth: 160, outputHeight: 90 });
+    renderer.render(107);
+    const skyline = read();
+    const field = renderer.targets.get('light');
+    if (field?.width !== width || field.height !== height) throw new Error(look.slug + ': light field allocation changed');
+    renderer.resize(64, 64);
+    renderer.setLoupe({ enabled: true, normX: 0.5, normY: 0.5 });
+    renderer.render(107);
+    const zoom = read();
+    for (let y = 0; y < 64; y++) {
+      const line = ((y + 13) * 160 + 48) * 4;
+      if (!same(zoom.subarray(y * 256, (y + 1) * 256), skyline.subarray(line, line + 256))) {
+        throw new Error(look.slug + ': lighting moved under the loupe');
+      }
     }
   }
   renderer.resize(32, 18);
@@ -603,6 +686,7 @@ async function browserChecks(native1080) {
   const lamp = new Uint8Array(4);
   gl.readPixels(16, 9, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, lamp);
   glass.grade.lyricRoom = 198;
+  reportSmoke('Fallback material playback');
   for (const look of materials) {
     fallback.setScene({ ...smallScene, design: WF.createDefaultDesign(look) });
     fallback.render(120);
@@ -619,6 +703,7 @@ async function browserChecks(native1080) {
     visible: fallbackPixels.some((v, i) => i % 4 !== 3 && v > 35),
   };
   fallback.dispose(true);
+  reportSmoke('File export and recovery');
   const ntsc = WF.RATIONAL_FPS_MAP['29.97'];
   const scene = { design: WF.createDefaultDesign(WF.LOOKS[0]), loopSeconds: 0.2, fps: ntsc, outputWidth: 320, outputHeight: 180 };
   const output = { width: 320, height: 180, fps: ntsc, loopSeconds: 0.2, bitrate: 2_000_000, format: 'mp4' };

@@ -2,8 +2,6 @@
 import { GLASS } from './glass.js';
 import { LENS } from './lens.js';
 import { TRACERY } from './tracery.js';
-import { TERRAIN } from './highlands.js';
-import { STAR_LAYER } from './cosmos.js';
 import { LIGHT_RESPONSE, RADIANCE } from './radiance.js';
 import { glsl } from './shared.js';
 
@@ -342,38 +340,5 @@ export const LIGHT_PILLARS = INSTRUMENT + glsl`
     }
     c+=stars(p+0.043*orbit(t),19.7,1.7,t,0.21+0.67*u_complexity,0.81,lamp);
     return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const MOONBEAM_LAKE = TERRAIN + STAR_LAYER + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    float h=fn.y-u_p.x;
-    float aa=opticalPixel();
-    float lake=1.0-smoothstep(-aa,aa,h);
-    float wave=brush(vec2(11.7*p.x,-h*8.3*u_p.y)+u_seed.yz+0.86*orbit(t));
-    wave+=0.44*brush(vec2(31.1*p.x,h*12.5*u_p.y)+u_seed.wx+0.41*orbit(2.0*t));
-    float x=p.x+0.081*lake*wave;
-    float sky=abs(h)+0.041*lake*wave;
-    float moon=-0.249*u_resolution.x/u_resolution.y+0.41*u_p.w*sin(t);
-    vec2 q=vec2(x-moon,sky-0.316);
-    vec3 night=gel(u_pal[1]),mist=gel(u_pal[2]),silver=gel(u_pal[3]);
-    float fog=billow(vec2(x*2.91,sky*7.41)+u_seed.yz+0.51*orbit(t));
-    vec3 c=night*(0.019+0.031*exp2(2.67*fog));
-    c+=mist*0.147*exp(-sky*4.31)*exp2(1.17*fog);
-    c+=stars(p+0.024*orbit(t),24.1,0.82,t,0.22+0.56*u_complexity,0.91,silver)*(1.0-lake);
-    c+=silver*0.129*bell(length(q)/u_p.z*2.48);
-    for(int i=0;i<3;i++){
-      float k=float(i);
-      float height=0.103-0.051*k+0.184*ridge(x*1.7,k)+0.106*abs(x);
-      float edge=1.0-smoothstep(-aa,aa,sky-height);
-      c=mix(c,night*(0.082-0.031*k)+mist*(0.076-0.031*k),edge);
-    }
-    float ripple=smoothstep(0.12,0.89,wave);
-    c*=1.0-0.41*lake;
-    c+=silver*0.48*lake*ripple*bell(q.x*5.37);
-    c+=mist*(0.11*lake+0.037)*bell(h*12.37)+silver*0.041*ripple*lake;
-    return u_pal[0]+exposeLight(c,fn)+silver*(1.0-lake)*sunGlow(q,silver,0.024)*0.67;
   }
 `;

@@ -17,14 +17,29 @@ npm run test
 npm run test:browser
 ```
 
-## Version 0.10.0 and photographic materials
+## Version 0.11.0 and landscapes
 
-Nine Advent, candlelight, Communion, Good Friday, church interior and Christmas Looks combine
-AI-assisted still materials with procedural illumination and motion.
+The Photographic collection now covers 55 Looks. The 46 new treatments
+include mountain lakes, breaking surf, forests, winter lanterns and the
+night sky. Each scene pairs a local, AI-assisted material with a shader
+for that setting. For example, Tide Pool Ripples traces light and the
+view through the same moving surface. The aurora scenes project light
+curtains onto the sky and mask them against the terrain.
+
+Nine revised Looks return to the curated collection. Existing Look IDs,
+slugs, controls and Frame Codes still work. Eighteen Sunday presets
+reference revised Looks. Living Water at Night and The Tide at Prayer
+have adjusted Lyric Room settings, and Songs in the Night now opens
+without a lens streak. A saved code still reproduces the user's settings.
+Keep the original engine or video to preserve an earlier render.
+
+## Photographic materials
+
+Version 0.10 introduced nine Advent, Communion, candlelight, Good Friday,
+church interior and Christmas Looks with procedural light and motion.
 The materials travel with the engine. No remote image service, video player
 or runtime generation service is required. The Look manifest, tags and
-export receipt identify these scenes. A saved Frame Code keeps its controls
-and opens with the new artwork. Keep the old engine to reproduce older pixels.
+export receipt identify these scenes. Only the selected image is needed to render a frame.
 
 The standard import includes every material for synchronous, offline use.
 Bundlers can opt into the `wf-deferred` export condition for both the main
@@ -46,7 +61,7 @@ The sixteen presets paired with Looks 371–386 now use their own compositions
 and cover all sixteen lighting palettes. For example, **Peace, Be Still** raises
 the horizon and calms the water under a sapphire sky. Opening **Last Light at
 Sea** directly keeps its original sunset.
-These presets use revision 2. Their IDs and the underlying Looks are unchanged.
+Version 0.9.1 introduced revision 2 of these presets without changing their IDs.
 Frame Codes and saved recipes still carry the exact controls of the earlier designs.
 
 For a still from the middle of a loop, pass a zero-based `frameIndex` to
@@ -145,7 +160,7 @@ and export of textured designs.
 
 `LOOKS`, `PALETTES`, and `FINISHES` contain 352 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 241 Looks selected for the Studio.
+categories. `CURATED_LOOKS` contains the 250 Looks selected for the Studio.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { stillLife } from './still-life.js';
 import { LOUVERS, STUDIO_LIGHT } from './glass.js';
 import { CONTOURS } from './contours.js';
 import { VELVET, RIBBONS } from './silk.js';
@@ -211,7 +212,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
     LED_CURTAINS, 3,
   ),
 
-  neonLook(
+  stillLife(neonLook(
     336,
     'sanctuary-dawn-horizon',
     'Sanctuary Dawn Horizon',
@@ -230,5 +231,5 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['warmGlow', 'Golden radiance', 0.2, 1.0, 0.78, false],
     ],
     DAWN, 3, DAWN_BANKS,
-  ),
+  ), 'parish', 'landscape'),
 ]);

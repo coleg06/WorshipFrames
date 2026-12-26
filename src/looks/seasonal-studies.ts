@@ -1,54 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
-import { STARS } from './cosmos.js';
-import { TERRAIN } from './highlands.js';
 import { LENS } from './lens.js';
 import { glsl } from './shared.js';
 
-// A tapered, bent rachis with the leaflets diverging on either side. The
-// nearest and most distant fronds cast shadows with different penumbras.
-export const PALM_SHADOWS = STARS + LIGHT_RESPONSE + glsl`
-  float palmFrond(vec2 p,float angle,float bend,float seed,float blur){
-    float t=TAU*drift();
-    vec2 q=turn(angle+u_p.x*0.086*cos(t+seed))*p;
-    float x=q.x-bend*q.y*q.y;
-    float w=0.008*clamp(1.08-q.y,0.11,1.0);
-    float stem=1.0-smoothstep(w-blur,w+blur,abs(x));
-    float lateral=abs(x);
-    float u=q.y-lateral*(0.41+q.y*0.29)+0.41*lateral*lateral;
-    u+=0.017*sign(x)+0.018*u_p.x*sin(9.21*u-t+seed)*lateral;
-    float pitch=0.069-0.031*u_complexity;
-    float id=floor(u/pitch);
-    float h=hash12(vec2(id,seed)+u_seed.xy);
-    float v=fract(u/pitch)-0.5;
-    float span=(0.23+0.23*h)*(0.51+u_p.y)*bell((u-0.38)*1.64);
-    float rel=clamp(lateral/max(0.01,span),0.0,1.0);
-    float width=(0.16+0.21*h)*(1.0-rel*rel);
-    float leaf=(abs(v)-width)*pitch;
-    float mask=(1.0-smoothstep(-blur,blur,leaf))*(1.0-smoothstep(span-blur,span+blur,lateral));
-    return max(stem,mask)*smoothstep(-0.029,0.065,u)*(1.0-smoothstep(0.82,1.01,u));
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    float aspect=u_resolution.x/u_resolution.y;
-    float spray=billow(4.2*p+u_seed.xy+0.26*orbit(t));
-    float chalk=1.0+0.23*grainField(p,398.7)+0.14*brush(p*42.13);
-    float left=palmFrond(p-vec2(-0.53*aspect,-0.42),0.63,0.15,0.71,aa+0.0037);
-    float right=palmFrond(p-vec2(0.54*aspect,-0.48),-0.51,-0.21,3.11,aa+0.0081);
-    float frieze=palmFrond(p-vec2(-0.28*aspect,0.61),2.01,0.11,6.61,aa+0.011);
-    float light=bell((p.x-0.42*p.y+0.21*cos(t+u_seed.y))/(0.24+0.57*u_p.z));
-    float gap=(1.0-0.76*left)*(1.0-0.63*right)*(1.0-0.56*frieze);
-    vec3 umber=gel(u_pal[1]),gold=gel(u_pal[2]),day=gel(u_pal[3]);
-    vec3 c=umber*(0.046+0.071*gap)*chalk;
-    c+=gold*(0.141+0.129*light)*gap*chalk*exp2(0.71*spray);
-    c+=day*(0.066+0.084*gap)*light*u_p.w;
-    c+=stars(p+0.046*orbit(t),14.14,3.71,t,0.28,0.39,day);
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-export { HARVEST } from './wheat.js';
+export { FIELD_WIND, HARVEST } from './wheat.js';
 
 // Each lane has a fixed phase offset. Its ID repeats after an integer
 // number of rows so particles travel in one direction through the wrap.
@@ -191,42 +146,6 @@ export const ARCADE = RADIANCE + LIGHT_RESPONSE + glsl`
   }
 `;
 
-export const FIREFLIES = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 grass=gel(u_pal[1]),sky=gel(u_pal[2]),spark=gel(u_pal[3]);
-    float cloud=stream(p*vec2(2.64,7.33)+u_seed.yw,vec2(1.93,0.32),drift()+0.27);
-    vec3 c=grass*(0.019+0.081*bell((p.y+0.19)*5.29))*exp2(1.61*cloud);
-    c+=sky*(0.22*bell((p.y+0.26)*5.12)+0.014)*exp2(1.24*cloud);
-    c+=stars(p+0.014*orbit(t),17.41,1.68,t,0.47,0.47,spark);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      float y=p.y+0.163+0.079*k-(0.062+u_p.x*0.081)*sin(2.97*p.x+k*1.69+u_seed.y);
-      float blade=brush(vec2(143.61*p.x,u_seed.z+3.16*k)+0.83*orbit(t));
-      float edge=1.0-smoothstep(-0.011,0.024,y-0.032*blade);
-      c=mix(c,grass*(0.059-0.014*k),edge);
-    }
-    c+=bulbs(p,fn,0.94,0.61,0.41,0.31,0.87,true)*bell((p.y+0.19)*5.73);
-    vec3 glow=vec3(0);
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      float pitch=7.91-1.37*k;
-      vec2 move=orbit(t+1.73*k)*vec2(0.073,0.051)*(0.22+1.19*u_p.y);
-      vec2 q=(p+move)*pitch+u_seed.xw+8.39*k;
-      vec2 h=hash22(floor(q));
-      vec2 v=fract(q)-0.5-0.51*(h-0.5);
-      float life=0.52+0.47*sin(t*2.0+TAU*h.x+k);
-      float visibility=smoothstep(0.94,1.02,h.y+0.21+0.53*u_complexity);
-      float radius=0.061+0.29*u_p.z;
-      float gate=(1.0-smoothstep(0.14,0.232,length(v)))*bell((p.y+0.11)*2.99);
-      float star=starburst(v/pitch,radius/pitch,0.31+0.11*sin(t))*u_p.w;
-      glow+=spark*visibility*life*gate*(0.21*spot(v/radius*2.4)+star);
-    }
-    return u_pal[0]+exposeLight(c+glow,fn);
-  }
-`;
-
 export const BAUHAUS = RADIANCE + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -350,37 +269,6 @@ export const MONOLITHS = RADIANCE + LIGHT_RESPONSE + glsl`
       c+=key*visible*u_p.w*(0.33*bevel+0.61*bell(edge/(0.0016+aa)))*(0.19+0.87*shine);
     }
     return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const CLOUD_SEA = TERRAIN + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    vec3 high=gel(u_pal[1]),cloud=gel(u_pal[2]),sun=gel(u_pal[3]);
-    vec2 ray=p-vec2(-0.218*u_resolution.x/u_resolution.y,0.217)+0.021*orbit(t);
-    float light=exp(-length(ray)*4.45);
-    float bank=stream(p*vec2(2.56,14.21)+u_seed.xy,vec2(2.46,0.37),drift()+0.19);
-    vec3 c=high*(0.034+0.059*exp2(1.71*bank));
-    c+=cloud*0.174*bell((p.y-0.084)*4.41)+sun*0.213*light;
-    c+=sunGlow(ray,sun,0.016);
-    for(int i=0;i<4;i++){
-      float k=float(i),z=k/3.0;
-      float x=p.x+0.064*z*sin(t);
-      float field=0.58*ridge(x*(1.31+0.19*k),k+1.21)+0.24*sin(3.61*x+2.72*k+u_seed.z);
-      float h=p.y-(0.051-0.395*z)-(0.31+0.29*u_p.x)*field;
-      float edge=1.0-smoothstep(-aa,aa,h);
-      vec3 rock=high*(0.128-0.107*z)+cloud*0.094*(1.0-z);
-      c=mix(c,rock,edge);
-      float driftX=(0.19+0.91*u_p.y)*sin(t+0.82*k);
-      vec2 st=vec2(3.89*p.x+1.34*k+driftX,12.8*p.y)+u_seed.yz;
-      float noise=billow(st+0.41*bank+0.32*orbit(t));
-      float density=bell((h+0.149+0.066*noise)/(0.079+0.14*u_p.z));
-      float rim=bell((h+0.111+0.066*noise)*24.3);
-      c+=cloud*0.213*density*exp2(1.87*noise);
-      c+=sun*u_p.w*rim*(0.041+0.14*light);
-    }
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn)+sun*bell(length(ray)*61.2)*0.76;
   }
 `;
 

@@ -155,7 +155,13 @@ uniform float u_fallbackDither;
 void main(){
   vec3 c=renderLook(aspectUv(v_fragNorm),v_fragNorm);
   ${lightField ? '' : 'c=wfPackRadiance(c);'}
+#ifdef WF_PROFILE_ALPHA
+  // This is a data texture. Dithering range or a sample coordinate
+  // turns the smooth edge into a sawtooth on 8-bit render targets.
+  outColor=vec4(c,WF_PROFILE_ALPHA);
+#else
   outColor=vec4(max(vec3(0),c+wfTpdf(gl_FragCoord.xy)*u_fallbackDither),1);
+#endif
 }`;
 }
 export function finishFragment(source: string): string {

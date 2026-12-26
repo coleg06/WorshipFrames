@@ -5,6 +5,7 @@ import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 import { stillLife } from './still-life.js';
+import { WINTER_LANTERN } from './flurry.js';
 import { ORNAMENT } from './ornament.js';
 import * as scene from './seasonal-light.js';
 
@@ -26,8 +27,8 @@ function opticalLook(
 }
 
 export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze([
-  opticalLook(110,'snowfall-lantern-bokeh','Snowfall Lantern Bokeh','haze','field',82,
-    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],scene.LANTERNS,['christmas','winter','snow','cinema','bokeh']),
+  stillLife(opticalLook(110,'snowfall-lantern-bokeh','Snowfall Lantern Bokeh','haze','field',82,
+    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],{ source: WINTER_LANTERN },['christmas','winter','snow','cinema','bokeh']), 'lampglass'),
   opticalLook(111,'star-of-bethlehem-burst','Star of Bethlehem Burst','form','field',84,
     ['Diffraction detail','Halo softness','Beacon height','Beacon glow'],scene.BETHLEHEM,['christmas','advent','epiphany','diffraction','beacon']),
   opticalLook(112,'festive-shimmer-curtain','Festive Shimmer Curtain','material','columns',64,

@@ -51,19 +51,6 @@ export const SEASONAL = LENS + glsl`
   }
 `;
 
-export const LANTERNS = glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    vec3 c=velvet(p,fn,u_p.z,0.73);
-    c+=bulbs(p,fn,1.16,u_p.y,0.18+0.25*u_p.z,0.21,0.84,true);
-    vec3 ice=mix(u_pal[3],vec3(peak3(u_pal[3])),0.48);
-    c+=ice*0.112*spot((fn-vec2(0.82,0.07))*3.7);
-    // Reduce exposure as the number of overlapping lamps increases.
-    float crowd=1.0-0.47*smoothstep(0.53,1.0,u_complexity);
-    c+=snowfall(p,u_p.x,u_p.y,0.83,false)*0.72;
-    return seasonalLight(c*crowd,fn);
-  }
-`;
 export const SNOW = glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);

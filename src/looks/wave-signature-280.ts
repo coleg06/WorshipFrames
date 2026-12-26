@@ -2,10 +2,14 @@
 // Copyright 2026 Beam Networks
 
 import {
-  BASILICA, CHEVRON_GLASS, CHEVRON_HALL, CLOCKWORK, HALO_MESH, LIGHT_PILLARS, MOONBEAM_LAKE,
+  BASILICA, CHEVRON_GLASS, CHEVRON_HALL, CLOCKWORK, HALO_MESH, LIGHT_PILLARS,
   PRISM_BLOOM, PRISM_SPOKES, RING_BRAID, SATIN, TRI_WAVE, VELVET_AURORA,
 } from './signature-studies.js';
-import { CATHEDRAL_DAWN, LANTERN_DRIFT, STARLIT_ALPINE } from './vespers.js';
+import { STARLIT_ALPINE } from './borealis.js';
+import { LANTERN_DRIFT } from './khom.js';
+import { CATHEDRAL_DAWN } from './vespers.js';
+import { LAKE_WEATHER, MOONLIT_LOCH } from './lakes.js';
+import { stillLife } from './still-life.js';
 import { STUDIO_LIGHT } from './glass.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { WAVE_REBUILD_CHRISTMAS_LOOKS } from './wave-rebuild-christmas.js';
@@ -15,12 +19,14 @@ import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 type SignatureLook = Pick<LookManifest, 'id' | 'slug' | 'name' | 'family' | 'composition' |
   'defaultPaletteId' | 'params' | 'tags'>;
 
-function look(spec: SignatureLook, source: { fragment: string; lightSource?: string }): LookManifest {
+function look(
+  spec: SignatureLook, source: Pick<LookManifest, 'fragmentSource' | 'lightSource' | 'lightProfileRows'>,
+): LookManifest {
   return {
     ...spec, version: 2, channels: ['O'], nativeOsc: 1, nativeRate: 0, nativeWinding: 0,
     breatheThreshold: 0, boilThreshold: 1, bitrateBoost: spec.tags.includes('gradient') ? 1.2 : 1,
     defaultFinishId: 0, provenance: BEAM_SHADER_PROVENANCE, tier: 'supporter',
-    fragmentSource: source.fragment, lightSource: source.lightSource,
+    ...source,
   };
 }
 
@@ -35,7 +41,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('shimmer', 'Mist shimmer', 0.12, 0.86, 0.5, false),
       param('arch', 'Horizon curve', 0, 0.33, 0.16, false),
     ],
-  }, { fragment: CATHEDRAL_DAWN }),
+  }, { fragmentSource: CATHEDRAL_DAWN }),
   look({
     id: 262, slug: 'velvet-aurora-curves', name: 'Velvet Aurora Curves',
     family: 'current', composition: 'field', defaultPaletteId: 68,
@@ -46,7 +52,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('fold', 'Fold depth', 0.01, 0.085, 0.045, false),
       param('light', 'Silk glint', 0.18, 1.18, 0.76, false),
     ],
-  }, { fragment: VELVET_AURORA }),
+  }, { fragmentSource: VELVET_AURORA }),
   look({
     id: 263, slug: 'prism-corner-bloom', name: 'Prism Corner Bloom',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
@@ -57,7 +63,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('split', 'Refraction width', 0.038, 0.15, 0.086, false),
       param('breath', 'Bloom motion', 0.04, 0.27, 0.17, false),
     ],
-  }, { fragment: PRISM_BLOOM, lightSource: STUDIO_LIGHT }),
+  }, { fragmentSource: PRISM_BLOOM, lightSource: STUDIO_LIGHT }),
   look({
     id: 264, slug: 'liquid-satin-bands', name: 'Liquid Satin Bands',
     family: 'current', composition: 'horizon', defaultPaletteId: 72,
@@ -68,7 +74,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('width', 'Band width', 0.018, 0.064, 0.038, false),
       param('spacing', 'Band spacing', 0.09, 0.33, 0.21, false),
     ],
-  }, { fragment: SATIN }),
+  }, { fragmentSource: SATIN }),
   look({
     id: 265, slug: 'halo-mesh-field', name: 'Halo Mesh Field',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
@@ -79,7 +85,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('drift', 'Node drift', 0.04, 0.31, 0.19, false),
       param('skew', 'Mesh skew', -0.3, 0.3, 0.16, false),
     ],
-  }, { fragment: HALO_MESH }),
+  }, { fragmentSource: HALO_MESH }),
   look({
     id: 266, slug: 'chronometer-arcs', name: 'Chronometer Arcs',
     family: 'form', composition: 'field', defaultPaletteId: 69,
@@ -90,7 +96,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('ticks', 'Tick count', 8, 28, 16, false, { integer: true }),
       param('nodes', 'Node glow', 0.2, 1.6, 0.9, false),
     ],
-  }, { fragment: CLOCKWORK }),
+  }, { fragmentSource: CLOCKWORK }),
   look({
     id: 267, slug: 'tri-wave-lattice', name: 'Tri-Wave Lattice',
     family: 'form', composition: 'field', defaultPaletteId: 72,
@@ -101,7 +107,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('thread', 'Lattice width', 0.012, 0.05, 0.029, false),
       param('angle', 'Lattice angle', -0.54, 0.54, 0.14, false),
     ],
-  }, { fragment: TRI_WAVE }),
+  }, { fragmentSource: TRI_WAVE }),
   look({
     id: 268, slug: 'orbital-prism-spokes', name: 'Orbital Prism Spokes',
     family: 'form', composition: 'field', defaultPaletteId: 61,
@@ -112,7 +118,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('trail', 'Trail separation', 0.08, 0.37, 0.23, false),
       param('warp', 'Spoke curvature', 0.0, 2.5, 1.4, false),
     ],
-  }, { fragment: PRISM_SPOKES }),
+  }, { fragmentSource: PRISM_SPOKES }),
   look({
     id: 269, slug: 'chevron-cathedral-tunnel', name: 'Chevron Cathedral Tunnel',
     family: 'form', composition: 'field', defaultPaletteId: 69,
@@ -123,7 +129,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('height', 'Vanishing point height', -0.24, 0.20, -0.05, false),
       param('gold', 'Edge glints', 0.18, 1.22, 0.83, false),
     ],
-  }, { fragment: CHEVRON_HALL }),
+  }, { fragmentSource: CHEVRON_HALL }),
   look({
     id: 270, slug: 'harmonic-ring-braid', name: 'Harmonic Ring Braid',
     family: 'form', composition: 'horizon', defaultPaletteId: 72,
@@ -134,7 +140,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('ribbon', 'Ribbon width', 0.011, 0.032, 0.019, false),
       param('height', 'Ring height', 0.29, 0.68, 0.47, false),
     ],
-  }, { fragment: RING_BRAID }),
+  }, { fragmentSource: RING_BRAID }),
   look({
     id: 271, slug: 'basilica-sun-shafts', name: 'Basilica Sun Shafts',
     family: 'pane', composition: 'columns', defaultPaletteId: 69,
@@ -145,9 +151,9 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('mullions', 'Mullion spacing', 0.13, 0.38, 0.24, false),
       param('dust', 'Dust brilliance', 0.18, 1.2, 0.73, false),
     ],
-  }, { fragment: BASILICA }),
+  }, { fragmentSource: BASILICA }),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 272),
-  look({
+  stillLife(look({
     id: 273, slug: 'vesper-lantern-drift', name: 'Vesper Lantern Drift',
     family: 'haze', composition: 'field', defaultPaletteId: 67,
     tags: ['haze', 'prayer', 'worship'],
@@ -157,7 +163,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('halo', 'Halo diffusion', 0.15, 1.0, 0.55, false),
       param('sway', 'Lantern sway', 0.0, 0.14, 0.047, false),
     ],
-  }, { fragment: LANTERN_DRIFT }),
+  }, { fragmentSource: LANTERN_DRIFT }), 'loy', 'landscape'),
   look({
     id: 274, slug: 'stained-chevron-glass', name: 'Stained Chevron Glass',
     family: 'pane', composition: 'columns', defaultPaletteId: 72,
@@ -168,7 +174,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('lead', 'Lead joint width', 0.022, 0.14, 0.071, false),
       param('wash', 'Backlight sweep', 0.2, 1.0, 0.76, false),
     ],
-  }, { fragment: CHEVRON_GLASS }),
+  }, { fragmentSource: CHEVRON_GLASS }),
   look({
     id: 275, slug: 'sanctuary-light-pillars', name: 'Sanctuary Light Pillars',
     family: 'pane', composition: 'columns', defaultPaletteId: 69,
@@ -179,8 +185,8 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('fluting', 'Fluting depth', 0.045, 0.18, 0.108, false),
       param('shimmer', 'Pillar shimmer', 0.15, 0.9, 0.61, false),
     ],
-  }, { fragment: LIGHT_PILLARS }),
-  look({
+  }, { fragmentSource: LIGHT_PILLARS }),
+  stillLife(look({
     id: 276, slug: 'starlit-alpine-peaks', name: 'Starlit Alpine Peaks',
     family: 'haze', composition: 'horizon', defaultPaletteId: 68,
     tags: ['haze', 'mountain', 'nature'],
@@ -190,8 +196,8 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('sweep', 'Aurora sweep', 0.04, 0.21, 0.13, false),
       param('stars', 'Starlight', 0.2, 1.4, 0.81, false),
     ],
-  }, { fragment: STARLIT_ALPINE }),
-  look({
+  }, STARLIT_ALPINE), 'bivouac', 'landscape'),
+  stillLife(look({
     id: 277, slug: 'moonbeam-lake-ripples', name: 'Moonbeam Lake Ripples',
     family: 'current', composition: 'horizon', defaultPaletteId: 65,
     tags: ['current', 'water', 'nature'],
@@ -201,7 +207,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('spread', 'Moonbeam spread', 0.15, 0.64, 0.40, false),
       param('drift', 'Water drift', 0.04, 0.31, 0.18, false),
     ],
-  }, { fragment: MOONBEAM_LAKE }),
+  }, { fragmentSource: MOONLIT_LOCH, lightSource: LAKE_WEATHER }), 'loch', 'landscape'),
   ...WAVE_REBUILD_CHRISTMAS_LOOKS.filter(look => look.id === 278),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 279),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 280),

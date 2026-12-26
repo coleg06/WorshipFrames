@@ -36,62 +36,7 @@ export const AURORA = TERRAIN + glsl`
 
 `;
 
-const POLAR = AURORA + glsl`
-  vec3 polarNight(vec2 fn,bool pines){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=0.85/u_resolution.y;
-    vec2 wind=reach()*orbit(t);
-    vec3 low=gel(u_pal[1]), high=gel(u_pal[2]),ice=gel(u_pal[3]);
-    vec3 c=u_pal[0]*0.69+high*0.008+low*(0.014+0.038*bell((p.y+0.18)*5.6));
-    float dust=0.0;
-    for(int i=0;i<3;i++){
-      float k=float(i);
-      float pitch=12.0+13.0*k;
-      vec2 q=(p+0.009*wind)*pitch+u_seed.xy;
-      vec2 h=hash22(floor(q)+k);
-      float r=0.00068+0.54*aa;
-      vec2 d=(fract(q)-0.16-h*0.68)/pitch;
-      dust+=(spot(d/r)+0.073*spot(d/(4.1*r)))*pow(hash12(floor(q)+k+17.13),14.0)*0.00094/r;
-    }
-    float starLight=pines?0.61:u_p.w;
-    vec2 sky=turn(pines?0.16:-0.21)*p;
-    vec3 aurora=curtains(sky,pines?u_p.z:8.0,u_p.x,pines?0.59:0.41,pines?u_p.w:u_p.z,t);
-    c+=balanceGel(aurora,low,fn);
-    c+=ice*(1.6*dust*starLight);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      float x=p.x+0.009*k*wind.x;
-      float terrain=ridge((pines?2.6:u_p.y)*x,11.4+k);
-      float y=-0.22-0.069*k;
-      if(pines)y+=u_p.y-0.26+0.08*terrain+0.31*smoothstep(0.13,0.64,abs(fn.x-0.5));
-      else y+=0.39*terrain+0.11*abs(sin(3.0*x+2.3*k));
-      float d=p.y-y;
-      float shape=1.0-smoothstep(-aa,aa,d);
-      vec3 face=low*0.013+high*0.009;
-      if(pines){
-        float pitch=74.0-20.6*k;
-        float fir=forest(vec2(x,d),pitch,11.5+k,aa);
-        float pine=forest(vec2(x,d),pitch*1.76,4.3+k,aa);
-        shape=max(shape,max(fir,pine));
-        face+=ice*(0.014+0.02*brush(vec2(x*61.0,k+7.5)));
-      }else{
-        vec2 crag=vec2(x-0.46*d+0.006*brush(p*93.0),p.y);
-        float rock=billow(crag*vec2(28.4,7.4)+u_seed.zw+k);
-        float snow=smoothstep(-0.095,0.04,d+terrain*0.068+0.11*rock);
-        face+=mix(low,ice,0.7)*snow*max(0.0,0.051+0.124*rock);
-      }
-      c=mix(c,max(vec3(0),face)*exp(-1.1*k)+u_pal[0]*0.18,shape);
-    }
-    return c;
-  }
-`;
-export const AURORA_OVER_PEAKS = POLAR + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){return polarNight(fn,false);}
-`;
-export const NORTHERN_PINES_AURORA = POLAR + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){return polarNight(fn,true);}
-`;
-export const BOREAL_VEIL = POLAR + glsl`
+export const BOREAL_VEIL = AURORA + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=turn(-0.29)*framePoint(fn);
     p.y-=0.087;

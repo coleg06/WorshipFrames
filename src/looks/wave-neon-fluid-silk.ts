@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { stillLife } from './still-life.js';
 import { CLOUD_GRADIENT, MARBLING, MARBLE_FIELD } from './marbling.js';
 import { CANOPY, SATIN } from './silk.js';
-import { HEARTHSIDE } from './lens.js';
+import { HEARTHSIDE } from './aperture.js';
 import { BOREAL_VEIL } from './polar.js';
-import { REEF } from './reef.js';
+import { REEF, REEF_WAVES } from './reef.js';
 import { CLOUD_SEA, CLOUD_BANKS } from './clouds.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
@@ -123,7 +124,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     ],
     BOREAL_VEIL, 2,
   ),
-  fluidLook(
+  stillLife(fluidLook(
     325,
     'twilight-cloud-sea',
     'Twilight Cloud Sea',
@@ -139,8 +140,8 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['mist', 'Atmospheric mist', 0.4, 1.3, 0.88],
     ],
     CLOUD_SEA, 5, CLOUD_BANKS,
-  ),
-  fluidLook(
+  ), 'stratus', 'landscape'),
+  stillLife(fluidLook(
     326,
     'sunlit-reef-drift',
     'Sunlit Reef Drift',
@@ -155,9 +156,9 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['caustics', 'Caustic shimmer', 0.15, 1.2, 0.82],
       ['coral', 'Shelf highlights', 0.2, 1.35, 0.92],
     ],
-    REEF, 4,
-  ),
-  fluidLook(
+    REEF, 4, REEF_WAVES,
+  ), 'reef', 'landscape'),
+  stillLife(fluidLook(
     327,
     'hearthside-christmas-bokeh',
     'Hearthside Christmas Bokeh',
@@ -169,11 +170,11 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     [
       ['bokehSize', 'Lens bokeh size', 0.6, 1.55, 1.05],
       ['glow', 'Fairy light glow', 0.35, 1.45, 1.02],
-      ['drift', 'Float drift', 0.06, 0.38, 0.2],
+      ['drift', 'Firelight flicker', 0.06, 0.38, 0.2],
       ['warmth', 'Velvet backdrop', 0.45, 1.4, 0.98],
     ],
     HEARTHSIDE, 3,
-  ),
+  ), 'garland', 'still-life'),
   fluidLook(
     328,
     'satin-prism-swell',

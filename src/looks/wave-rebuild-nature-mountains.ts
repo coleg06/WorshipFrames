@@ -2,12 +2,13 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import {
-  DAWN_CANYON_HORIZON, GLACIER_FJORD_GLOW,
-  MOONLIT_CANYON_MIST,
+  DAWN_CANYON_HORIZON,
+  MOONLIT_CANYON_MIST, MISTY_RIDGES, RIDGE_WEATHER,
 } from './landscapes.js';
-import { AURORA_OVER_PEAKS, NORTHERN_PINES_AURORA } from './polar.js';
-import { ALPINE_LAKE, MISTY_RIDGES, MOUNTAIN_LAKE } from './highlands.js';
+import { AURORA_OVER_PEAKS, NORTHERN_PINES_AURORA } from './borealis.js';
+import { COPPER_LAKE, ICE_WALL, LAKE_WEATHER, SNOW_MIRROR } from './lakes.js';
 import { BIOLUMINESCENCE } from './ocean.js';
+import { stillLife } from './still-life.js';
 import { FALLS_MIST, WATERFALL_SILK_VEIL } from './waterscapes.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
@@ -27,7 +28,7 @@ const BASE_NATURE_LOOK = {
 };
 
 export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 117,
     version: 4,
@@ -43,10 +44,11 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('ridge-scale', 'Ridge Scale', 1.3, 5.5, 2.6, false),
       param('sky-glow', 'Sky Glow', 0.14, 1, 0.76, false),
     ],
-    ...MISTY_RIDGES,
-    tags: ['landscape', 'mountains', 'fog', 'stars', 'nature'],
-  },
-  {
+    lightSource: RIDGE_WEATHER,
+    fragmentSource: MISTY_RIDGES,
+    tags: ['landscape', 'mountains', 'fog', 'alpenglow', 'nature'],
+  }, 'scree', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 118,
     version: 4,
@@ -62,10 +64,11 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('shimmer', 'Shimmer', 0, 1, 0.76, false),
       param('mist', 'Mist', 0, 1, 0.58, false),
     ],
-    ...MOUNTAIN_LAKE,
+    lightSource: LAKE_WEATHER,
+    fragmentSource: COPPER_LAKE,
     tags: ['landscape', 'mountains', 'lake', 'reflection', 'nature'],
-  },
-  {
+  }, 'tarn', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 119,
     version: 4,
@@ -81,10 +84,10 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('aurora-glow', 'Aurora Glow', 0.20, 1, 0.88, false),
       param('stars', 'Stars', 0, 1, 0.72, false),
     ],
-    fragmentSource: AURORA_OVER_PEAKS,
+    ...AURORA_OVER_PEAKS,
     tags: ['landscape', 'mountains', 'aurora', 'night', 'nature'],
-  },
-  {
+  }, 'arctic', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 120,
     version: 3,
@@ -100,10 +103,11 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('haze-depth', 'Haze Depth', 0, 1, 0.68, false),
       param('warmth', 'Warmth', 0, 1, 0.66, false),
     ],
+    lightSource: RIDGE_WEATHER,
     fragmentSource: DAWN_CANYON_HORIZON,
     tags: ['landscape', 'canyon', 'dawn', 'desert', 'nature'],
-  },
-  {
+  }, 'mesa', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 186,
     version: 4,
@@ -119,10 +123,11 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('ripple', 'Surface ripple', 0.1, 1, 0.52, false),
       param('mist', 'Shore mist', 0.15, 1, 0.65, false),
     ],
-    ...ALPINE_LAKE,
+    lightSource: LAKE_WEATHER,
+    fragmentSource: SNOW_MIRROR,
     tags: ['nature', 'mountains', 'water', 'lake'],
-  },
-  {
+  }, 'karer', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 187,
     version: 3,
@@ -138,10 +143,11 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('terraces', 'Terrace spacing', 6, 15, 10, false),
       param('rim', 'Moonlit rim', 0.1, 1, 0.68, false),
     ],
+    lightSource: RIDGE_WEATHER,
     fragmentSource: MOONLIT_CANYON_MIST,
     tags: ['nature', 'canyon', 'moonlight', 'haze'],
-  },
-  {
+  }, 'chasm', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     nativeWinding: 1,
     version: 4,
@@ -159,8 +165,8 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
     ],
     fragmentSource: BIOLUMINESCENCE,
     tags: ['nature', 'ocean', 'bioluminescence', 'water'],
-  },
-  {
+  }, 'islets', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     nativeWinding: 1,
     version: 4,
@@ -179,8 +185,8 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
     lightSource: FALLS_MIST,
     fragmentSource: WATERFALL_SILK_VEIL,
     tags: ['nature', 'water', 'waterfall'],
-  },
-  {
+  }, 'basalt', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 190,
     version: 4,
@@ -196,10 +202,10 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('folds', 'Aurora folds', 4, 14, 8, false),
       param('light', 'Polar light', 0.25, 1, 0.88, false),
     ],
-    fragmentSource: NORTHERN_PINES_AURORA,
+    ...NORTHERN_PINES_AURORA,
     tags: ['nature', 'evergreen', 'aurora', 'night'],
-  },
-  {
+  }, 'spruce', 'landscape'),
+  stillLife({
     ...BASE_NATURE_LOOK,
     id: 237,
     version: 3,
@@ -215,7 +221,8 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
       param('glow', 'Polar glow', 0.15, 1, 0.78, false),
       param('facets', 'Ice facets', 0.15, 1, 0.72, false),
     ],
-    fragmentSource: GLACIER_FJORD_GLOW,
+    lightSource: LAKE_WEATHER,
+    fragmentSource: ICE_WALL,
     tags: ['mountain', 'water', 'nature', 'glacier'],
-  },
+  }, 'serac', 'landscape'),
 ] satisfies LookManifest[]);

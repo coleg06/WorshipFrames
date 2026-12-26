@@ -8,7 +8,7 @@ export function stillLife(original: LookManifest, material: string, subject = 's
   return {
     ...original, material, version: original.version + 1,
     provenance: MATERIAL_PROVENANCE,
-    tags: [...original.tags, 'photographic', subject],
+    tags: [...new Set([...original.tags, 'photographic', subject])],
   };
 }
 

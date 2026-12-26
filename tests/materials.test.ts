@@ -6,27 +6,40 @@ import { bounded } from '../src/export/bounded.js';
 import { registerMaterial } from '../src/materials/index.js';
 
 describe('photographic materials', () => {
-  it('prepares only the requested assets and keeps the catalog serializable', async () => {
-    const scenes = LOOKS.filter(l => l.material);
-    expect(scenes.map(l => l.id)).toEqual([12, 33, 50, 199, 211, 215, 221, 223, 292]);
+  const scenes = LOOKS.filter(l => l.material);
+  it('registers one material per photographic Look', () => {
+    expect(scenes.map(l => l.id)).toEqual([
+      12,33,50,69,70,71,72,73,74,75,76,77,78,79,81,82,83,84,110,
+      117,118,119,120,186,187,188,189,190,191,195,199,211,215,221,222,223,225,231,
+      237,238,239,273,276,277,292,295,296,297,325,326,327,336,376,380,382,
+    ]);
+    expect(new Set(scenes.map(l => l.material)).size).toBe(scenes.length);
     expect(prepareMaterial(undefined)).toBeUndefined();
-    for (const look of scenes) {
-      const key = look.material!;
-      expect(look.provenance.notes).toContain('AI-assisted');
-      expect(JSON.parse(JSON.stringify(look)).material).toBe(key);
-      expect(() => readMaterial(key)).toThrow(/Prepare/);
-      const promise = prepareMaterial(key);
-      expect(promise).toBeInstanceOf(Promise);
-      expect(prepareMaterial(key)).toBe(promise);
-      await promise;
-      expect(prepareMaterial(key)).toBeUndefined();
-      const { width, height, data } = readMaterial(key);
-      expect(width).toBeGreaterThanOrEqual(1500);
-      expect(width).toBeLessThanOrEqual(2048);
-      expect(data.length).toEqual(4 * width * height);
-      expect(data[3]).toBe(255);
+  });
+
+  // Test each first load separately. Decoding unrelated JPEGs on a busy
+  // runner should not use up the deadline for the last scene.
+  it.each(scenes)('loads $material on demand for $name', async look => {
+    const key = look.material!;
+    expect(look.tags).toContain('photographic');
+    expect(look.provenance.notes).toContain('AI-assisted');
+    expect(JSON.parse(JSON.stringify(look)).material).toBe(key);
+    expect(() => readMaterial(key)).toThrow(/Prepare/);
+    const promise = prepareMaterial(key);
+    expect(promise).toBeInstanceOf(Promise);
+    expect(prepareMaterial(key)).toBe(promise);
+    await promise;
+    expect(prepareMaterial(key)).toBeUndefined();
+    const { width, height, data } = readMaterial(key);
+    expect(width).toBeGreaterThanOrEqual(1500);
+    expect(width).toBeLessThanOrEqual(2048);
+    if (look.tags.includes('landscape')) {
+      // The lens, horizon and ripple simulations share this film gate.
+      expect([width, height], key).toEqual([1672, 941]);
     }
-  }, 30000);
+    expect(data.length).toEqual(4 * width * height);
+    expect(data[3]).toBe(255);
+  }, 10000);
 
   it('keeps only two decoded materials and reuses recent pixels across renderers', async () => {
     const decoder = vi.fn(async () => ({ width: 1, height: 1, data: new Uint8Array([0, 0, 0, 255]) }));

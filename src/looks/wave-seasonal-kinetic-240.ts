@@ -2,14 +2,17 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import {
-  ARCADE, BAUHAUS, BUBBLES, CLOUD_SEA, FIREFLIES, HARVEST, LAMP_CURTAIN, MONOLITHS,
-  PALM_SHADOWS, PAPER_WAVES, SPARK_DRIFT, STAGE_RAIN, STREAMERS, WET_STAGE,
+  ARCADE, BAUHAUS, BUBBLES, FIELD_WIND, HARVEST, LAMP_CURTAIN, MONOLITHS,
+  PAPER_WAVES, SPARK_DRIFT, STAGE_RAIN, STREAMERS, WET_STAGE,
 } from './seasonal-studies.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS } from './wave-rebuild-nature-mountains.js';
 import { WAVE_REBUILD_CHRISTMAS_LOOKS } from './wave-rebuild-christmas.js';
-import { TIDELINE } from './ocean.js';
+import { CLOUD_BANK, CLOUD_SEA } from './landscapes.js';
+import { FIREFLIES } from './meadow.js';
+import { TIDELINE, BACKWASH } from './swash.js';
 import { stillLife } from './still-life.js';
+import { PALM_SHADOWS, PALM_SUN } from './palm.js';
 import { ADVENT_RING } from './candle.js';
 import { ATMOSPHERE } from './atmosphere.js';
 import type { LookManifest } from '../types.js';
@@ -37,12 +40,12 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
   stillLife(look(221,'advent-candle-rings','Advent Candle Rings','form','field',67,
     ['Wreath size','Candle flicker','Wax halo','Rose light'],['advent','liturgical'],{ source: ADVENT_RING }), 'advent'),
 
-  look(222,'palm-frond-shadows','Palm Frond Shadows','material','columns',62,
-    ['Frond sway','Leaflet length','Backlight spread','Gold shafts'],['palm-sunday','easter','nature'],{ source: PALM_SHADOWS }),
+  stillLife(look(222,'palm-frond-shadows','Palm Frond Shadows','material','columns',62,
+    ['Frond sway','Leaflet length','Backlight spread','Gold shafts'],['palm-sunday','easter','nature'],{ source: PALM_SHADOWS, lightSource: PALM_SUN }), 'limewash', 'landscape'),
 
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 223 || look.id === 224),
-  look(225,'harvest-wheat-sway','Harvest Wheat Sway','material','horizon',62,
-    ['Stalk height','Wind strength','Grain length','Harvest glow'],['thanksgiving','autumn','nature'],{ source: HARVEST }),
+  stillLife(look(225,'harvest-wheat-sway','Harvest Wheat Sway','material','horizon',62,
+    ['Stalk height','Wind strength','Grain length','Harvest glow'],['thanksgiving','autumn','nature'],{ source: HARVEST, lightSource: FIELD_WIND }), 'einkorn', 'landscape'),
 
   ...WAVE_REBUILD_CHRISTMAS_LOOKS.filter(look => look.id === 226),
   look(227,'confetti-spark-drift','Confetti Spark Drift','form','field',72,
@@ -57,8 +60,8 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
   look(230,'arcade-chevron-stream','Arcade Chevron Stream','form','columns',61,
     ['Rail span','Chevron rise','Tube width','Pulse glow'],['youth','kinetic','form'],{ source: ARCADE }),
 
-  look(231,'starburst-firefly-meadow','Starburst Firefly Meadow','haze','horizon',72,
-    ['Meadow swell','Flight arc','Spark radius','Star rays'],['celebration','sparkle','nature'],{ source: FIREFLIES }),
+  stillLife(look(231,'starburst-firefly-meadow','Starburst Firefly Meadow','haze','horizon',72,
+    ['Meadow swell','Flight arc','Spark radius','Star rays'],['celebration','sparkle','nature'],{ source: FIREFLIES }), 'meadow', 'landscape'),
 
   look(232,'bauhaus-arc-grid','Bauhaus Arc Grid','form','field',72,
     ['Tile scale','Counter motion','Arc weight','Inner track'],['form','minimal','modern'],{ source: BAUHAUS }),
@@ -126,11 +129,11 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
     ['Monolith height','Orbit span','Bevel depth','Rim intensity'],['form','minimal','architectural'],{ source: MONOLITHS }),
 
   ...WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS.filter(look => look.id === 237),
-  look(238,'tide-line-shimmer','Tide Line Shimmer','current','horizon',71,
-    ['Tide reach','Shoreline curl','Foam width','Moon shimmer'],['water','ocean','nature'],{ source: TIDELINE }),
+  stillLife(look(238,'tide-line-shimmer','Tide Line Shimmer','current','horizon',71,
+    ['Tide reach','Shoreline curl','Foam width','Moon shimmer'],['water','ocean','nature'],{ source: TIDELINE, lightSource: BACKWASH }), 'vik', 'landscape'),
 
-  look(239,'highland-cloud-sea','Highland Cloud Sea','haze','horizon',68,
-    ['Ridge height','Cloud drift','Mist depth','Silver lining'],['mountain','mist','nature'],{ source: CLOUD_SEA }),
+  stillLife(look(239,'highland-cloud-sea','Highland Cloud Sea','haze','horizon',68,
+    ['Ridge height','Cloud drift','Mist depth','Silver lining'],['mountain','mist','nature'],{ source: CLOUD_SEA, lightSource: CLOUD_BANK }), 'inversion', 'landscape'),
 
   look(240,'rain-on-stage-glass','Rain on Stage Glass','pane','field',67,
     ['Bokeh defocus','Drop length','Rain density','Glass edge'],['water','rain','mood'],{ source: STAGE_RAIN, lightSource: WET_STAGE }),
