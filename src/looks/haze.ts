@@ -3,6 +3,7 @@
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 import { RADIANCE } from './radiance.js';
+import { DAYBREAK_WATER, MORNING_AIR } from './morning-tide.js';
 import { WATCH_LIGHT } from './watchlight.js';
 import { stillLife } from './still-life.js';
 
@@ -41,45 +42,6 @@ const VESPER_VEIL_SOURCE = RADIANCE + glsl`
     float key=luma709(0.32*night+0.20*rose+0.48*light)+0.056*crop;
     vec3 sky=balanceGel(c,vec3(max(luma709(rose),key)),fn);
     return sky*(1.0-0.118*crop*smoothstep(0.055,0.204,luma709(sky)));
-  }
-`;
-
-const DAWN_LINE_SOURCE = RADIANCE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 m=orbit(t)*reach();
-    float y=p.y-u_p.x;
-    float x=p.x+(0.19+0.045*sin(t+u_seed.y))*u_resolution.x/u_resolution.y;
-    float light=bell((x-0.08*m.x)*1.97);
-    vec2 q=p*vec2(2.14,13.6)+u_seed.yz;
-    float mist=stream(q,vec2(2.6,-0.27),u_osc*u_phase+0.19);
-    float veil=stream(q*vec2(1.77,2.06)+mist,vec2(1.78,0.14),u_osc*u_phase);
-    vec3 cool=gel(u_pal[1]),blush=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    float pulse=u_p.y*(1.0+2.16*u_p.w*sin(t));
-    float corona=exp(-abs(y)*4.92);
-    float haze=exp2(u_p.z*(1.8*mist+1.74*veil));
-    float horizon=exp(-abs(y)*3.76);
-    float cloud=smoothstep(0.05,0.46,0.81*mist+0.57*veil+0.059);
-    vec3 c=cool*(0.009+0.051*haze)*(0.31+0.85*horizon);
-    c+=blush*pulse*(0.006+0.29*corona*light+0.215*haze*corona);
-    c*=1.0-0.56*cloud*smoothstep(0.0,0.28,y);
-    c+=lamp*light*pulse*0.37*exp(-abs(y)*11.3);
-    vec2 disc=vec2(x-0.012*m.x,y-0.024-0.008*sin(t));
-    c+=lamp*spot(disc*14.0)*pulse*0.86;
-    c+=lamp*(1.0-smoothstep(0.016,0.018+0.8/u_resolution.y,length(disc)))*pulse*3.74;
-    // The air gap is interrupted by narrow ripples on the near side.
-    float water=brush(p*vec2(9.35,231.0)+1.56*m+u_seed.xy);
-    float reflection=bell((x+0.127*water)*6.1);
-    vec3 lake=cool*0.016+blush*0.054*corona;
-    lake+=lamp*reflection*corona*exp2(water*4.21)*pulse*0.246;
-    c=mix(c,lake,1.0-smoothstep(-0.013,0.001,y));
-    c+=lamp*bell(y*214.0)*0.81*light*pulse;
-    c+=lamp*pulse*0.43*bell(y*54.2)*(0.24+light);
-    // In portrait the same sun occupies a larger fraction of the horizon.
-    float sky=0.54+0.46*smoothstep(0.55,1.69,u_resolution.x/u_resolution.y);
-    c*=diffuseKey(fn)*sky;
-    return u_pal[0]+balanceGel(c,blush,fn);
   }
 `;
 
@@ -136,7 +98,7 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['evening', 'horizon', 'ultrawide', 'dusk'],
   },
-  {
+  stillLife({
     id: 3,
     slug: 'dawn-line',
     name: 'Dawn Line',
@@ -158,8 +120,8 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
       param('haze', 'Haze', 0, 1, 0.6, false),
       param('breath', 'Breath', 0, 0.08, 0.05, false),
     ],
-    fragmentSource: DAWN_LINE_SOURCE,
+    lightSource: MORNING_AIR, fragmentSource: DAYBREAK_WATER,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['easter', 'morning', 'horizon', 'ultrawide'],
-  },
+    tags: ['easter', 'morning', 'horizon', 'ultrawide', 'sunrise', 'sea', 'water'],
+  }, 'shallow', 'landscape'),
 ];

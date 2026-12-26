@@ -1,93 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { CONVECTION, HEARTH } from './hearth.js';
 import { GARDEN, QUARRIES } from './quarries.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import { HOUSE_AIR, SANCTUARY } from './house-lights.js';
+import { DUSK_SKY, SONORA } from './sonora.js';
+import { HEMLOCK, VAPOUR } from './hemlock.js';
 import { RUBY_VIGIL } from './votive.js';
+import { SNOW_FIELD, SNOW_AIR } from './bluehour.js';
 import { STARS } from './cosmos.js';
 import { LAKE_WEATHER, REED_BANK } from './lakes.js';
 import { stillLife } from './still-life.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
-
-// 15 - Velvet Dusk. Three broad cloud veils above a quiet, dark stage floor.
-const VELVET_DUSK_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    vec2 m=orbit(TAU*drift())*reach();
-    float y=fn.y-u_p.x;
-    vec2 st=vec2(p.x+0.26*m.x,y+0.028*m.y)+u_seed.xy;
-    float breeze=stream(st*vec2(2.03,8.31),vec2(2.63,0.02),drift()+0.157);
-    float fold=stream(st*vec2(4.57,18.34)+0.89*breeze,vec2(1.91,-0.06),drift()+0.28);
-    float cloud=u_p.z*(breeze+0.33*fold);
-    float outline=bell((cloud-0.11)*6.7);
-    float hot=bell((p.x+0.391-0.24*m.x)*2.5);
-    vec3 cool=gel(u_pal[1]),rose=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    float sunset=exp(-abs(y)*3.34);
-    vec3 c=cool*(0.034+0.12*exp2(2.64*cloud));
-    c+=rose*(0.21+0.14*hot+0.43*outline*sunset)*sunset*u_p.y;
-    c+=lamp*(0.12+hot)*sunset*sunset*u_p.y;
-    c*=1.0-0.67*smoothstep(0.07,0.43,cloud);
-    float mesa=brush(vec2(4.71*p.x+0.061*m.x,u_seed.x));
-    float ridge=0.041*mesa+0.016*brush(vec2(12.3*p.x+0.068*m.x,u_seed.w));
-    float ridge2=0.027*brush(vec2(6.91*p.x+0.129*m.x,u_seed.y));
-    c=mix(cool*(0.067+0.28*hot*exp(-abs(y)*11.42)),c,smoothstep(ridge-0.004,ridge+0.005,y));
-    c=mix(cool*(0.017+0.052*hot),c,smoothstep(ridge2-0.04,ridge2-0.036,y));
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-// 16 - Silent Sky. Fine stars, a deep wash, and one gentle shared sky rhythm.
-const NORTH_STAR_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 m=orbit(t)*reach();
-    vec2 q=p+0.056*m;
-    vec3 ice=gel(u_pal[2]),ink=gel(u_pal[1]),white=gel(u_pal[3]);
-    vec2 v=turn(0.39)*(p+0.014*m);
-    float air=billow(v*vec2(3.17,7.05)+u_seed.xz+0.27*m);
-    float milk=billow(v*vec2(2.49,13.42)+0.68*air+u_seed.yx);
-    vec3 c=u_pal[0]+ink*(0.027+0.061*exp2(air*2.71));
-    c+=ice*0.065*exp2(air*2.4+1.49*milk)*bell((v.y-0.169)*4.63);
-    float dust=u_p.x*(0.46+u_complexity);
-    vec3 sky=stars(q,84.0,3.8,t,0.53*dust,0.28,ice);
-    sky+=stars(q,31.0,6.6,t,0.49*dust,0.73,white);
-    sky+=stars(q,15.1,9.7,t,0.34*dust,1.24,white);
-    vec2 polar=q-vec2(0.228*u_resolution.x/u_resolution.y,0.251);
-    float line=starburst(polar,0.392,0.046*sin(t));
-    float glint=1.14+0.32*sin(2.0*t);
-    c+=sky*u_p.y*1.76;
-    c+=ice*spot(polar*5.1)*0.33*u_p.y;
-    c*=diffuseKey(fn);
-    return exposeLight(c,fn)+line*white*glint*u_p.y;
-  }
-`;
-
-// 17 - Rising Mist. Curl bends advected billows into fog.
-const RISING_MIST_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    vec2 q=p*vec2(2.74,1.83)/u_p.z+u_seed.zw;
-    vec2 eddy=vec2(stream(q,vec2(0.16,2.82),drift()+0.18),
-                   stream(q+17.5,vec2(-0.33,1.42),drift()+0.39));
-    vec2 curl=q+eddy*u_p.y*1.83+0.28*m;
-    float folds=stream(curl*vec2(1.06,1.93),vec2(0.44,2.13),drift());
-    float detail=billow(curl*2.72+1.57*folds);
-    float light=exp2(2.32*folds+0.82*detail+1.23*eddy.x);
-    float veil=bell((p.x+0.52*sin(2.73*p.y+0.81)+0.19*m.x)*2.84);
-    float window=0.53+0.27*sin(3.76*p.x+2.3*p.y+1.45*folds);
-    vec3 dyeA=gel(u_pal[1]),dyeB=gel(u_pal[2]),key=gel(u_pal[3]);
-    float energy=light*(0.16+1.24*veil+0.54*window)*u_p.x;
-    vec3 c=dyeA*(0.019+0.037*exp2(1.76*eddy.y));
-    c+=mix(dyeB,key,smoothstep(1.25,3.8,energy)*0.69)*0.169*energy;
-    return u_pal[0]+exposeLight(c*(0.29+0.84*window),fn);
-  }
-`;
 
 // 19 - Ribbon Fold. Analytic satin normals and a grazing, directional rim.
 const RIBBON_FOLD_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
@@ -202,28 +129,6 @@ const PARCHMENT_LIGHT_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
   }
 `;
 
-// 24 - Pentecost Glow. Smoke and ash lit from below.
-const EMBER_ASH_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=TAU*drift();
-    vec2 p=framePoint(fn);
-    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    vec2 st=p*vec2(4.91,2.56)+u_seed.zy;
-    float smoke=stream(st+0.36*m,vec2(0.21,2.33),drift()+0.181);
-    float curl=stream(st*2.49+smoke*1.65,vec2(-0.26,2.74),drift()+0.39);
-    float y=fn.y/u_p.x;
-    float energy=exp2(2.91*u_p.y*smoke+1.43*curl);
-    float heat=exp(-y*0.93)*u_p.z*energy;
-    vec3 ember=gel(u_pal[2]),gold=gel(u_pal[3]);
-    vec3 c=u_pal[0]+gel(u_pal[1])*(0.019+0.096*exp2(1.41*smoke));
-    c+=glow(ember,1.1*heat);
-    c+=gold*bell((y-0.08-0.17*smoke)*1.58)*heat;
-    c+=stars(p+0.084*m,23.7,4.8,t,0.33*u_complexity,1.59,gold)*min(1.0,5.0*heat);
-    return exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-/** Twelve original stage Looks; immutable, append-only IDs 13 through 24. */
 export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stillLife({
     id: 13,
@@ -275,7 +180,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['christmas', 'eve', 'communion', 'bokeh', 'warm', 'votive', 'chapel'],
   }, 'rubyvigil'),
-  {
+  stillLife({
     id: 15,
     slug: 'velvet-dusk',
     name: 'Velvet Dusk',
@@ -292,15 +197,15 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     defaultPaletteId: 15,
     defaultFinishId: 0,
     params: [
-      param('floorHeight', 'Stage floor', 0.03, 0.16, 0.07, true),
+      param('floorHeight', 'Horizon height', 0.03, 0.16, 0.07, true),
       param('twilight', 'Twilight', 0.5, 1.3, 1.0, true),
       param('cloudVeils', 'Cloud veils', 0.2, 1.0, 0.6, false),
     ],
-    fragmentSource: VELVET_DUSK_SOURCE,
+    lightSource: DUSK_SKY, fragmentSource: SONORA,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['twilight', 'sky', 'ultrawide', 'quiet'],
-  },
-  {
+    tags: ['twilight', 'sky', 'ultrawide', 'quiet', 'sunset', 'desert', 'cactus'],
+  }, 'saguaro', 'landscape'),
+  stillLife({
     id: 16,
     slug: 'north-star',
     name: 'Silent Sky',
@@ -320,11 +225,11 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('starDensity', 'Star density', 0.25, 1.0, 0.55, true),
       param('starlight', 'Starlight', 0.2, 0.65, 0.45, true),
     ],
-    fragmentSource: NORTH_STAR_SOURCE,
+    lightSource: SNOW_AIR, fragmentSource: SNOW_FIELD,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['advent', 'christmas', 'night', 'stars', 'quiet'],
-  },
-  {
+    tags: ['advent', 'christmas', 'night', 'stars', 'quiet', 'birch', 'snow', 'winter'],
+  }, 'bluehour', 'landscape'),
+  stillLife({
     id: 17,
     slug: 'rising-mist',
     name: 'Rising Mist',
@@ -345,10 +250,10 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('curl', 'Curl', 0.1, 0.8, 0.45, true),
       param('plumeScale', 'Plume scale', 0.45, 1.0, 0.7, false),
     ],
-    fragmentSource: RISING_MIST_SOURCE,
+    lightSource: VAPOUR, fragmentSource: HEMLOCK,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['fog', 'stage', 'horizon', 'lyric-friendly'],
-  },
+    tags: ['fog', 'stage', 'horizon', 'lyric-friendly', 'woodland', 'forest'],
+  }, 'hemlock', 'landscape'),
   stillLife({
     id: 18,
     slug: 'still-waters',
@@ -501,7 +406,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['plaster', 'handmade', 'sunlight', 'sermon'],
   },
-  {
+  stillLife({
     id: 24,
     slug: 'ember-ash',
     name: 'Pentecost Glow',
@@ -522,8 +427,9 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('warmAir', 'Warm air', 0.1, 0.8, 0.4, true),
       param('coalLight', 'Coal light', 0.4, 1.0, 0.8, false),
     ],
-    fragmentSource: EMBER_ASH_SOURCE,
+    lightSource: CONVECTION,
+    fragmentSource: HEARTH,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['pentecost', 'charcoal', 'warm', 'horizon', 'led-safe'],
-  },
+    tags: ['pentecost', 'charcoal', 'warm', 'horizon', 'led-safe', 'embers', 'fire', 'coals'],
+  }, 'charbed', 'fire'),
 ] satisfies LookManifest[]);

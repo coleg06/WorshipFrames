@@ -251,47 +251,6 @@ export const RING_BRAID = INSTRUMENT + glsl`
   }
 `;
 
-export const BASILICA = INSTRUMENT + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),day=gel(u_pal[3]);
-    float dust=billow(p*vec2(2.16,3.77)+u_seed.xw+0.41*orbit(t));
-    float grain=brush(p*vec2(62.3,3.91)+u_seed.yz);
-    vec3 c=a*(0.041+0.046*exp2(1.76*dust));
-    float pitch=u_p.z;
-    float col=fract((p.x+0.26*p.y)/pitch)-0.5;
-    float aa=opticalPixel();
-    vec2 local=vec2(abs(col)*pitch,p.y-0.281);
-    float arch=max(length(vec2(local.x+0.071,max(0.0,local.y)))-0.31*pitch-0.071,-0.105-local.y);
-    float windows=1.0-smoothstep(-aa,aa,arch);
-    float trace=hairline(local.x,0.0032)+hairline(local.y,0.0031);
-    c+=b*0.083*bell((arch-0.016)*71.4);
-    c+=windows*max(0.0,1.0-trace)*(b*0.143+day*0.11)*exp2(dust*1.41);
-    float pier=bell((abs(col)-0.41)*14.61);
-    c+=b*0.043*pier*(0.91+0.36*grain);
-    float h=0.41-p.y;
-    float sum=0.0;
-    for(int i=0;i<7;i++){
-      float k=float(i);
-      float x=-0.61+pitch*k;
-      float phase=0.19*k+t+u_seed.x;
-      float u=p.x-x-h*(u_p.x+0.13*cos(phase));
-      float w=u_p.y*(0.51+1.71*max(h,0.0));
-      float ray=bell(u/w)+0.26*bell(u/(0.31*w));
-      float lamp=spot(vec2((p.x-x)/(0.76*u_p.y),h/0.116));
-      float cut=1.0-smoothstep(-0.051,0.013,-h);
-      float intensity=(0.66+0.29*sin(phase))*smoothstep(k-1.0,k,2.37+3.71*u_complexity);
-      float beam=ray*intensity*cut*exp(-1.39*h);
-      sum+=beam;
-      c+=mix(a,b,k/6.0)*beam*exp2(1.69*dust)*0.59;
-      c+=day*(0.41*lamp+0.17*beam)*intensity;
-    }
-    c+=stars(p+0.051*orbit(t),25.1,1.69,t,0.61,0.86,day)*(sum+0.176)*u_p.w;
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 export const CHEVRON_GLASS = TRACERY + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -310,35 +269,5 @@ export const CHEVRON_GLASS = TRACERY + LIGHT_RESPONSE + glsl`
     float wash=bell((p.x-0.51*p.y+0.47*sin(sgTime()+u_seed.w))*2.87);
     vec3 c=sgAir(p)+(0.23+wash*u_p.w)*glass;
     return exposeLight(c,fn);
-  }
-`;
-
-export const LIGHT_PILLARS = INSTRUMENT + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    float aa=opticalPixel();
-    vec2 q=p-vec2(0.047*sin(t+u_seed.y),-0.186);
-    float mist=billow(p*vec2(2.84,3.26)+u_seed.yw+0.38*orbit(t));
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    vec3 c=a*0.017+b*0.139*spot(q*3.17);
-    for(int i=8;i>=0;i--){
-      float k=float(i);
-      float r=exp(-k*0.241);
-      float x=abs(q.x)/r-u_p.x+0.046*sin(t);
-      float foot=q.y/r+0.34;
-      float width=u_p.y*1.81;
-      float d=(abs(x)-width)*r;
-      float pillar=(1.0-smoothstep(-aa,aa,d))*smoothstep(-0.009,0.014,foot);
-      float light=bell((q.y-0.28*cos(t+0.46*k))*4.61);
-      float rib=0.49+0.46*cos(6.27*x/u_p.z);
-      float bar=bell((foot-0.026)*48.2);
-      vec3 stone=a*(0.016+0.047*rib)+b*(0.086*light+0.084*bar);
-      c=mix(c,stone,pillar);
-      c+=b*0.21*exp(-abs(d)*37.1)*light*exp2(mist);
-      c+=lamp*hairline(d,0.0026*r)*(0.096+u_p.w*light)*smoothstep(-0.07,0.11,foot);
-    }
-    c+=stars(p+0.043*orbit(t),19.7,1.7,t,0.21+0.67*u_complexity,0.81,lamp);
-    return u_pal[0]+exposeLight(c,fn);
   }
 `;

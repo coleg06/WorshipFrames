@@ -1,68 +1,90 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
-import { ATMOSPHERE } from './atmosphere.js';
 import { glsl } from './shared.js';
+import { telescope, lightEcho } from './star-map.js';
 
-export const SKY = ATMOSPHERE + glsl`
-  // Random subpixel stars. A minimum footprint trades peak intensity for
-  // area on lower resolution previews so fine stars don't strobe.
-  float skyStars(vec2 p, float frequency, float seed) {
-    vec2 q = p*frequency;
-    vec2 h = hash22(floor(q) + seed);
-    vec2 d = fract(q) - (0.17 + 0.66*h);
-    float power = pow(h.y, 9.0);
-    float sigma = 0.013 + 0.017*power;
-    float width = max(sigma, min(0.12, 0.68*frequency/u_resolution.y));
-    return power * (0.008*exp(-120.0*dot(d,d)) +
-      exp(-dot(d,d)/(width*width)) * sigma*sigma/(width*width));
+const FRAMING = glsl`
+  const vec2 focus=vec2(459.0,307.0);
+  const vec2 association=vec2(0.137,0.092);
+  float scaleAtFocus() { return 1.096+0.109*(u_p.x-1.4); }
+  // Use the same ray to the stars in the half-resolution light pass.
+  vec4 echoScene(vec2 pin) {
+    vec2 center=(focus-vec2(836.0,470.5))*vec2(1.0,-1.0)/941.0;
+    return vec4(center+(pin-center)/scaleAtFocus(),center+association);
   }
-
-  vec3 skyLight(vec2 p, vec2 wind, vec3 zenith, vec3 dusk, vec3 sunlight) {
-    float angle = max(0.0,p.y);
-    float path = exp(-angle*5.2);
-    float distance2 = dot(p,p);
-    float sun = exp(-distance2*8.0);
-    vec2 q = p*vec2(1.9,12.0) + u_seed.xy + wind;
-    float cirrus = airCloud(q + 0.9*airCloud(q*0.51-wind));
-    float veil = smoothstep(-0.04,0.27,cirrus);
-    vec3 sky = zenith*(0.031 + 0.072*path) + dusk*path*path*0.18;
-    sky += sunlight*(0.017*path + 0.078*sun + 0.00067/(distance2+0.001));
-    sky = mix(sky, dusk*(0.05 + 0.32*path)+sunlight*sun*0.24, veil*0.64);
-    return sky;
-  }
-
-  // Small sun and forward scattering corona, confined to the solar disc
-  // and its immediate surroundings. Lyric Room still grades the final image.
-  vec3 skySun(vec2 p, vec3 gold) {
-    float r = length(p);
-    float disc = 1.0-smoothstep(0.012,0.015,r);
-    return (mix(gold,vec3(1.0),0.55)*0.86*disc + gold*0.52*exp(-54.0*r));
+  vec2 viewCenter(vec2 size) {
+    return vec2(463.0+0.173*size.x,281.0);
   }
 `;
 
-export const NEBULA = SKY + glsl`
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    vec2 p = airFrame(fn);
-    float t = u_theta*u_wind;
-    vec2 wind = airWind(t);
-    vec2 q = mat2(0.86,-0.51,0.51,0.86) * p * u_p.x;
-    float band = exp(-q.y*q.y*1.5);
-    vec3 gas = airTint(u_pal[1]);
-    vec3 flare = airTint(u_pal[2]);
-    vec3 stars = mix(airTint(u_pal[3]),vec3(1.0),0.68);
-    float n = airSmoke(q+u_seed.xy,wind*0.20);
-    float veil = airSmoke(q*(1.4+u_p.w)+u_seed.zw,-wind*0.13);
-    float knots = airCloud(q*14.0 + u_seed.yx + 2.1*wind + vec2(n,veil)*6.0);
-    float dust = smoothstep(-0.17,0.25,veil + knots*0.36);
-    float opacity = exp(-dust*u_p.z*5.0);
-    float field = (band+0.12)*exp2(n*7.0 + knots*1.2);
-    vec3 cloud = mix(gas,flare,smoothstep(-0.22,0.31,n+0.18*q.x));
-    cloud += stars*0.45*smoothstep(0.14,0.40,n+knots*0.25);
-    vec3 col = u_pal[0]*0.56+gas*(0.004+0.015*dust);
-    col += cloud*u_p.y*field*(0.012+opacity*0.091);
-    col += stars*(skyStars(p,16.0,u_seed.x) + 0.42*skyStars(p,45.0,u_seed.z)
-      + u_complexity*0.6*skyStars(p,120.0,u_seed.y))*(0.24+opacity);
-    return airExpose(col,fn);
+export const STAR_NURSERY = lightEcho(FRAMING);
+
+export const NEBULA = telescope(FRAMING) + glsl`
+  // An embedded group of young hot stars lights the near face of the
+  // cloud. Through the dusty column the blue end is lost first.
+  vec3 youngStar(vec2 d,float size,float px,vec3 tint) {
+    float d2=dot(d,d);
+    size*=min(1.0,px/opticalPixel());
+    px=starFootprint(px);
+    float sigma=size*size;
+    float area=sigma+0.419*px*px;
+    float core=exp(-d2/area)*sigma/area;
+    float halo=1.0+d2/(sigma*8.1+area);
+    float scatter=exp(-sqrt(d2)/(13.17*size));
+    return 3.719*core*mix(tint,vec3(1.0),0.73)
+          +tint*(0.179/(halo*halo)+0.0371*scatter);
+  }
+
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float zoom=scaleAtFocus();
+    float span=fieldSize().y/(941.0*zoom);
+    float px=opticalPixel()*span;
+    float depth=u_p.w;
+    vec2 base=baseline();
+    vec2 plate=focus+(nightPoint(fn)-focus)/zoom;
+    vec2 ray=(plate-focus)*vec2(1.0,-1.0)/941.0;
+    vec2 offset=base*(6.173+15.173*depth);
+    vec2 point=plate+offset*vec2(1.0,-1.0);
+    vec3 body=negativeAt(point,plateFootprint(1.0/span));
+    vec3 soft=negativeAt(point,8.7);
+    vec3 haze=negativeAt(point,43.9);
+    vec3 layer=textureLod(u_lightField,fn,0.0).rgb;
+    float valley=smoothstep(-0.019,0.023,soft.b-soft.r);
+    float glow=layer.g/max(0.17,1.0-layer.g);
+    float extinction=exp2(-u_p.z*(1.0-layer.r)*(1.517+2.71*depth));
+    vec2 local=ray+offset/941.0-association;
+    vec2 variation=(hash22(u_seed.zx+17.3)-0.5)*0.024;
+    float d=length(local);
+    vec3 light=mix(vec3(0.57,0.751,1.0),gel(u_pal[3]),0.197);
+    vec3 gas=mix(vec3(0.103,0.789,0.943),gel(u_pal[1]),0.319);
+    vec3 ember=mix(vec3(1.0,0.327,0.071),gel(u_pal[2]),0.251);
+    vec3 fire=youngStar(local,0.001873,px,light);
+    fire+=youngStar(local-vec2(0.023,0.0171)+variation,0.000713,px,light);
+    fire+=youngStar(local+vec2(0.0513,-0.0237)-variation.yx,0.0011,px,light);
+    fire+=youngStar(local+vec2(0.0237,0.0073)+variation.yx,0.00053,px,light);
+    fire+=youngStar(local-vec2(0.0631,0.0097)-variation,0.00057,px,mix(light,ember,0.391));
+    // Light from the association catches the ionisation
+    // boundary before it reaches the smaller towers behind it.
+    float rim=max(0.0,body.r-body.b);
+    float edge=max(0.0,soft.r-soft.b);
+    float projected=13.1*d+depth*5.17*(0.631-valley);
+    float echo=swingAt(-projected,lightPhase(),crossing());
+    float power=exp2(0.739*echo);
+    float lightFall=1.0/(1.0+7.37*d*d);
+    float knit=1.0+0.839*lightFall*power;
+    vec3 dust=body*mix(vec3(0.951,0.711,0.471),gas+0.367,valley);
+    dust+=ember*(0.931*rim+0.317*edge)*knit;
+    dust+=haze*(0.191+0.373*glow);
+    float exposure=u_p.y*(0.691+0.377*layer.r);
+    vec3 c=dust*(0.367+0.637*extinction);
+    c+=valley*(gas*(0.0037+0.0297*glow)+light*0.037*lightFall*extinction);
+    c+=fire*(0.137+0.931*extinction);
+    c*=exposure;
+    c+=u_pal[0]*0.193+vec3(0.0013,0.0013,0.0021);
+    float visible=extinction*mix(0.067,1.0,valley);
+    float density=0.317+0.491*lightFall;
+    c+=sidereal(ray,base,px,density,depth,visible)*0.833;
+    return c;
   }
 `;

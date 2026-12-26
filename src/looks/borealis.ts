@@ -95,6 +95,9 @@ const NIGHT = LOCATION + glsl`
   float rise(float aspect){
     return place==4?1.0+0.703*smoothstep(1.91,5.49,aspect):1.0;
   }
+`;
+
+const PROJECTION = glsl`
   // The pole and the portrait crop are both off axis. Project the corners
   // of the film gate onto the current, including the directions sampled
   // by ripples in the inlet and room for the motion of the field itself.
@@ -114,7 +117,7 @@ const NIGHT = LOCATION + glsl`
   }
 `;
 
-const FIELD = glsl`
+const PROFILER = glsl`
   uniform float u_frameAspect;
 #ifdef WF_RGBA8
   float rangeLow=0.0;
@@ -207,7 +210,9 @@ const FIELD = glsl`
   }
   vec3 renderLook(vec2 uv,vec2 fn) {
     int n=int(gl_FragCoord.y);
-    float time=TAU*cycle();
+`;
+
+const FIELD = glsl`
     if(n==0){
       float x=axis(u_frameAspect).x+(fn.x-0.5)*u_frameAspect/(gate*lens(u_frameAspect));
       // Broad irradiance reflected in the snow comes from this same
@@ -322,7 +327,7 @@ const FIELD = glsl`
   }
 `;
 
-const SKY = STARLIGHT + glsl`
+const EMISSION = STARLIGHT + glsl`
   vec3 currentLight(vec2 q,float t){
     float up=skyline()-q.y;
     if(up<0.0)return vec3(0);
@@ -442,6 +447,9 @@ const SKY = STARLIGHT + glsl`
     c+=vec3(0.87,1.0,0.68)*(body+base)*0.387*hot;
     return c*brightness()*transmission;
   }
+`;
+
+const SKY = glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     float aspect=u_resolution.x/u_resolution.y;
     float aperture=lens(aspect);
@@ -647,17 +655,34 @@ const SKY = STARLIGHT + glsl`
   }
 `;
 
-function sky(place: 0 | 1 | 2 | 3 | 4): Pick<LookManifest,'lightSource' | 'lightProfileRows' | 'fragmentSource'> {
-  const knots = arcs[place].flatMap(track => Array.from({ length: 8 }, (_, i) =>
+type Sky = Pick<LookManifest, 'lightSource' | 'lightProfileRows' | 'fragmentSource'>;
+type Style = 0 | 1 | 2 | 3 | 4;
+type Track = readonly [
+  number, number, number, number, number, number, number, number,
+  number, number, number, number, number, number, number, number,
+];
+
+// The profile and exposure shader must share projection, track count,
+// angular resolution and time. Change the framing and foreground without
+// copying the two-pass integration of the magnetic field.
+export function auroraView(
+  place: Style, tracks: readonly [Track, Track], camera: string, foreground: string, phase: string,
+): Sky {
+  const knots = tracks.flatMap(track => Array.from({ length: 8 }, (_, i) =>
     'vec2(' + track[2*i]!.toFixed(4) + ',' + track[2*i+1]!.toFixed(4) + ')')).join(',');
   const header = 'const int place=' + place + ';\n'
     + 'const int segments=' + STEPS + ';\nconst float rows=' + ROWS + '.0;\n'
-    + 'const int groups=' + GROUPS + ';\nconst int prefix=' + INDEX_ROWS + ';\n' + NIGHT;
+    + 'const int groups=' + GROUPS + ';\nconst int prefix=' + INDEX_ROWS + ';\n' + camera + PROJECTION;
   return {
-    lightSource: header + '\nconst vec2 points[16]=vec2[16](' + knots + ');\n' + FIELD,
+    lightSource: header + '\nconst vec2 points[16]=vec2[16](' + knots + ');\n'
+      + PROFILER + '    float time=' + phase + ';\n' + FIELD,
     lightProfileRows: ROWS,
-    fragmentSource: header + SKY,
+    fragmentSource: header + EMISSION + foreground,
   };
+}
+
+function sky(place: Style): Sky {
+  return auroraView(place, arcs[place], NIGHT, SKY, 'TAU*cycle()');
 }
 
 export const AURORA_OVER_PEAKS = sky(0);

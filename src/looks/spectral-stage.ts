@@ -247,41 +247,6 @@ export const KNOT_WORK = STRAND + glsl`
   }
 `;
 
-export const RIB_VAULT = STRAND + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=p-vec2(0.051*sin(t+u_seed.z),-0.258+0.023*cos(t));
-    float aa=opticalPixel();
-    float fog=billow(vec2(2.2,4.17)*p+u_seed.xy+0.41*orbit(t));
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    vec3 c=a*0.026*exp2(1.21*fog)+b*0.131*spot(q*8.7);
-    for(int i=0;i<9;i++){
-      float k=float(i);
-      float size=pow(u_p.z,k)*(1.0+0.037*sin(t));
-      float width=u_p.x*size;
-      vec2 v=q/vec2(width,size*u_p.y);
-      float d=(length(vec2(abs(v.x)+0.27,max(0.0,v.y-0.41)))-1.27)*width;
-      float depth=0.73*u_p.w*size;
-      float stone=bell(d/(depth+aa));
-      float edge=traceWire(d-depth,0.0014+0.14*depth);
-      float light=0.49+0.46*cos(t+u_seed.y+0.74*k+1.71*q.x);
-      float foot=smoothstep(-0.39,-0.28,v.y);
-      float focus=1.0-smoothstep(5.71+2.07*u_complexity,8.74,k);
-      c*=1.0-0.63*bell((d+0.021*size)*41.21)*focus*foot;
-      c+=focus*foot*(a*0.21*stone+b*exp(-abs(d)*26.9)*0.19*light+lamp*0.38*edge*light);
-    }
-    float ground=1.0-smoothstep(-0.044,-0.013,q.y);
-    float tread=fract(0.71/(0.063+abs(q.y)));
-    float reflected=bell((abs(q.x)+1.81*q.y)*12.61);
-    c+=ground*(a*0.077*tread+b*reflected*0.146)*(1.0+0.31*brush(p*vec2(13,82)));
-    float shaft=bell((q.x-0.67*q.y+0.43+0.17*cos(t))*6.41);
-    c+=b*(0.053+0.19*shaft)*exp2(1.71*fog)*fn.y;
-    c+=stars(p+0.063*orbit(t),19.1,6.71,t,0.32+0.47*u_complexity,0.69,lamp);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 export const GOLDEN_SPIRALS = STRAND + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -310,32 +275,6 @@ export const GOLDEN_SPIRALS = STRAND + glsl`
     }
     c+=stars(p+0.037*orbit(t),24.71,3.68,t,0.53,0.71,spark);
     c+=spark*starburst(q,0.18,-0.13)*0.38;
-    return exposeLight(c,fn);
-  }
-`;
-
-export const VELVET_SPOTS = STRAND + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=velvet(p,fn,1.71,1.07);
-    float smoke=billow(p*vec2(3.12,4.21)+u_seed.zx+0.41*orbit(t))+0.21*brush(17.21*p+0.47*orbit(t));
-    float particles=0.0;
-    for(int i=0;i<2;i++){
-      float side=float(i)*2.0-1.0;
-      float aim=u_p.x+u_p.z*sin(t+side*0.41+u_seed.w);
-      float depth=0.56-p.y;
-      float d=p.x*side-0.526+aim*depth;
-      float width=0.026+depth*u_p.y;
-      float cone=bell(d/width)+0.49*bell(d/(2.36*width))+0.21*bell((d+1.4*width)/(0.28*width));
-      float apron=exp(-1.27*depth);
-      float dart=0.64+0.36*bell((d-0.31*width)/(0.17*width));
-      c+=mix(a,b,float(i))*cone*apron*dart*exp2(1.77*smoke)*0.51;
-      c+=key*bell(d/(0.34*width))*apron*0.061;
-      particles+=cone;
-    }
-    c+=stars(p+0.061*orbit(t),23.9,6.73,t,0.37+0.57*u_complexity,1.17,key)*u_p.w*(0.16+particles);
     return exposeLight(c,fn);
   }
 `;

@@ -3,55 +3,14 @@
 
 import { stillLife } from './still-life.js';
 import { CLOISTER, WINDOW_AIR } from './architecture.js';
-import { LENS } from './lens.js';
+import { BADLANDS, BADLANDS_AIR } from './badlands.js';
+import { FILAMENTS, HANGING_HAZE } from './filaments.js';
 import { WINDOW_RAIN } from './window-rain.js';
-import { STARS } from './cosmos.js';
+import { GRAZING_LIGHT } from './regolith.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import { ATMOSPHERE } from './atmosphere.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
-
-const HORIZON_PLANES_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  float summit(float x,float k) {
-    vec2 h=hash22(vec2(x+u_seed.z,3.5*k));
-    return 0.14*(h.x-0.5)+0.082*cos(1.78*x+k+u_seed.w);
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 cool=gel(u_pal[1]),coral=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    float haze=stream(p*vec2(3.1,12.7)+u_seed.xy,vec2(2.23,0.14),drift()+0.24);
-    float x=p.x+0.39+0.17*cos(t);
-    float side=bell(2.63*x);
-    vec3 c=cool*(0.059+0.057*exp2(2.21*haze));
-    c+=coral*u_p.y*(0.067+0.16*exp2(1.45*haze))*bell((p.y-0.13)*4.21);
-    c+=lamp*side*0.38*u_p.y*exp(-3.72*abs(p.y-0.12));
-    float aa=1.23/u_resolution.y;
-    for(int i=0;i<7;i++){
-      float k=float(i);
-      float span=u_p.x*(0.078+0.026*k)/(0.76+0.48*u_complexity);
-      float u=(p.x+0.031*k*sin(t)+0.031*cos(t+0.77*k))/span+u_seed.x+k*6.77;
-      float id=floor(u),f=fract(u);
-      float a=summit(id,k),b=summit(id+1.0,k);
-      float h=0.106-0.093*k+mix(a,b,f);
-      float z=h-p.y;
-      float density=bell(8.21*(z-0.086-0.062*haze));
-      float tone=(0.93-0.12*k);
-      vec3 face=mix(cool,coral,0.18+0.74*tone);
-      // Use the ridge slope along a receding facet, so the light
-      // breaks diagonally across the hillside instead of in columns.
-      float faceU=u+z*(0.29+0.36*cos(2.43*k))/span;
-      float v0=floor(faceU);
-      float slope=summit(v0+1.0,k)-summit(v0,k);
-      float light=smoothstep(-0.051,0.096,slope);
-      face*=tone*(0.069+0.197*light);
-      face+=mix(coral,lamp,0.32)*density*tone*0.22*u_p.z*exp2(1.71*haze);
-      face+=lamp*side*bell(z*81.4)*u_p.y*0.24*tone;
-      c=mix(c,face,smoothstep(-aa,aa,z));
-    }
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
 
 const LIGHT_BARS_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
@@ -238,42 +197,6 @@ const AURORA_RIBBON_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
   }
 `;
 
-const ECLIPSE_RIM_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=orbit(t);
-    float aa=0.86/u_resolution.y;
-    vec2 center=vec2(u_p.z*u_resolution.x/u_resolution.y,-0.317)+0.028*m;
-    vec2 v=p-center;
-    float radius=u_p.x*0.91;
-    float d=length(v)-radius;
-    vec2 n=v/max(length(v),0.001);
-    vec2 sun=vec2(-sin(0.034+0.43*sin(t)),cos(0.034+0.43*sin(t)));
-    float side=dot(n,sun);
-    float arc=smoothstep(-0.13,1.0,side);
-    float scatter=billow(n*12.6+u_seed.zy+0.68*m);
-    float dust=stream(p*vec2(4.71,6.31)+u_seed.yw,vec2(1.18,0.27),drift()+0.174);
-    vec3 night=gel(u_pal[1]),air=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 sky=u_pal[0]+night*(0.013+0.053*exp2(2.34*dust));
-    sky+=stars(p+0.069*m,47.32,11.7,t,0.34*u_complexity,0.62,key);
-    float limb=exp(-abs(d)*0.31/u_p.y)*arc;
-    sky+=air*limb*exp2(1.33*scatter)*0.52;
-    float crater=billow(v*6.32+u_seed.zw+0.16*m);
-    vec3 planet=u_pal[0]+night*(0.008+0.029*exp2(1.87*crater))*arc;
-    planet+=air*bell(d*4.94)*exp2(1.42*crater)*arc*0.092;
-    vec3 c=mix(planet,sky,smoothstep(-aa,aa,d));
-    c+=mix(air,key,arc)*(0.031+0.75*arc)*bell(d/(u_p.y*0.41+aa));
-    c+=key*bell(d/(aa+0.0023))*0.0031/(aa+0.0031)*arc;
-    vec2 q=v-radius*sun;
-    c+=key*spot(q*11.3)*0.73;
-    float margin=smoothstep(0.24,0.49,abs(p.y));
-    c/=1.0+0.86*(1.0-margin)*luma709(c);
-    float star=starburst(q,0.247,0.21);
-    return exposeLight(c,fn)+key*(0.33*star+0.28*star*star);
-  }
-`;
-
 const PRISM_FLUTES_SOURCE = ATMOSPHERE + glsl`
   // A long studio softbox seen through polished, bevel-ground glass.
   // The grooves stay registered to the seed while the illumination travels.
@@ -317,55 +240,9 @@ const PRISM_FLUTES_SOURCE = ATMOSPHERE + glsl`
   }
 `;
 
-const STARFIELD_DRIFT_SOURCE = LENS + LIGHT_RESPONSE + glsl`
-  vec2 beacon(vec2 cell,float t,float seed){
-    vec2 h=hash22(cell+u_seed.xy+seed);
-    return 0.5+(h-0.5)*0.68+0.082*vec2(sin(t+5.29*h.x),cos(t+4.23*h.y));
-  }
-  float segment(vec2 p,vec2 v){
-    return length(p-v*clamp(dot(p,v)/max(0.0001,dot(v,v)),0.0,1.0));
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    float px=0.72/u_resolution.y;
-    vec3 deep=gel(u_pal[1]),blue=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=velvet(p,fn,1.91*u_p.z,1.04)+deep*0.029;
-    c+=stars(p+0.051*m,38.0,17.9,t,0.31+0.46*u_complexity,u_p.y*0.94,key);
-    c+=stars(p-0.029*m,87.0,11.8,t,0.18+0.39*u_complexity,u_p.y*0.42,blue);
-    float pitch=0.37/(0.76+0.48*u_complexity);
-    vec2 grid=(p+0.034*m)/pitch+u_seed.xw;
-    vec2 cell=floor(grid);
-    // A link can enter a cell only through one of its four neighbours.
-    // Evaluate it from both sides using the same owner and fade.
-    vec2 a=beacon(cell,t,8.14);
-    vec2 v=(fract(grid)-a)*pitch;
-    vec2 h=hash22(cell+u_seed.zy);
-    for(int i=0;i<4;i++){
-      vec2 axis=i<2?vec2(1,0):vec2(0,1);
-      vec2 stepCell=i%2==0?axis:-axis;
-      vec2 b=stepCell+beacon(cell+stepCell,t,8.14)-a;
-      float fade=1.0-smoothstep(0.59,1.21,length(b));
-      float d=segment(v,b*pitch);
-      float fil=bell(d/(0.00092+px))*0.0014/(0.001+px);
-      vec2 origin=min(cell,cell+stepCell);
-      vec3 tint=mix(blue,key,0.17+0.83*hash12(origin+u_seed.zy));
-      c+=tint*fil*fade*u_p.y*0.54;
-    }
-    float r=(0.25+0.63*h.y)*u_p.x;
-    float light=0.71+0.29*sin(t+8.12*h.y);
-    vec2 edge=0.5-abs(fract(grid)-0.5);
-    float clip=smoothstep(0.0,0.076,min(edge.x,edge.y));
-    c+=mix(blue,key,h.x)*light*u_p.y*clip*(spot(v/(r+px))*1.36+0.13*spot(v/(r*4.2)));
-    c+=bulbs(p+0.039*m,fn,1.16,0.64,0.39,0.37,0.13,false)*0.41*u_p.y;
-    return exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
 /** IDs 25..36 are permanent; array position is never serialized. */
 export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     id: 25, slug: 'horizon-planes', name: 'Horizon Planes', family: 'form',
     version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -376,9 +253,9 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
       param('dusk', 'Dusk light', 0, 1, 0.65, true),
       param('mist', 'Valley mist', 0, 1, 0.4, false),
     ],
-    fragmentSource: HORIZON_PLANES_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['modern', 'landscape', 'parallax', 'prayer'],
-  },
+    lightSource: BADLANDS_AIR, fragmentSource: BADLANDS, provenance: BEAM_SHADER_PROVENANCE,
+    tags: ['modern', 'landscape', 'parallax', 'prayer', 'mountains', 'ridges'],
+  }, 'badlands', 'landscape'),
   {
     id: 26, slug: 'light-bars', name: 'Kinetic Lightbars', family: 'form',
     version: 2, composition: 'columns', channels: ['W'],
@@ -464,7 +341,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: AURORA_RIBBON_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['silk', 'ribbon', 'prayer', 'calm'],
   },
-  {
+  stillLife({
     id: 32, slug: 'eclipse-rim', name: 'Soft Rim', family: 'form',
     version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -472,12 +349,12 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     defaultPaletteId: 32, defaultFinishId: 0,
     params: [
       param('radius', 'Celestial scale', 0.42, 0.9, 0.64, true),
-      param('width', 'Atmosphere width', 0.012, 0.055, 0.025, true),
+      param('width', 'Limb glow width', 0.012, 0.055, 0.025, true),
       param('offset', 'Horizontal framing', -0.45, 0.45, 0.28, false),
     ],
-    fragmentSource: ECLIPSE_RIM_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['celestial', 'rim', 'conference', 'modern'],
-  },
+    fragmentSource: GRAZING_LIGHT, provenance: BEAM_SHADER_PROVENANCE,
+    tags: ['celestial', 'rim', 'conference', 'modern', 'moon', 'lunar', 'crescent'],
+  }, 'regolith', 'celestial'),
   stillLife({
     id: 33, slug: 'arch-colonnade', name: 'Cloister Arches', family: 'form',
     version: 2, composition: 'columns', channels: ['W'],
@@ -520,7 +397,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: WINDOW_RAIN, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['rain', 'window', 'prayer', 'evening', 'lake', 'water'],
   }, 'rainpane', 'landscape'),
-  {
+  stillLife({
     id: 36, slug: 'starfield-drift', name: 'Soft Constellation', family: 'haze',
     version: 2, composition: 'field', channels: ['W', 'E'],
     nativeRate: 0.025, nativeWinding: 1, nativeOsc: 0,
@@ -531,7 +408,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
       param('light', 'Dust light', 0.2, 0.8, 0.5, true),
       param('haze', 'Stage haze', 0, 1, 0.4, false),
     ],
-    fragmentSource: STARFIELD_DRIFT_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['haze', 'bokeh', 'parallax', 'minimal'],
-  },
+    lightSource: HANGING_HAZE, fragmentSource: FILAMENTS, provenance: BEAM_SHADER_PROVENANCE,
+    tags: ['haze', 'bokeh', 'parallax', 'minimal', 'lamps', 'string-lights', 'bulbs'],
+  }, 'twinklelamp', 'stage'),
 ] satisfies LookManifest[]);

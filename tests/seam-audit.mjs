@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build, stop as stopBuildService } from 'esbuild';
+import { browserPipe, loadBundle } from './browser-bundle.mjs';
 
 function parseShard(value = '1/1') {
   const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
@@ -47,7 +48,7 @@ async function runBrowserAudit(shard) {
 const root = fileURLToPath(new URL('../', import.meta.url));
 const onlyLooks = process.env.WF_AUDIT_LOOKS?.split(',').map(Number) ?? null;
 const entry = await auditEntry(root, shard, onlyLooks);
-const bundle = await build({ absWorkingDir: root, ...entry, bundle: true,
+let bundle = await build({ absWorkingDir: root, ...entry, bundle: true,
   format: 'iife', globalName: 'WF', write: false, platform: 'browser' });
 // The in-memory outputs are independent of the build service. Release
 // its parsed artwork before starting a browser in each audit worker.
@@ -57,47 +58,19 @@ const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', [
   '--enable-unsafe-swiftshader', '--remote-debugging-pipe', '--disable-background-timer-throttling',
 ], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
 chrome.stderr.resume();
-let pageLoadResolve;
-const pageLoaded = new Promise(resolve => { pageLoadResolve = resolve; });
-let buffer = '', nextId = 0;
-const pending = new Map();
-const rejectPending = error => { for (const request of pending.values()) request.reject(error); pending.clear(); };
-chrome.on('error', rejectPending);
-chrome.on('exit', (code, signal) => rejectPending(new Error(`Chrome exited (${code ?? signal})`)));
-chrome.stdio[4].on('data', chunk => {
-  buffer += chunk;
-  let end;
-  while ((end = buffer.indexOf('\0')) >= 0) {
-    const raw = buffer.slice(0, end); buffer = buffer.slice(end + 1);
-    if (!raw) continue;
-    const message = JSON.parse(raw);
-    if (message.method === 'Page.loadEventFired') pageLoadResolve();
-    const request = pending.get(message.id);
-    if (request) { pending.delete(message.id); message.error ? request.reject(new Error(JSON.stringify(message.error))) : request.resolve(message.result); }
-    if (message.method === 'Runtime.consoleAPICalled') {
-      const line = message.params.args.map(arg => arg.value ?? arg.description ?? '').join(' ');
-      console.error(line);
-    }
+const { cdp, openPage, stop } = browserPipe(chrome, message => {
+  if (message.method === 'Runtime.consoleAPICalled') {
+    const line = message.params.args.map(arg => arg.value ?? arg.description ?? '').join(' ');
+    console.error(line);
   }
 });
-function cdp(method, params = {}, sessionId) {
-  return new Promise((resolve, reject) => {
-    const id = ++nextId;
-    pending.set(id, { resolve, reject });
-    chrome.stdio[3].write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + '\0');
-  });
-}
 const timeout = Number(process.env.WF_AUDIT_TIMEOUT_MS ?? 5_400_000);
 if (!Number.isFinite(timeout) || timeout < 1) { chrome.kill(); throw new Error('Invalid WF_AUDIT_TIMEOUT_MS'); }
 const deadline = setTimeout(() => {
-  rejectPending(new Error(`Audit timed out after ${timeout}ms`)); chrome.kill('SIGTERM');
+  stop(new Error(`Audit timed out after ${timeout}ms`)); chrome.kill('SIGTERM');
 }, timeout);
 try {
-  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
-  await cdp('Page.enable', {}, sessionId);
-  await cdp('Page.navigate', { url: 'file:///dev/null' }, sessionId);
-  await pageLoaded;
+  const { sessionId } = await openPage('file:///dev/null');
   await cdp('Runtime.enable', {}, sessionId);
   const options = {
     shard,
@@ -105,11 +78,14 @@ try {
     mp4Only: process.env.WF_AUDIT_MP4_ONLY === '1',
     skipMp4: process.env.WF_AUDIT_SKIP_MP4 === '1',
   };
-  const expression = bundle.outputFiles[0].text + `;(${audit.toString()})(${JSON.stringify(options)})`;
+  const hash = createHash('sha256').update(bundle.outputFiles[0].contents).digest('hex');
+  await loadBundle(cdp, sessionId, bundle.outputFiles[0].contents);
+  bundle = null;
+  const expression = `(${audit.toString()})(${JSON.stringify(options)})`;
   const response = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
   if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
   const report = response.result.value;
-  report.sourceBundleSha256 = createHash('sha256').update(bundle.outputFiles[0].text).digest('hex');
+  report.sourceBundleSha256 = hash;
   printReport(report);
 } catch (error) {
   console.error(error.stack ?? error); process.exitCode = 1;

@@ -17,6 +17,23 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.13.0 and night skies
+
+This release revises 41 Looks. The Photographic collection now includes
+130 scenes. Nineteen return to the Studio after visual review, bringing
+the curated collection to 274. All 352 Look IDs remain available.
+
+Each new scene combines an original AI-assisted still material with
+motion computed at render time. In The South Transept at Three, the
+window and flagstones share one texture. The renderer projects light
+through the glass onto the floor and stops it at the base of each pier.
+In Snow in the Followspot, flakes brighten as they enter a moving cone
+of light and disappear when they reach the ground.
+
+Fourteen Sunday presets have new revisions. Existing Frame Codes retain
+their controls, palettes and finishes. Keep the original export or
+engine version if you need the exact earlier appearance.
+
 ## Version 0.12.0 and light in the sanctuary
 
 This release revises 45 Looks. The Photographic collection grows from
@@ -176,7 +193,7 @@ and export of textured designs.
 
 `LOOKS`, `PALETTES`, and `FINISHES` contain 352 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 255 Looks selected for the Studio.
+categories. `CURATED_LOOKS` contains the 274 Looks selected for the Studio.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.

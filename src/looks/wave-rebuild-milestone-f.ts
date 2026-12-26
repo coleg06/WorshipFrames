@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 import { FESTIVAL, JUBILEE, CROWN } from './celebration.js';
-import { EMBER_GALAXY, ORION } from './cosmos.js';
+import { EMBER_GALAXY } from './galactic-disk.js';
+import { ORION, ORION_FIELD } from './orion.js';
 import { HIGH_WINDOWS, COUNTER_AIR } from './counterpoint.js';
 import { OPAL_LEADLIGHT } from './nacre.js';
 import { TRINITY, LOOM } from './metalwork.js';
 import { stillLife } from './still-life.js';
 import { CHALICE } from './communion.js';
-import { STORM_LIGHT, GOOD_FRIDAY, PENTECOST } from './sacred.js';
+import { BRAZIER, COMBUSTION } from './brazier.js';
+import { STORM_LIGHT, GOOD_FRIDAY } from './sacred.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
@@ -32,14 +34,14 @@ export const WAVE_REBUILD_MILESTONE_F_LOOKS: readonly LookManifest[] = Object.fr
     ['Sanctuary scale','Light drift','Window haze','Golden bloom'],CHALICE,['sacred','velvet','amber']), 'supper', 'still-life', 5),
   stillLife(rebuilt(223,'good-friday-cross-light','Good Friday Cross Light','haze','field',80,
     ['Cross scale','Wind','Cloud depth','Backlight'],GOOD_FRIDAY,['good-friday','chiaroscuro'],STORM_LIGHT), 'timber', 'landscape', 5),
-  rebuilt(224,'pentecost-wind-flames','Pentecost Wind Flames','current','field',86,
-    ['Current scale','Wind turbulence','Flame softness','Radiant air'],PENTECOST,['pentecost','fire','wind']),
+  stillLife(rebuilt(224,'pentecost-wind-flames','Pentecost Wind Flames','current','field',86,
+    ['Current scale','Wind turbulence','Flame softness','Radiant air'],BRAZIER,['pentecost','fire','wind','brazier','dusk'],COMBUSTION), 'ironbowl', 'fire'),
   rebuilt(251,'metatron-star-loom','Metatron Star Loom','pane','field',61,
     ['Turn','Star size','Glass density','Wire glow'],LOOM,['stage','architectural','prism']),
   rebuilt(253,'trinity-triquetra-rings','Trinity Triquetra Rings','current','field',83,
     ['Weave reach','Band width','Surface depth','Edge light'],TRINITY,['sacred','silk','weave']),
-  rebuilt(258,'ember-galaxy-swirl','Ember Galaxy Swirl','haze','field',83,
-    ['Nebula scale','Dust turbulence','Cloud depth','Ember starlight'],EMBER_GALAXY,['cosmic','nebula','dust']),
+  stillLife(rebuilt(258,'ember-galaxy-swirl','Ember Galaxy Swirl','haze','field',83,
+    ['Nebula scale','Dust turbulence','Cloud depth','Ember starlight'],EMBER_GALAXY,['cosmic','nebula','dust','spiral','stars']), 'spiral', 'celestial'),
   stillLife(rebuilt(272,'opal-leadlight-rings','Opal Leadlight Rings','material','field',71,
     ['Glass scale','Refraction','Opal softness','Pearl light'],OPAL_LEADLIGHT,['glass','opalescent','caustic']), 'nacre', 'architecture'),
   rebuilt(279,'festival-spark-curtain','Festival Spark Curtain','haze','columns',85,
@@ -49,8 +51,8 @@ export const WAVE_REBUILD_MILESTONE_F_LOOKS: readonly LookManifest[] = Object.fr
   // These two historic slugs are intentionally retained from the live registry.
   stillLife(rebuilt(282,'chromatic-arc-cathedral','Clerestory in Counterpoint','pane','columns',77,
     ['Counterpoint sway','Flute spacing','Glass body','Transmitted light'],HIGH_WINDOWS,['architectural','fluted-glass'],COUNTER_AIR), 'counterpoint', 'architecture'),
-  rebuilt(299,'nebula-prism-spiral','The Choir Beyond Orion','haze','field',91,
-    ['Deep-field scale','Cloud turbulence','Emission depth','Starlight'],ORION,['cosmic','nebula','deep-field']),
+  stillLife(rebuilt(299,'nebula-prism-spiral','The Choir Beyond Orion','haze','field',91,
+    ['Deep-field scale','Cloud turbulence','Emission depth','Starlight'],ORION,['cosmic','nebula','deep-field','stars'],ORION_FIELD), 'orion', 'celestial'),
   rebuilt(300,'tricentennial-crown','Tricentennial Crown','current','field',83,
     ['Fan spread','Silk breadth','Fold depth','Champagne edge'],CROWN,['signature','fan','silk','celebration']),
 ]);

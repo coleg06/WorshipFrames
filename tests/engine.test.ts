@@ -490,14 +490,14 @@ describe('accelerated MP4 exports', () => {
 
 describe('catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.12.0');
+    expect(ENGINE_VERSION).toBe('0.13.0');
     expect(LOOKS.map(l => l.id)).toEqual([
       ...Array.from({ length: 336 }, (_, i) => i + 1),
       ...Array.from({ length: 16 }, (_, i) => i + 371),
     ]);
     expect(getLookById(337)).toBeUndefined();
     for (const look of LOOKS) expect(getLookById(look.id)).toBe(look);
-    expect(CURATED_LOOKS.length).toBe(255);
+    expect(CURATED_LOOKS.length).toBe(274);
     expect(LOOKS.filter(look => look.material && look.archived)).toEqual([]);
     expect(CURATED_LOOKS.every(l => !l.archived)).toBe(true);
     expect(CURATED_LOOKS.filter(l => l.featured).length).toBe(98);
@@ -523,16 +523,18 @@ describe('catalog and portable complexity', () => {
     }
   });
   it('pins Look, Finish and preset revisions and the existing Arena controls', () => {
-    const v1 = new Set([371,372,373,374,375,377,378,379,381,383,384,385,386]);
+    const v1 = new Set([371,372,373,374,377,378,379,381,384,385,386]);
     const v3 = new Set([
-      1,3,6,7,10,13,14,18,20,35,37,39,40,44,48,69,70,71,72,73,74,75,76,
-      77,78,79,81,82,83,84,103,107,111,112,114,115,116,126,138,152,153,154,155,191,193,195,
-      196,197,198,222,224,225,226,231,238,239,251,253,258,261,273,276,277,278,279,280,295,296,297,
-      299,300,301,302,303,305,306,307,308,309,310,312,313,315,317,320,322,332,333,335,
+      1,6,7,10,13,14,15,16,17,18,20,24,25,32,35,36,37,39,40,41,42,43,
+      44,45,46,48,49,51,60,69,70,71,72,73,74,75,76,77,78,79,81,82,83,84,
+      103,107,112,114,115,116,126,138,152,153,154,155,191,192,194,195,196,197,198,212,213,214,
+      222,225,231,238,239,240,251,253,254,256,261,271,273,275,276,277,278,279,280,289,290,291,
+      293,294,295,296,297,298,300,301,302,303,305,306,307,308,309,310,312,313,315,317,320,322,
+      324,332,333,335,
     ]);
     const v4 = new Set([
-      12,33,38,50,120,141,142,143,144,145,146,147,148,149,150,151,187,200,211,221,237,272,282,
-      292,318,327,329,334,336,
+      3,12,33,38,50,111,120,141,142,143,144,145,146,147,148,149,150,151,187,193,200,211,
+      221,224,226,237,258,272,282,292,299,318,327,329,334,336,
     ]);
     const v5 = new Set([110,117,118,119,186,188,189,190,199,215,223,326]);
     for (const { id, version } of LOOKS) {
@@ -542,7 +544,10 @@ describe('catalog and portable complexity', () => {
     }
     expect(FINISHES.map(f => f.version)).toEqual([1,1,1,2,1,1,2,2,1,1]);
     expect(getLookById(329)!.params.map(p => p.key)).toEqual(['sweep','beamWidth','hazeDensity','washGlow']);
-    const third = [1,13,14,18,34,35,38,103,126,141,142,144,148,151,200,238,261,273,276,301,302,303,305,307,308,309,310,313,322,332];
+    const third = [
+      1,3,13,14,15,16,17,18,24,25,32,34,35,36,38,45,103,111,126,141,142,144,
+      148,151,200,224,238,261,273,276,301,302,303,305,307,308,309,310,313,322,332,
+    ];
     const fourth = [12,33,117,118,119,186,188,189,190,211,215,221,223,292,327,329];
     const fifth = [318];
     for (const p of CURATED_PRESETS.slice(0, 116)) {
@@ -613,7 +618,7 @@ describe('catalog and portable complexity', () => {
       expect(old.design.lookId).toBe(current.lookId);
       expect(old.design.lookParams).toEqual(createDefaultDesign(motion).lookParams);
       expect(encodeFrameCode(old.design, motion, FINISHES[old.design.finishId]!)).toBe(code);
-      expect(current.revision, id).toBe([376, 380, 382].includes(current.lookId) ? 3 : 2);
+      expect(current.revision, id).toBe([375, 376, 380, 382, 383].includes(current.lookId) ? 3 : 2);
       expect(current.design.lookParams, id).not.toEqual(old.design.lookParams);
     }
     expect(palettes).toEqual(new Set(LIGHTING_PALETTES.map(p => p.id)));
@@ -664,7 +669,7 @@ describe('catalog and portable complexity', () => {
     for (const palette of LIGHTING_PALETTES) {
       expect(evaluatePaletteWarnings(palette.stops), palette.name).toEqual([]);
     }
-    expect(studies.slice(0, 8).map(p => p.revision)).toEqual([2, 2, 1, 1, 2, 1, 2, 1]);
+    expect(studies.slice(0, 8).map(p => p.revision)).toEqual([2, 2, 1, 1, 2, 1, 2, 2]);
     expect(studies.every(p => p.design.grade.cameraSafe)).toBe(true);
     for (const p of CURATED_PRESETS) {
       expect(getLookById(p.lookId)?.archived).toBe(false);

@@ -5,44 +5,29 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { build, stop as stopBuildService } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+import { browserPipe, loadBundle } from './browser-bundle.mjs';
 
 const bundleOptions = { absWorkingDir: fileURLToPath(new URL('../', import.meta.url)), bundle: true, format: 'iife', write: false, platform: 'browser' };
-const [bundle, workerBundle] = await Promise.all([
-  build({ ...bundleOptions, entryPoints: ['src/index.ts'], globalName: 'WF' }),
-  build({ ...bundleOptions, entryPoints: ['src/export/export-worker.ts'] }),
-]);
-// The engine and export worker are bundled. Drop the build service's
-// artwork before Chrome opens the two in-memory bundles.
-await stopBuildService();
+// Release the parsed artwork between entry points and before starting Chrome.
+async function bundle(entry, globalName) {
+  try {
+    const result = await build({ ...bundleOptions, entryPoints: [entry], globalName });
+    return result.outputFiles[0].contents;
+  } finally {
+    await stopBuildService();
+  }
+}
+let host = await bundle('src/public.ts', 'WF');
+let engine = await bundle('src/index.ts', 'WF');
+let worker = await bundle('src/export/export-worker.ts');
 const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
 chrome.stderr.resume();
-let pageLoadResolve;
-const pageLoaded = new Promise(resolve => { pageLoadResolve = resolve; });
-let buffer = '', nextId = 0;
-const waiting = new Map();
-chrome.on('error', error => { for (const p of waiting.values()) p.reject(error); waiting.clear(); });
-chrome.stdio[4].on('data', chunk => {
-  buffer += chunk;
-  let end;
-  while ((end = buffer.indexOf('\0')) >= 0) {
-    const raw = buffer.slice(0, end); buffer = buffer.slice(end + 1);
-    if (!raw) continue;
-    const message = JSON.parse(raw);
-    if (message.method === 'Page.loadEventFired') pageLoadResolve();
-    if (message.method === 'Runtime.bindingCalled' && message.params.name === 'reportSmoke') {
-      idle.refresh();
-      console.error('[browser ' + Math.round((Date.now() - started) / 1000) + 's] ' + message.params.payload);
-    }
-    const pending = waiting.get(message.id);
-    if (pending) { waiting.delete(message.id); message.error ? pending.reject(new Error(JSON.stringify(message.error))) : pending.resolve(message.result); }
+const { cdp, openPage, stop } = browserPipe(chrome, message => {
+  if (message.method === 'Runtime.bindingCalled' && message.params.name === 'reportSmoke') {
+    idle.refresh();
+    console.error('[browser ' + Math.round((Date.now() - started) / 1000) + 's] ' + message.params.payload);
   }
 });
-function cdp(method, params = {}, sessionId) {
-  return new Promise((resolve, reject) => {
-    const request = { id: ++nextId, method, params, ...(sessionId ? { sessionId } : {}) };
-    waiting.set(request.id, { resolve, reject }); chrome.stdio[3].write(JSON.stringify(request) + '\0');
-  });
-}
 // Rendering the photographic catalogue on a software GPU can exceed
 // ten minutes. Detect a stalled section independently of the total run.
 const started = Date.now();
@@ -50,23 +35,33 @@ function timeout(reason) {
   console.error('Browser validation timed out: ' + reason);
   chrome.kill('SIGTERM');
   process.exitCode = 1;
-  for (const p of waiting.values()) p.reject(new Error('Timed out: ' + reason));
-  waiting.clear();
+  stop(new Error('Timed out: ' + reason));
 }
 const idle = setTimeout(() => timeout('no progress in 10 minutes'), 600_000);
 const deadline = setTimeout(() => timeout('40 minute limit'), 40 * 60_000);
 try {
-  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
-  await cdp('Page.enable', {}, sessionId);
-  await cdp('Page.navigate', { url: 'file:///dev/null' }, sessionId);
-  await pageLoaded;
+  // The worker owns the artwork during the accelerated checks. Close its
+  // lightweight host page before loading the full synchronous entry point.
+  const exportsPage = await openPage('file:///dev/null');
+  await cdp('Runtime.addBinding', { name: 'reportSmoke' }, exportsPage.sessionId);
+  await loadBundle(cdp, exportsPage.sessionId, host);
+  host = null;
+  const workerUrl = await loadBundle(cdp, exportsPage.sessionId, worker, true);
+  worker = null;
+  const exported = await cdp('Runtime.evaluate', {
+    expression: `reportSmoke('Accelerated exports'); (${acceleratedChecks.toString()})(${JSON.stringify(workerUrl)})`,
+    awaitPromise: true, returnByValue: true,
+  }, exportsPage.sessionId);
+  if (exported.exceptionDetails) throw new Error(JSON.stringify(exported.exceptionDetails));
+  await cdp('Target.closeTarget', { targetId: exportsPage.targetId });
+
+  const { sessionId } = await openPage('file:///dev/null');
   await cdp('Runtime.addBinding', { name: 'reportSmoke' }, sessionId);
-  const expression = bundle.outputFiles[0].text + `;(async () => {
+  await loadBundle(cdp, sessionId, engine);
+  engine = null;
+  const expression = `(async () => {
     reportSmoke('Optics');
     (${opticsChecks.toString()})();
-    reportSmoke('Accelerated exports');
-    await (${acceleratedChecks.toString()})(${JSON.stringify(workerBundle.outputFiles[0].text)});
     return (${browserChecks.toString()})(${process.env.WF_SMOKE_NATIVE1080 === '1'});
   })()`;
   const response = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
@@ -77,6 +72,7 @@ try {
   assert.equal(findings.paletteCount, 128); assert.equal(findings.paletteRoundTrips, 128);
   assert.equal(findings.presetCount, 140);
   assert.equal(findings.presetChecks, 420);
+  assert.equal(findings.framingChecks, 12);
   assert.equal(findings.lookFinishChecks, 3520);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
   assert.equal(findings.seedChecks, findings.curatedLookCount);
@@ -84,7 +80,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 115);
+  assert.equal(findings.recolorChecks, 153);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1408);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -251,6 +247,23 @@ async function browserChecks(native1080) {
       if (findings.presetChecks % 105 === 0) reportSmoke('Contrast checks ' + findings.presetChecks);
     }
   }
+  // The bright knot in this arc can move into the lyric band when
+  // the stage gets wider. Exercise the authored finish, too.
+  const heavens = WF.CURATED_PRESETS.find(p => p.recipeId === 'heavens-declare');
+  findings.framingChecks = 0;
+  for (const [width, height] of [[90, 160], [280, 120], [320, 90], [480, 90]]) {
+    renderer.resize(width, height);
+    renderer.setScene({ design: heavens.design, loopSeconds: 20, fps, outputWidth: width * 8, outputHeight: height * 8 });
+    for (const frame of [0, 142, 391]) {
+      renderer.render(frame);
+      const { contrastRatio, meanLuma } = renderer.measureContrast(heavens.design.grade.lyricZone);
+      if (!(contrastRatio >= 4.5 && meanLuma > 0.001)) {
+        throw new Error('Preset framing ' + JSON.stringify({ width, height, frame, contrastRatio, meanLuma }));
+      }
+      findings.framingChecks++;
+    }
+  }
+  renderer.resize(160, 90);
   // A full gallery pass must release old GPU programs, including the
   // separate light field. Returning to that scene must give identical pixels.
   const firstGlass = { design: WF.createDefaultDesign(WF.getLookById(373)), loopSeconds: 20, fps,
@@ -815,7 +828,7 @@ async function browserChecks(native1080) {
   return findings;
 }
 
-async function acceleratedChecks(workerSource) {
+async function acceleratedChecks(workerUrl) {
   const width = 258, height = 6;
   for (const transfer of ['bt709', 'srgb']) for (const usePbo of [true, false]) {
     const canvas = new OffscreenCanvas(width, height);
@@ -861,7 +874,6 @@ async function acceleratedChecks(workerSource) {
   const fps = WF.RATIONAL_FPS_MAP['29.97'];
   const scene = { design: WF.createDefaultDesign(WF.LOOKS[130]), loopSeconds: 0.1, fps, outputWidth: 320, outputHeight: 180 };
   const output = { width: 320, height: 180, fps, loopSeconds: 0.1, bitrate: 2_000_000, format: 'mp4' };
-  const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
   let workerCompleted = false;
   const workerEvents = [];
   const createWorker = () => {

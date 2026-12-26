@@ -1,70 +1,140 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { STARS } from './cosmos.js';
-import { LIGHT_RESPONSE } from './radiance.js';
+import { ORBITAL_LENS } from './orbital-optics.js';
 
-// A grazing view over the night side of a sphere. The same surface normal
-// drives the cloud projection, ocean glint and the illuminated terminator.
-export const ORBITAL_DAWN = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
+export const ORBITAL_DAWN = ORBITAL_LENS + glsl`
+  // Project the weather chart on two shells above a spherical ocean.
+  // The optical footprint lengthens rapidly at grazing angles.
+  // Take three samples along the elongated meridian. Blurring both
+  // axes equally at the horizon wipes out the narrow sunlit cloud tops.
+  float weatherMap(vec3 n,float pixel,float angle,float zoom,float front) {
+    float longitude=atan(n.x,n.y)*zoom+angle+0.117*sin(u_seed.x);
+    float latitude=atan(n.z,length(n.xy))*zoom;
+    // Offset successive fronts in both axes so a coastline cannot
+    // dissolve into a second exposure of itself a few pixels away.
+    longitude*=1.0-2.0*front;
+    float lat=latitude+0.237*front;
+    float excess=max(0.0,abs(longitude)-1.137);
+    float x=longitude-sign(longitude)*excess*excess/(0.511+excess);
+    vec2 position=vec2(836.0+487.0*x,31.0+741.0*lat);
+    float span=741.0*pixel*zoom/max(0.067,n.z);
+    float footprint=max(487.0*pixel*zoom,span*0.391);
+    vec2 stepY=vec2(0.0,span*0.317);
+    return 0.437*negativeAt(position,footprint).r
+          +0.2815*(negativeAt(position-stepY,footprint).r+negativeAt(position+stepY,footprint).r);
+  }
+  float overcast(vec3 n,float pixel,vec2 angle,float amount,float zoom) {
+    // Exchange the banks locally as clouds form and dissipate. At the
+    // angular wrap the incoming bank has exactly zero contribution.
+    float shift=0.273*billow(n.xz*zoom*6.37+u_seed.wz);
+    float w=smoothstep(0.131,0.869,amount+shift*amount*(1.0-amount)*3.91);
+    if(w<=0.0) return weatherMap(n,pixel,angle.x,zoom,0.0);
+    if(w>=1.0) return weatherMap(n,pixel,angle.y,zoom,1.0);
+    float first=weatherMap(n,pixel,angle.x,zoom,0.0);
+    float second=weatherMap(n,pixel,angle.y,zoom,1.0);
+    float mixLight=mix(first,second,w);
+    float edge=mixLight-0.153;
+    return clamp(mixLight+0.771*edge*w*(1.0-w),0.0,1.0);
+  }
+  vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 move=orbit(u_theta*max(u_wind,u_osc))*reach();
     float aspect=u_resolution.x/u_resolution.y;
-    float radius=u_p.y;
-    float roll=u_p.x+0.031*sin(t+u_seed.z);
-    vec2 q=turn(roll)*p+vec2(0.0,radius+0.083)+0.031*move;
-    float angle=asin(clamp(u_p.z*min(2.0,aspect)/radius,-0.83,0.83));
-    vec2 axis=vec2(sin(angle),cos(angle));
-    float sunVisibility=sin(t+u_seed.w);
-    vec2 sun=(radius+0.0163+0.017*sunVisibility)*axis;
-    vec2 ray=q-sun;
-    float d=length(ray);
-    float height=length(q)-radius;
-    float aa=0.76/u_resolution.y;
-    vec3 ocean=gel(u_pal[1]),aqua=gel(u_pal[2]),fire=gel(u_pal[3]);
-    vec3 white=mix(fire,vec3(1.0),0.74);
-    vec2 sky=turn(0.024*cos(t))*p+0.009*move;
-    float gas=billow(sky*vec2(1.87,4.37)+u_seed.xz);
-    vec3 c=u_pal[0]+ocean*(0.014+0.056*bell((sky.y-0.206+0.31*sky.x+0.19*gas)*11.2))*exp2(2.6*gas);
-    c+=stars(sky,19.6,0.72,t,0.58+0.19*u_complexity,0.47,white);
-    c+=stars(sky*1.23,10.2,5.34,t,0.43,0.78,aqua);
-    c+=aqua*exp(-9.68*abs(height))*(0.041+0.33*exp(-4.2*d));
-    float surface=1.0-smoothstep(-aa,aa,height);
+    float r=u_p.y*max(1.0,pow(aspect/2.11,1.731));
+    float t=lightPhase();
+    float span=min(1.0,lightTravel(1.0));
+    vec2 age=fract(vec2(0.5,0.0)+t/TAU)-0.5;
+    vec2 angle=-0.141*age*lightTravel(1.0);
+    float amount=0.5-0.5*cos(t);
+    float elevation=0.47+0.327*swingAt(-1.17,t,span);
+    float wide=smoothstep(0.53,1.93,aspect);
+    float roll=u_p.x*(0.53-0.073*wide)*sqrt(1.379/r);
+    float drop=mix(0.339,0.197,smoothstep(0.57,1.519,aspect));
+    vec2 center=vec2(-r*sin(roll),-r*cos(roll)-drop);
+    // The solar position control covers the portion of the limb visible
+    // in this aperture, including steep tilt on tall and narrow displays.
+    float cap=-0.411-center.y;
+    float reach=sqrt(max(0.001,r*r-cap*cap));
+    float lo=max(-0.411*aspect,center.x-reach);
+    float hi=min( 0.411*aspect,center.x+reach);
+    float horizontal=mix(lo,hi,(u_p.z+0.41)/0.82)-center.x;
+    vec2 axis=vec2(horizontal,sqrt(max(0.001,r*r-horizontal*horizontal)))/r;
+    vec2 sun=center+(r+0.0017+0.0131*elevation)*axis;
+    vec2 ray=p-sun;
+    float distanceSun=length(ray);
+    vec2 q=p-center;
+    float height=length(q)-r;
+    float aa=opticalPixel();
+    float gain=u_p.w*mix(0.681,1.0,wide);
+    vec3 indigo=gel(u_pal[1]),aqua=gel(u_pal[2]),fire=gel(u_pal[3]);
+    vec3 midnight=mix(vec3(0.083,0.277,0.719),indigo,0.47);
+    vec3 horizon=mix(vec3(0.089,0.571,1.0),aqua,0.357);
+    vec3 heat=mix(vec3(1.0,0.467,0.167),fire,0.339);
+    vec3 white=mix(vec3(1.0,0.953,0.879),fire,0.137);
+    vec2 view=skyPosition(fn);
+    vec3 deep=deepField(view,midnight,indigo)+0.0063*midnight;
+    vec3 stars=vacuumStars(view,17.28,31.49,0.247+0.447*u_complexity,white);
+    stars+=0.637*vacuumStars(view,51.13,2.97,0.179+0.423*u_complexity,horizon);
+    deep+=stars*smoothstep(0.023,0.239,height)*smoothstep(0.097,0.381,distanceSun);
+    vec3 c=deep;
+    vec3 normal=vec3(q/r,0.0);
+    float fall=exp(-3.91*distanceSun);
     if(height<aa){
-      vec2 xy=q/radius;
-      vec3 normal=vec3(xy,sqrt(max(0.0,1.0-dot(xy,xy))));
-      vec3 light=normalize(vec3(axis*0.55,-1.0));
-      float diffuse=clamp(dot(normal,light),0.0,1.0);
-      float water=pow(max(0.0,dot(normal,normalize(light+vec3(0,0,1)))),123.0);
-      vec2 coord=vec2(atan(normal.x,normal.y),normal.z)*radius;
-      coord+=u_seed.xy+0.038*move;
-      float front=stream(coord*vec2(4.4,6.1),vec2(1.24,0.39),drift()+0.18);
-      float cirrus=billow(coord*vec2(13.28,28.7)+2.3*front+0.19*move);
-      float weather=billow(coord*vec2(49.12,51.4)+2.1*cirrus+0.16*move);
-      float clouds=smoothstep(-0.05,0.58,front+0.46*cirrus+0.24*weather);
-      float glimmer=exp(-4.27*d);
-      vec3 land=ocean*(0.021+0.14*diffuse);
-      land+=aqua*(0.064+0.64*glimmer)*diffuse;
-      float specular=clamp(0.63+0.41*cirrus+0.67*weather,0.02,1.41);
-      land+=fire*water*specular*(1.0-clouds);
-      land+=mix(ocean,white,0.19+0.78*glimmer)*clouds*(0.071+1.73*diffuse)*(0.71+0.46*cirrus);
-      land*=0.38+0.61*smoothstep(0.0,0.23,diffuse+glimmer*0.17);
-      c=mix(c,u_pal[0]+land,surface);
+      normal.z=sqrt(max(0.0,1.0-dot(normal.xy,normal.xy)));
+      vec3 light=normalize(vec3(axis*(0.371+0.051*elevation),-1.0));
+      float cosine=dot(normal,light);
+      float diffuse=max(0.0,cosine);
+      float mirror=max(0.0,dot(normal,normalize(light+vec3(0,0,1))));
+      float glint=pow(mirror,291.0);
+      // Sunlight reaches the upper cloud deck before the sea beneath it.
+      vec3 top=vec3(q/(r+0.0097),0.0);
+      top.z=sqrt(max(0.0,1.0-dot(top.xy,top.xy)));
+      float pixel=filmPixel()/r;
+      float zoom=clamp(sqrt(r/1.89),1.0,2.73);
+      float density=overcast(top,pixel,angle,amount,zoom);
+      float cloud=pow(max(0.0,density),0.719);
+      // Trace the ray from the ocean towards the sun until it reaches
+      // the cloud layer. The surface in shadow lies behind that cloud.
+      float shell=1.0+0.0097/r;
+      float distanceCloud=sqrt(cosine*cosine+shell*shell-1.0)-cosine;
+      vec3 cloudPoint=(normal+distanceCloud*light)/shell;
+      float shadow=0.0;
+      if(diffuse>0.0) {
+        float opaque=overcast(cloudPoint,pixel,angle,amount,zoom);
+        shadow=smoothstep(0.037,0.391,opaque)*smoothstep(0.0,0.039,diffuse);
+      }
+      float sunrise=smoothstep(-0.129,0.173,cosine);
+      float scatter=exp(-2.53*normal.z);
+      vec3 water=midnight*(0.0071+0.043*scatter+0.111*diffuse);
+      water+=horizon*(0.071*diffuse+0.049*scatter*fall);
+      water+=mix(heat,white,0.27)*glint*(0.191+0.671*fall);
+      water*=1.0-shadow*0.57;
+      float highLight=max(0.0,cosine+0.039);
+      vec3 ice=mix(midnight,heat,sunrise*0.847)*0.067;
+      ice+=mix(heat,white,smoothstep(0.013,0.331,highLight))*highLight*1.391;
+      ice+=horizon*0.113*scatter;
+      vec3 body=mix(water,ice,cloud);
+      float surface=1.0-smoothstep(-0.73*aa,0.73*aa,height);
+      c=mix(c,body,surface);
     }
-    // Resolve the atmosphere wider than a pixel, even in a small thumbnail.
-    float halo=bell(height/(0.0059+aa))+0.44*bell(height/0.023);
-    float edge=0.089+1.57*exp(-4.67*d);
-    c+=aqua*halo*edge;
-    c+=fire*edge*(0.36*exp(-12.6*d)+0.36*bell(height/(0.00152+aa)));
-    float horizon=0.41+0.59*smoothstep(-0.014,0.017,height);
-    float orbitLight=0.73+0.27*sunVisibility;
-    c+=fire*u_p.w*horizon*orbitLight*(0.132*exp(-3.7*d)+1.37*exp(-31.4*d));
-    c+=white*starburst(ray,0.257,roll+0.037)*orbitLight*u_p.w;
-    c+=white*3.82*spot(ray*82.4)*horizon*u_p.w;
-    // In a tall crop the bright limb spans most of the frame. Stop
-    // down the atmosphere slightly while preserving the small solar core.
-    float aperture=mix(0.84,1.0,smoothstep(0.58,1.48,aspect));
-    return aperture*exposeLight(balanceGel(c,aqua,fn),fn)+c*0.082*smoothstep(1.63,3.71,luma709(c));
+    // An outer blue layer above a much thinner amber line, each
+    // integrated over a pixel footprint for small preview screens.
+    float scale=0.0061*sqrt(min(3.6,r));
+    float airDepth=exp(-abs(height)/scale);
+    float rim=bell(height/(0.00163+aa))*0.00163/(0.00163+aa);
+    float under=smoothstep(-0.033,0.007,height);
+    float atmosphere=(0.171+0.237*under)*airDepth+0.111*exp(-abs(height)/0.031);
+    c+=horizon*atmosphere*(0.481+1.013*fall)*mix(0.691,1.0,wide);
+    c+=mix(horizon,heat,fall)*(0.119+0.719*fall)*rim;
+    float power=gain*(0.543+0.457*elevation);
+    float visible=smoothstep(-0.0073,0.0091,length(sun-center)-r);
+    vec3 dawn=heat*(0.049*fall+0.319*exp(-23.71*distanceSun));
+    c+=dawn*power*(0.517+0.483*under);
+    c+=glintAt(ray,0.00321,white)*power*visible;
+    // A small amount of light spreads along the upper atmosphere.
+    float azimuth=dot(ray,vec2(-axis.y,axis.x));
+    c+=heat*power*under*airDepth*0.473*bell(azimuth/0.119);
+    c+=0.33*u_pal[0]+vec3(0.00063,0.00097,0.0023);
+    float knee=0.159+0.737*exp(-distanceSun/0.073);
+    return c*inversesqrt(1.0+pow(luma709(c)/knee,2.0));
   }
 `;

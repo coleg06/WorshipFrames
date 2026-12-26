@@ -5,7 +5,7 @@ import { stillLife } from './still-life.js';
 import { CLOUD_GRADIENT, MARBLING, MARBLE_FIELD } from './marbling.js';
 import { CANOPY, SATIN } from './silk.js';
 import { HEARTHSIDE } from './aperture.js';
-import { BOREAL_VEIL } from './polar.js';
+import { BOREAL_FIELD, BOREAL_VEIL } from './polar.js';
 import { REEF, REEF_WAVES } from './reef.js';
 import { CLOUD_SEA, CLOUD_BANKS } from './clouds.js';
 import type { LookManifest } from '../types.js';
@@ -107,14 +107,14 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     ],
     CANOPY, 2,
   ),
-  fluidLook(
+  stillLife(fluidLook(
     324,
     'boreal-curtain-veil',
     'Boreal Curtain Veil',
     'haze',
     'horizon',
     68,
-    ['haze', 'aurora', 'nature', 'gradient', 'multicolor'],
+    ['haze', 'aurora', 'nature', 'gradient', 'multicolor', 'northern-lights', 'ice', 'cave'],
     0.25,
     [
       ['height', 'Curtain height', 0.38, 1.15, 0.76],
@@ -122,8 +122,8 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['shimmer', 'Ray shimmer', 0.28, 1.3, 0.88],
       ['veil', 'Sky luminance', 0.55, 1.35, 1.0],
     ],
-    BOREAL_VEIL, 2,
-  ),
+    BOREAL_VEIL, 2, BOREAL_FIELD,
+  ), 'fissure', 'landscape'),
   stillLife(fluidLook(
     325,
     'twilight-cloud-sea',

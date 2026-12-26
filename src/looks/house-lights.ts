@@ -24,17 +24,19 @@ export const MOVING_AIR = glsl`
 // Packs three frequencies of airborne moisture into a half-resolution
 // volume slice. The second rolling motion has a different period so the
 // same swirl never crosses a row of spotlights in lockstep.
-export const HOUSE_AIR = RADIANCE + MOVING_AIR + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    vec2 flow=p*vec2(2.67,3.78)+u_seed.xw;
-    float air=carry(flow,vec2(1.407,1.01),0.193);
-    float eddy=carry(flow*2.213+vec2(0.81,-1.07)*air,vec2(1.413,2.13),0.409);
-    vec2 curl=vec2(eddy,-air)*0.763;
-    float veil=carry(p*vec2(23.13,36.41)+u_seed.zy+curl,vec2(3.173,4.11),0.081);
-    return clamp(0.5+0.391*vec3(air,eddy,veil),0.0,1.0);
-  }
+export function houseAir(camera: string, position: string): string {
+  return RADIANCE + MOVING_AIR + camera + `vec3 renderLook(vec2 uv,vec2 fn) {
+  vec2 p=${position};
+  vec2 flow=p*vec2(2.67,3.78)+u_seed.xw;
+  float air=carry(flow,vec2(1.407,1.01),0.193);
+  float eddy=carry(flow*2.213+vec2(0.81,-1.07)*air,vec2(1.413,2.13),0.409);
+  vec2 curl=vec2(eddy,-air)*0.763;
+  float veil=carry(p*vec2(23.13,36.41)+u_seed.zy+curl,vec2(3.173,4.11),0.081);
+  return clamp(0.5+0.391*vec3(air,eddy,veil),0.0,1.0);
+}
 `;
+}
+export const HOUSE_AIR = houseAir('', 'framePoint(fn)');
 
 // A pinhole camera looks across an empty timber stage. The distance
 // between the camera ray and a real fixture axis gives the illuminated

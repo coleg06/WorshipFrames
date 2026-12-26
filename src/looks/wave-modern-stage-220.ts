@@ -3,11 +3,14 @@
 
 import {
   BROADCAST_SILK, CINEMATIC_HALOS, DIAMOND_TUNNEL, EDGE_LEAK, FLARE_HORIZON, HAZE_BEAMS,
-  INCENSE_PLUME, LASER_GRID, LINEN_FOLD, PRISM_GRID, PULSE_ARCS, SCULPTED_WAVES, VESPER_EMBERS,
+  LASER_GRID, PRISM_GRID, PULSE_ARCS, SCULPTED_WAVES,
 } from './stage-light.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { STUDIO_LIGHT } from './glass.js';
 import { stillLife } from './still-life.js';
+import { LINEN_FOLD } from './linen.js';
+import { VESPER_AIR, AFTER_VESPERS } from './campbank-light.js';
+import { FRANKINCENSE, RESIN_AIR } from './incense.js';
 import { CANDLELIGHT } from './candle.js';
 import { ARCH_FRAMES, EQUALIZER, FLARE_SWEEP, GLASS_SLATS } from './stage-optics.js';
 import type { LookManifest } from '../types.js';
@@ -104,14 +107,16 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stillLife(stage(211, 'candlelight-halo-drift', 'Candlelight Halo Drift', 'haze', 'field', 48,
     ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1), 'solace', 'still-life', 4),
 
-  stage(212, 'incense-ribbon-plume', 'Incense Ribbon Plume', 'current', 'columns', 58,
-    ['Plume curl', 'Ribbon width', 'Separation', 'Silver lining'], ['prayer', 'smoke', 'incense'], { source: INCENSE_PLUME }, 1),
+  stillLife(stage(212, 'incense-ribbon-plume', 'Incense Ribbon Plume', 'current', 'columns', 58,
+    ['Plume curl', 'Ribbon width', 'Separation', 'Silver lining'], ['prayer', 'smoke', 'incense', 'resin', 'bowl'],
+    { source: FRANKINCENSE, lightSource: RESIN_AIR }, 1), 'resin', 'still-life'),
 
-  stage(213, 'linen-light-fold', 'Linen Light Fold', 'material', 'field', 60,
-    ['Drape', 'Pleat scale', 'Hem sheen', 'Weave'], ['prayer', 'linen', 'fabric'], { source: LINEN_FOLD }, 1),
+  stillLife(stage(213, 'linen-light-fold', 'Linen Light Fold', 'material', 'field', 60,
+    ['Drape', 'Pleat scale', 'Hem sheen', 'Weave'], ['prayer', 'linen', 'fabric', 'cloth'], { source: LINEN_FOLD }, 1), 'flax', 'textile'),
 
-  stage(214, 'vesper-ember-rise', 'Vesper Ember Rise', 'haze', 'field', 40,
-    ['Ember size', 'Crosswind', 'Trailing ash', 'Twilight depth'], ['vespers', 'ember', 'prayer'], { source: VESPER_EMBERS }, 1),
+  stillLife(stage(214, 'vesper-ember-rise', 'Vesper Ember Rise', 'haze', 'field', 40,
+    ['Ember size', 'Crosswind', 'Trailing ash', 'Twilight depth'], ['vespers', 'ember', 'prayer', 'lake', 'fire', 'dusk', 'sparks'],
+    { source: AFTER_VESPERS, lightSource: VESPER_AIR }, 1), 'campbank', 'landscape'),
 
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 215),
   stage(216, 'broadcast-silk-ribbons', 'Broadcast Silk Ribbons', 'current', 'horizon', 48,

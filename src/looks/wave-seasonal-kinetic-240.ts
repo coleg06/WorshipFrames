@@ -3,11 +3,12 @@
 
 import {
   ARCADE, BAUHAUS, BUBBLES, FIELD_WIND, HARVEST, LAMP_CURTAIN, MONOLITHS,
-  PAPER_WAVES, SPARK_DRIFT, STAGE_RAIN, STREAMERS, WET_STAGE,
+  PAPER_WAVES, SPARK_DRIFT, STREAMERS,
 } from './seasonal-studies.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS } from './wave-rebuild-nature-mountains.js';
 import { WAVE_REBUILD_CHRISTMAS_LOOKS } from './wave-rebuild-christmas.js';
+import { STAGE_RAIN, WET_STAGE } from './rain-stage.js';
 import { CLOUD_BANK, CLOUD_SEA } from './landscapes.js';
 import { FIREFLIES } from './meadow.js';
 import { TIDELINE, BACKWASH } from './swash.js';
@@ -135,6 +136,6 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
   stillLife(look(239,'highland-cloud-sea','Highland Cloud Sea','haze','horizon',68,
     ['Ridge height','Cloud drift','Mist depth','Silver lining'],['mountain','mist','nature'],{ source: CLOUD_SEA, lightSource: CLOUD_BANK }), 'inversion', 'landscape'),
 
-  look(240,'rain-on-stage-glass','Rain on Stage Glass','pane','field',67,
-    ['Bokeh defocus','Drop length','Rain density','Glass edge'],['water','rain','mood'],{ source: STAGE_RAIN, lightSource: WET_STAGE }),
+  stillLife(look(240,'rain-on-stage-glass','Rain on Stage Glass','pane','field',67,
+    ['Bokeh defocus','Drop length','Rain density','Glass edge'],['water','rain','mood','bokeh','raindrops'],{ source: STAGE_RAIN, lightSource: WET_STAGE }), 'raincheck', 'stage'),
 ]);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { CORBEL_SKY, FAN_VAULT } from './fan-vault.js';
+import { stillLife } from './still-life.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import type { LookManifest } from '../types.js';
@@ -232,43 +234,8 @@ export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.
       return stagePrint(c,fn);
     }
   `),
-  stage(60, 'fan-vault', 'Fan Vault', 'form', 'columns', 32,
-    'rise', 'Vault rise', ['cathedral', 'stone', 'vault'], STAGE_LIGHT + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn){
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-
-      float key=0.48+0.23*sin(t+u_seed.y);
-      float slant=p.x+0.32*p.y+0.09*cos(t);
-      float ray=bell((slant-0.54)*6.4)+0.7*bell((slant+0.61)*4.28);
-      float plaster=0.83+0.16*billow(p*9.3+u_seed.xy)+0.12*grainField(p,210.0);
-      vec3 stone=gel(u_pal[1]),light=gel(u_pal[2]),gilt=gel(u_pal[3]);
-      vec3 c=stone*(0.041+0.13*ray)*plaster;
-      // Paired corbels with concentric stone ribs opening out above them.
-      vec2 q=vec2(abs(p.x-0.028*orbit(t+u_seed.y).x)-0.614,p.y+0.26);
-      float pier=q.x-0.058;
-      float vault=mix(0.24,0.83,u_p.x);
-      for(int i=0;i<10;i++){
-        float z=float(i)/9.0;
-        float reach=1.0-smoothstep(0.48+0.5*u_complexity,0.52+0.5*u_complexity,z);
-        float angular=0.91*(z-0.65);
-        float radius=0.61+z*0.56;
-        vec2 d=vec2(q.x-angular*q.y+radius,q.y/vault);
-        float arc=length(vec2(max(0.0,d.x),d.y))-radius;
-        float join=smoothstep(0.0,0.117,q.y);
-        float path=mix(pier+0.117*z,arc,join);
-        float bevel=bell((path-0.008)*92.0);
-        float occlusion=bell((path+0.013)*31.5);
-        float spec=stripLine(path-0.013,0.0018);
-        float bounce=bell((p.y+0.12-0.21*cos(t+2.4*z))*4.84);
-        c*=1.0-0.72*occlusion*reach;
-        c+=reach*(light*bevel*plaster*(0.09+0.23*ray)+gilt*spec*(0.12+0.39*bounce));
-      }
-      float vapour=billow(vec2(slant*3.21,p.y*2.1)+u_seed.xw+0.34*orbit(t));
-      c+=light*(0.087*ray+0.043*key)*exp2(vapour*2.4);
-      return stagePrint(c,fn);
-    }
-  `),
+  stillLife(stage(60, 'fan-vault', 'Fan Vault', 'form', 'columns', 32,
+    'rise', 'Vault rise', ['cathedral', 'stone', 'vault', 'church', 'gothic'], FAN_VAULT, CORBEL_SKY), 'corbel', 'architecture'),
   stage(61, 'suspended-stelae', 'Suspended Stelae', 'form', 'columns', 38,
     'lift', 'Suspension travel', ['monolith', 'floating', 'pillars'], STAGE_LIGHT + glsl`
     vec3 renderLook(vec2 uv,vec2 fn){

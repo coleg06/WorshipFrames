@@ -4,7 +4,7 @@ import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 import { STUDIO_LIGHT, SPECTRAL_FOLD } from './glass.js';
 import { FILAMENT_TIDE, INK_FIELD, PIGMENT } from './tides.js';
 import { PAPER_SHORES, PRINTED_DAWN } from './paper.js';
-import { NEBULA } from './cosmos.js';
+import { INTERSTELLAR, DUST_FIELD } from './dustlane.js';
 import { DAYBREAK } from './cascades.js';
 import { stillLife } from './still-life.js';
 import { FOOTLIGHTS, AUDITORIUM } from './footlights.js';
@@ -72,19 +72,19 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: PAPER_SHORES,
   },
-  {
+  stillLife({
     ...motion, id: 375, slug: 'interstellar-dust', name: 'Interstellar Dust',
     defaultFinishId: 3, defaultFinishParams: Object.freeze([82, 118]),
     family: 'haze', composition: 'field', defaultPaletteId: 121,
-    tags: ['stars', 'galaxy', 'night', 'space', 'nebula'],
+    tags: ['stars', 'galaxy', 'night', 'space', 'nebula', 'milky-way'],
     params: [
       param('angle', 'Galaxy angle', -1.3, 1.3, 0.56, true),
       param('cloud', 'Nebula', 0.1, 2, 1.05, true),
       param('stars', 'Stars', 0, 1.6, 1.1, false),
       param('beacon', 'North star', 0, 1.8, 0.84, false),
     ],
-    fragmentSource: NEBULA,
-  },
+    lightSource: DUST_FIELD, fragmentSource: INTERSTELLAR,
+  }, 'dustlane', 'celestial'),
   stillLife({
     ...motion, id: 376, slug: 'daybreak-pass', name: 'Daybreak Pass',
     family: 'form', composition: 'horizon', defaultPaletteId: 115,
@@ -172,11 +172,11 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ],
     lightSource: CEDARS, fragmentSource: SUNLIT_GROVE,
   }, 'redwood', 'landscape'),
-  {
+  stillLife({
     ...motion, id: 383, slug: 'orbital-dawn', name: 'Orbital Dawn',
     defaultFinishId: 6, defaultFinishParams: Object.freeze([47, 102, 76]),
     family: 'current', composition: 'horizon', defaultPaletteId: 127,
-    tags: ['planet', 'stars', 'space', 'sky', 'sunrise', 'cinema'],
+    tags: ['planet', 'stars', 'space', 'sky', 'sunrise', 'cinema', 'earth', 'orbit'],
     params: [
       param('tilt', 'Horizon tilt', -0.71, 0.72, -0.32, true),
       param('radius', 'Planet radius', 0.83, 3.6, 1.89, true),
@@ -184,7 +184,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('flare', 'Sun flare', 0.16, 1.9, 1.07, false),
     ],
     fragmentSource: ORBITAL_DAWN,
-  },
+  }, 'pelagic', 'celestial'),
   {
     ...motion, id: 384, slug: 'paper-sunrise', name: 'Paper Sunrise',
     family: 'material', composition: 'horizon', defaultPaletteId: 115,

@@ -3,8 +3,11 @@
 
 import {
   DUAL_HORIZON, FRESNEL, GOLDEN_SPIRALS, KNOT_WORK, MERCURY, PRISM_CURTAIN, PRISM_DAWN,
-  REFRACT_ARCH, RIBBON_SLING, RIB_VAULT, SILK_HALO, SONIC_RIBBON, SPIRAL_BEAMS, VELVET_SPOTS,
+  REFRACT_ARCH, RIBBON_SLING, SILK_HALO, SONIC_RIBBON, SPIRAL_BEAMS,
 } from './spectral-stage.js';
+import { CROSS_HAZE, VELVET_SPOTS } from './cross-light.js';
+import { NAVE_SKY, RIB_VAULT } from './nave.js';
+import { stillLife } from './still-life.js';
 import { AURORA_PRISM, CUT_CRYSTAL, GLASS_FINS } from './stage-optics.js';
 import { STUDIO_LIGHT } from './glass.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
@@ -92,24 +95,24 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
       param('strap','Braid width',0.01,0.035,0.024,false),param('emboss','Raised border',0.18,1,0.72,false)],
   }, { fragment: KNOT_WORK }),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 253),
-  look({
+  stillLife(look({
     id: 254, slug: 'cathedral-rib-vault', name: 'Cathedral Rib Vault', family: 'form',
-    composition: 'columns', defaultPaletteId: 58, tags: ['form','sacred','cathedral'],
+    composition: 'columns', defaultPaletteId: 58, tags: ['form','sacred','cathedral','gothic','church'],
     params: [param('span','Vault span',0.48,1.12,0.76,true),param('rise','Crown height',0.3,0.90,0.65,true),
       param('bays','Bay recession',0.55,0.85,0.70,false),param('stone','Rib thickness',0.006,0.022,0.012,false)],
-  }, { fragment: RIB_VAULT }),
+  }, { fragment: RIB_VAULT, lightSource: NAVE_SKY }), 'narthex', 'architecture'),
   look({
     id: 255, slug: 'golden-ratio-spirals', name: 'Golden Ratio Spirals', family: 'form',
     composition: 'field', defaultPaletteId: 58, tags: ['form','sacred','bold'],
     params: [param('span','Spiral span',0.22,0.64,0.42,true),param('opening','Arm separation',0.38,1.5,0.95,true),
       param('ink','Arc width',0.004,0.018,0.008,false),param('stars','Star size',0.005,0.027,0.014,false)],
   }, { fragment: GOLDEN_SPIRALS }),
-  look({
+  stillLife(look({
     id: 256, slug: 'velvet-spotlight-cross', name: 'Velvet Spotlight Cross', family: 'haze',
-    composition: 'field', defaultPaletteId: 58, tags: ['haze','stage','spotlight'],
+    composition: 'field', defaultPaletteId: 58, tags: ['haze','stage','spotlight','beams'],
     params: [param('aim','Crossing angle',0.44,1.45,0.91,true),param('cone','Cone spread',0.02,0.13,0.064,true),
       param('travel','Fixture sweep',0.03,0.25,0.11,false),param('dust','Dust light',0.15,1.25,0.80,false)],
-  }, { fragment: VELVET_SPOTS }),
+  }, { fragment: VELVET_SPOTS, lightSource: CROSS_HAZE }), 'diagonals', 'stage'),
   look({
     id: 257, slug: 'aurora-prism-veil', name: 'Aurora Prism Veil', family: 'haze',
     composition: 'columns', defaultPaletteId: 53, tags: ['haze','aurora','gradient'],

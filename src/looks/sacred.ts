@@ -1,22 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { STILL_LIFE } from './still-life.js';
 import { RADIANCE } from './radiance.js';
-import { LENS } from './lens.js';
 import { LIGHT_MOTION } from './light-motion.js';
 import { MOVING_AIR } from './house-lights.js';
 import { glsl } from './shared.js';
-
-const SACRED = LENS + glsl`
-  vec3 sanctuaryPrint(vec3 c,vec2 fn){
-    // Let the sun, metal edges and candle flames keep a small core above
-    // diffuse white while broad banks of colour roll off gradually.
-    float falloff=diffuseKey(fn);
-    float margin=smoothstep(0.23,0.46,abs(fn.y-0.5));
-    float knee=0.107+0.33*margin;
-    float y=luma709(c)*falloff/knee;
-    return falloff*c*(1.0+0.143*y)/sqrt(1.0+y*y);
-  }
-`;
 
 // Keep fine wood texture and the hill silhouettes at the output resolution.
 // Only the slow, broad sky density is sampled at half resolution.
@@ -111,45 +98,5 @@ export const GOOD_FRIDAY = STILL_LIFE + LIGHT_MOTION + CROSS_CAMERA + glsl`
     c*=(0.864+0.136*wide)/(1.0+(3.88-0.47*wide)*luma709(c));
     c+=apricot*warm*illumination*(0.051+margin*0.021);
     return c;
-  }
-`;
-
-export const PENTECOST = SACRED + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 red=gel(u_pal[2]),amber=gel(u_pal[3]),night=gel(u_pal[1]);
-    vec2 q=p*(0.83+0.61*u_p.x);
-    vec2 v=q*vec2(3.78,2.27)+u_seed.xy;
-    float wind=stream(v,vec2(1.67,3.61),drift()+0.36);
-    float heat=stream(1.86*v+0.93*wind*u_p.y,vec2(0.96,4.7),drift());
-    float shimmer=stream(4.13*v+heat+wind,vec2(1.16,4.8),drift()+0.17);
-    float braid=wind+0.53*heat+0.23*shimmer;
-    float fuel=0.43*smoothstep(0.04,0.49,abs(fn.x-0.5))+0.28*wind-0.085;
-    float y=fn.y-fuel-0.096*heat;
-    float w=0.051+0.123*u_p.z;
-    float line=bell(y/w),light=exp(-max(0.0,y)*3.91);
-    float hot=smoothstep(0.09,0.61,-y+0.087*shimmer);
-    vec3 c=u_pal[0]+night*(0.022+0.049*bell((y-0.19)/0.23))*exp2(1.45*heat);
-    c+=red*0.22*light*exp2(1.89*braid);
-    c+=amber*(0.094*line+0.48*hot+0.044*light)*u_p.w*exp2(2.18*heat);
-    c+=red*0.22*bell((y+0.13)/w)*exp2(1.62*wind);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      vec2 grid=p*(12.0+8.1*k)+k*18.27+u_seed.yz;
-      grid.x+=0.31*sin(6.7*p.y+2.65*k+t)+0.18*wind;
-      grid.y-=(16.0+k*10.0)*drift();
-      vec2 id=vec2(floor(grid.x),mod(floor(grid.y),16.0+k*10.0));
-      vec2 h=hash22(id);
-      vec2 pos=fract(grid)-0.5-0.53*(hash22(id+0.371)-0.5);
-      float spark=spot(pos*vec2(24.6,9.32));
-      float flare=spot(pos*vec2(8.3,5.63));
-      float gate=smoothstep(0.982,1.012,h.y+0.067*u_complexity);
-      float fade=(1.0-smoothstep(0.141,0.228,length(pos)))*bell((y-0.17)*3.18);
-      c+=amber*gate*fade*(spark*1.23+0.13*flare)*u_p.w;
-    }
-    float narrow=1.0-smoothstep(0.56,1.71,u_resolution.x/u_resolution.y);
-    c*=1.0-0.32*narrow*bell(2.67*p.y);
-    return sanctuaryPrint(c,fn);
   }
 `;

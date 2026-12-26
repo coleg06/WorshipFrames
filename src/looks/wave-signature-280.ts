@@ -2,9 +2,11 @@
 // Copyright 2026 Beam Networks
 
 import {
-  BASILICA, CHEVRON_GLASS, CHEVRON_HALL, CLOCKWORK, HALO_MESH, LIGHT_PILLARS,
+  CHEVRON_GLASS, CHEVRON_HALL, CLOCKWORK, HALO_MESH,
   PRISM_BLOOM, PRISM_SPOKES, RING_BRAID, SATIN, TRI_WAVE, VELVET_AURORA,
 } from './signature-studies.js';
+import { COLONNADE_AIR, LIGHT_PILLARS } from './fluted.js';
+import { BASILICA, BASILICA_AIR } from './basilica.js';
 import { STARLIT_ALPINE } from './borealis.js';
 import { LANTERN_DRIFT } from './khom.js';
 import { CATHEDRAL_DAWN, VALE } from './vespers.js';
@@ -141,17 +143,17 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('height', 'Ring height', 0.29, 0.68, 0.47, false),
     ],
   }, { fragmentSource: RING_BRAID }),
-  look({
+  stillLife(look({
     id: 271, slug: 'basilica-sun-shafts', name: 'Basilica Sun Shafts',
     family: 'pane', composition: 'columns', defaultPaletteId: 69,
-    tags: ['pane', 'stained-glass', 'sacred'],
+    tags: ['pane', 'stained-glass', 'sacred', 'cathedral', 'church'],
     params: [
       param('rake', 'Sunbeam rake', 0.36, 1.25, 0.73, true),
       param('width', 'Shaft width', 0.023, 0.09, 0.049, true),
       param('mullions', 'Mullion spacing', 0.13, 0.38, 0.24, false),
       param('dust', 'Dust brilliance', 0.18, 1.2, 0.73, false),
     ],
-  }, { fragmentSource: BASILICA }),
+  }, { fragmentSource: BASILICA, lightSource: BASILICA_AIR }), 'lucerna', 'architecture'),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 272),
   stillLife(look({
     id: 273, slug: 'vesper-lantern-drift', name: 'Vesper Lantern Drift',
@@ -175,17 +177,17 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('wash', 'Backlight sweep', 0.2, 1.0, 0.76, false),
     ],
   }, { fragmentSource: CHEVRON_GLASS }),
-  look({
+  stillLife(look({
     id: 275, slug: 'sanctuary-light-pillars', name: 'Sanctuary Light Pillars',
     family: 'pane', composition: 'columns', defaultPaletteId: 69,
-    tags: ['pane', 'sacred', 'stage'],
+    tags: ['pane', 'sacred', 'stage', 'reflection', 'columns'],
     params: [
       param('aisle', 'Aisle width', 0.42, 0.70, 0.54, true),
       param('column', 'Pillar width', 0.014, 0.067, 0.034, true),
       param('fluting', 'Fluting depth', 0.045, 0.18, 0.108, false),
       param('shimmer', 'Pillar shimmer', 0.15, 0.9, 0.61, false),
     ],
-  }, { fragmentSource: LIGHT_PILLARS }),
+  }, { fragmentSource: LIGHT_PILLARS, lightSource: COLONNADE_AIR }), 'fluting', 'architecture'),
   stillLife(look({
     id: 276, slug: 'starlit-alpine-peaks', name: 'Starlit Alpine Peaks',
     family: 'haze', composition: 'horizon', defaultPaletteId: 68,

@@ -9,11 +9,12 @@ describe('photographic materials', () => {
   const scenes = LOOKS.filter(l => l.material);
   it('registers one material per photographic Look', () => {
     expect(scenes.map(l => l.id)).toEqual([
-      1,12,13,14,18,20,33,35,37,38,39,40,44,48,50,69,70,71,72,73,74,75,
-      76,77,78,79,81,82,83,84,110,117,118,119,120,126,138,141,142,143,144,145,146,147,
-      148,149,150,151,152,153,154,155,186,187,188,189,190,191,195,199,200,211,215,221,222,223,
-      225,231,237,238,239,261,272,273,276,277,282,292,295,296,297,318,325,326,327,336,376,380,
-      382,
+      1,3,12,13,14,15,16,17,18,20,24,25,32,33,35,36,37,38,39,40,41,42,
+      43,44,45,46,48,49,50,51,60,69,70,71,72,73,74,75,76,77,78,79,81,82,
+      83,84,110,111,117,118,119,120,126,138,141,142,143,144,145,146,147,148,149,150,151,152,
+      153,154,155,186,187,188,189,190,191,192,193,194,195,199,200,211,212,213,214,215,221,222,
+      223,224,225,226,231,237,238,239,240,254,256,258,261,271,272,273,275,276,277,282,289,290,
+      291,292,293,294,295,296,297,298,299,318,324,325,326,327,336,375,376,380,382,383,
     ]);
     expect(new Set(scenes.map(l => l.material)).size).toBe(scenes.length);
     expect(prepareMaterial(undefined)).toBeUndefined();
@@ -37,6 +38,8 @@ describe('photographic materials', () => {
     // the square pool window and other individually framed exceptions.
     const sizes: Record<string, [number, number]> = {
       rosace: [1254, 1254], solace: [1536, 1024], limestone: [1681, 935],
+      heliograph: [1254, 1254], regolith: [1254, 1254], spiral: [1254, 1254], totality: [1254, 1254],
+      orfray: [1672, 1424], pavement: [1672, 1424],
     };
     expect([width, height], key).toEqual(sizes[key] ?? [1672, 941]);
     expect(data.length).toEqual(4 * width * height);

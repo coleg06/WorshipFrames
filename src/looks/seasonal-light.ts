@@ -140,64 +140,6 @@ export const CHAMPAGNE = SHIMMER + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){return shimmer(fn,2);}
 `;
 
-// A narrow diffraction core and a much broader atmospheric response.
-// The star itself stays registered with the sky as the veil drifts across it.
-const GUIDING_LIGHT = glsl`
-  vec3 guidingLight(vec2 fn,bool compass){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float x=compass ? -0.36+0.22*u_p.z : 0.238;
-    vec2 src=vec2(x*u_resolution.x/u_resolution.y,compass?0.169:0.05+0.37*u_p.z);
-    float framing=mix(0.53,1.0,smoothstep(0.56,1.6,u_resolution.x/u_resolution.y));
-    vec2 q=(p-src)/framing;
-    float d=length(q);
-    vec3 dark=gel(u_pal[1]),warm=gel(u_pal[2]),star=gel(u_pal[3]);
-    vec3 c=u_pal[0]+dark*0.016;
-    vec2 air=turn(compass?-0.37:0.23)*p;
-    float cloud=stream(air*vec2(2.3,5.7)+u_seed.zy,vec2(1.47,0.19),drift());
-    float field=bell((air.y+0.29+0.08*cloud)*5.2);
-    c+=dye(dark,warm,clamp(0.53+cloud,0.0,1.0))*field*0.108*exp2(2.54*cloud);
-    c+=stars(p,19.7,0.23,t,0.54*u_p.x,0.42,star);
-    c+=stars(p,51.8,3.60,t,0.45*u_p.x,0.25,mix(star,dark,0.35));
-    float angle=atan(q.y,q.x+0.00001);
-    float rays=0.0;
-    for(int i=0;i<3;i++){
-      float k=float(i);
-      float fan=cos(angle*(17.0+13.0*k)+k*2.36+t+0.81*u_seed.x);
-      rays+=pow(0.5+0.5*fan,4.0)*0.25;
-    }
-    float halo=exp(-d*(8.3-2.8*u_p.y));
-    c+=star*(0.063+0.35*rays*u_p.x)*halo;
-    vec3 flare=star*starburst(q,0.48+0.39*u_p.x,compass?0.16:0.0);
-    c+=flare*1.23;
-    if(compass){
-      float beam=bell(q.y*157.0)*exp(-abs(q.x)*4.3);
-      float ghost=bell((q.y-0.016)*140.0)*exp(-abs(q.x)*3.9);
-      c+=star*(0.33*beam+0.058*ghost);
-      c+=bulbs(p,fn,0.84,0.46,0.12,0.11,0.47,false)*0.36;
-    }else{
-      float tower=bell(q.x/(0.003+0.035*d))*exp(-3.85*d);
-      c+=star*tower*0.44*(1.0-smoothstep(-0.51,-0.039,q.y));
-      for(int i=0;i<3;i++){
-        float k=float(i);
-        float ridge=-0.302-0.078*k+0.094*billow(vec2(2.3*p.x,k)+u_seed.yz);
-        float inside=1.0-smoothstep(-0.006,0.0,p.y-ridge);
-        vec3 slope=dark*(0.018+0.022*exp(-abs(p.y-ridge)*9.0))+u_pal[0]*0.6;
-        c=mix(c,slope*exp(-0.45*k),inside);
-      }
-    }
-    // The milky atmosphere rolls off before the diffraction spikes.
-    float transmission=1.0-0.28*smoothstep(0.58,0.96,luma709(star));
-    return seasonalLight(c*transmission,fn)+min(c,flare)*(0.095+0.41*u_p.w);
-  }
-`;
-export const BETHLEHEM = GUIDING_LIGHT + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){return guidingLight(fn,false);}
-`;
-export const EPIPHANY = GUIDING_LIGHT + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){return guidingLight(fn,true);}
-`;
-
 // Sixfold dendrites. Repeated side branches meet a single central spine,
 // all drawn with the same screen-space filter width.
 export const GLINT = glsl`

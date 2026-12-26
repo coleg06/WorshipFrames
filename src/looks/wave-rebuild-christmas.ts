@@ -7,6 +7,8 @@ import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 import { stillLife } from './still-life.js';
 import { WINTER_LANTERN } from './flurry.js';
 import { ORNAMENT } from './ornament.js';
+import { DESERT_COMPASS, DESERT_AIR } from './wilderness.js';
+import { HILLTOWN, HILLTOWN_AIR } from './hilltown.js';
 import { OLIVE_DAWN } from './easter.js';
 import * as scene from './seasonal-light.js';
 
@@ -30,8 +32,9 @@ function opticalLook(
 export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze([
   stillLife(opticalLook(110,'snowfall-lantern-bokeh','Snowfall Lantern Bokeh','haze','field',82,
     ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],{ source: WINTER_LANTERN },['christmas','winter','snow','cinema','bokeh']), 'lampglass', 'still-life', 5),
-  opticalLook(111,'star-of-bethlehem-burst','Star of Bethlehem Burst','form','field',84,
-    ['Diffraction detail','Halo softness','Beacon height','Beacon glow'],scene.BETHLEHEM,['christmas','advent','epiphany','diffraction','beacon']),
+  stillLife({ ...opticalLook(111,'star-of-bethlehem-burst','Star of Bethlehem Burst','form','field',84,
+    ['Diffraction detail','Halo softness','Beacon height','Beacon glow'],{ source: HILLTOWN },['christmas','advent','epiphany','diffraction','beacon','bethlehem','night']),
+    lightSource: HILLTOWN_AIR }, 'hilltown', 'landscape'),
   opticalLook(112,'festive-shimmer-curtain','Festive Shimmer Curtain','material','columns',64,
     ['Curtain fullness','Silk softness','Pleat sway','Shimmer glow'],scene.CURTAIN,['christmas','festive','silk','curtain','gold']),
   opticalLook(114,'frosted-crystal-glint','Frosted Crystal Glint','pane','field',74,
@@ -48,8 +51,9 @@ export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze
     ['Ornament scale','Aperture softness','Reflection sweep','Festive glow'],{ source: ORNAMENT },['christmas','festive','cinema','ornament','bokeh']), 'bauble', 'still-life', 5),
   stillLife(opticalLook(200,'resurrection-dawn-burst','Resurrection Dawn Burst','form','horizon',75,
     ['Ray depth','Dawn diffusion','Sunrise height','Dawn radiance'],{ source: OLIVE_DAWN },['easter','resurrection','sunrise','dawn','atmosphere','olives']), 'olivet', 'landscape'),
-  opticalLook(226,'epiphany-star-compass','Epiphany Star Compass','form','field',67,
-    ['Optical depth','Halo diffusion','Guiding light position','Epiphany glow'],scene.EPIPHANY,['epiphany','christmas','guiding-light','anamorphic','optics']),
+  stillLife({ ...opticalLook(226,'epiphany-star-compass','Epiphany Star Compass','form','field',67,
+    ['Optical depth','Halo diffusion','Guiding light position','Epiphany glow'],{ source: DESERT_COMPASS },['epiphany','christmas','guiding-light','anamorphic','optics','desert','canyon','star']),
+    lightSource: DESERT_AIR }, 'wilderness', 'landscape'),
   opticalLook(278,'winter-frost-prism','Winter Frost Prism','pane','field',78,
     ['Prism layering','Frosted softness','Chromatic spread','Ice radiance'],scene.WINTER,['winter','christmas','frost','prism','refraction']),
 ]);
