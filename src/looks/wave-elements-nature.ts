@@ -17,43 +17,9 @@ import { VALLEY_MIST, RIDGE_WEATHER } from './landscapes.js';
 import { stillLife } from './still-life.js';
 import { TWILIGHT_SWELL_SOURCE } from './ocean.js';
 import { NORTHERN_CURTAINS } from './borealis.js';
-import { STARS } from './cosmos.js';
-import { LIGHT_RESPONSE } from './radiance.js';
+import { GLACIAL_PRISM_SOURCE } from './moulin.js';
 import type { LookManifest } from '../types.js';
-import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
-
-const GLACIAL_PRISM_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    vec2 m=reach()*orbit(u_theta*max(u_wind,u_osc));
-    float t=TAU*drift();
-    vec2 q=turn(0.47)*p*u_p.x+0.136*m;
-    float aa=opticalPixel();
-    float depth=billow(q*vec2(2.65,1.18)+u_seed.zy);
-    vec3 base=gel(u_pal[1]),ice=gel(u_pal[2]),day=gel(u_pal[3]);
-    vec3 c=base*(0.037+0.074*exp2(2.53*depth));
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      vec2 v=turn(0.7*sin(2.96*k)+0.068*cos(t+k))*q+u_seed.yw+2.183*k;
-      v.x+=0.021*depth;
-      float x=v.x*(0.84+0.31*k+u_complexity*0.72);
-      vec2 h=hash22(vec2(floor(x),k));
-      float edge=fract(x);
-      float cut=edge-0.16-0.69*h.x;
-      float w=1.21*aa*u_p.x;
-      float light=bell((0.76*q.y+0.29*q.x+0.77*cos(t*1.0+4.53*h.x))*1.76);
-      float seam=bell(cut/(0.0031+w))*0.008/(0.008+w);
-      float frost=brush(v*vec2(79.2,5.11)+depth);
-      float facet=exp(-abs(cut)*(5.62+4.1*h.y));
-      float shard=bell((edge-0.531)*2.31);
-      c*=1.0-0.39*shard;
-      c+=ice*facet*(0.039+u_p.y*0.32*light)*(0.78+0.32*frost);
-      c+=day*light*(0.137*seam+0.024*shard)*exp2(depth);
-    }
-    c+=stars(p+m*0.019,18.1,3.1,t,0.49+0.41*u_complexity,0.31,day);
-    return u_pal[0]+exposeLight(c*u_p.z,fn);
-  }
-`;
+import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 type NatureStudy = Pick<LookManifest,
   'id' | 'slug' | 'name' | 'family' | 'composition' | 'defaultPaletteId' | 'params' | 'tags' | 'lightSource' | 'lightProfileRows'
@@ -192,7 +158,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     source: CANOPY_BOKEH_SOURCE, tags: ['forest', 'canopy', 'bokeh', 'sunlight'],
   }), 'karri', 'landscape'),
-  natureLook({
+  stillLife(natureLook({
     id: 80, slug: 'glacial-prism', name: 'Glacial Prism', family: 'pane',
     composition: 'field', defaultPaletteId: 19, winding: 1, rate: 0.085,
     params: [
@@ -201,7 +167,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Crystal light', 0.43, 1.25, 0.94, false),
     ],
     source: GLACIAL_PRISM_SOURCE, tags: ['ice', 'crystal', 'refraction', 'glacier'],
-  }),
+  }), 'moulins', 'ice'),
   stillLife(natureLook({
     id: 81, slug: 'slow-river-reflections', name: 'River Reflections', family: 'current',
     composition: 'horizon', defaultPaletteId: 8, rate: 0.082, winding: 0.65,

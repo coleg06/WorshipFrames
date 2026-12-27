@@ -2,9 +2,10 @@
 // Copyright 2026 Beam Networks
 
 import {
-  AURORA_BRAID, BEAM_MATRIX, BIAS_CUT, CORNERS, LED_RAILS,
-  SHOT_SILK,
+  AURORA_BRAID, BEAM_MATRIX, CORNERS, LED_RAILS,
 } from './milestone-studies.js';
+import { SHOT_SILK } from './taffetas.js';
+import { BIAS_CUT } from './fan-pleat.js';
 import { SATELLITES } from './star-crystal.js';
 import { TRANSEPT, SOUTH_GLASS } from './transept.js';
 import { MOSAIC_DIADEM, SOLDER_SKY } from './diadem.js';
@@ -48,11 +49,11 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
       ['aperture','Beam aperture',0.009,0.046,0.021], ['haze','Air scatter',0.04,0.38,0.15],
     ], { fragmentSource: BEAM_MATRIX }),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 282),
-  stage(283, 'prisma-ribbon-cascade', 'Downstage, Cut on the Bias', 'current', 'columns', 72,
+  stillLife(stage(283, 'prisma-ribbon-cascade', 'Downstage, Cut on the Bias', 'current', 'columns', 72,
     ['gradient','bold'], [
       ['bias','Ribbon bias',0.09,0.44,0.25], ['fold','Satin fold',0.04,0.23,0.14],
       ['width','Ribbon breadth',0.035,0.13,0.083], ['selvedge','Edge catchlight',0.25,1.45,0.90],
-    ], { fragmentSource: BIAS_CUT }),
+    ], { fragmentSource: BIAS_CUT }), 'organdy', 'textile'),
   stillLife(stage(284, 'kinetic-orb-constellation', 'The Choir of Satellites', 'form', 'field', 63,
     ['modern','kinetic','constellation','opals'], [
       ['orbit','Orbital reach',0.54,0.94,0.76], ['radius','Sphere radius',0.033,0.099,0.067],
@@ -63,11 +64,11 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
       ['rail','Rail separation',0.44,0.87,0.66], ['pitch','Bar pitch',7,19,12],
       ['rise','Meter travel',0.06,0.28,0.16], ['gap','Bar spacing',0.15,0.70,0.36],
     ], { fragmentSource: LED_RAILS }),
-  stage(286, 'iridescent-silk-sweep', 'Selah in Shot Silk', 'haze', 'field', 68,
+  stillLife(stage(286, 'iridescent-silk-sweep', 'Selah in Shot Silk', 'haze', 'field', 68,
     ['gradient','worship'], [
       ['drape','Silk drape',0.07,0.34,0.19], ['loom','Band breadth',0.032,0.13,0.064],
       ['twist','Warp twist',0.8,3.7,2.3], ['lustre','Silk lustre',0.2,1.3,0.82],
-    ], { fragmentSource: SHOT_SILK }),
+    ], { fragmentSource: SHOT_SILK }), 'changeant', 'textile'),
   stage(287, 'twilight-prism-wash', 'Four Corners after Vespers', 'haze', 'field', 67,
     ['gradient','modern'], [
       ['reach','Corner reach',0.15,0.47,0.225], ['orbit','Pool travel',0.04,0.23,0.14],

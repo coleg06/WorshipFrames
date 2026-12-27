@@ -6,7 +6,7 @@ import { RETURN_LIGHT, SPECTRAL_LIGHT } from './spectral-light.js';
 // Backlit silk organza. The cloth is semi-transparent and the same
 // metallic selvedge turns from front to back. Sample the narrow gold
 // bands separately as the projected screen width collapses at a twist.
-export const RIBBONS = SPECTRAL_LIGHT + RETURN_LIGHT + glsl`
+export const NETTING = glsl`
   vec3 netting(vec2 st,float footprint){
     // The woven edges sit 65 and 877 texels below the top of the sample.
     vec2 size=vec2(textureSize(u_material,0));
@@ -21,7 +21,8 @@ export const RIBBONS = SPECTRAL_LIGHT + RETURN_LIGHT + glsl`
     }
     return cloth;
   }
-  vec3 renderLook(vec2 uv,vec2 fn){
+`;
+export const RIBBONS = SPECTRAL_LIGHT + RETURN_LIGHT + NETTING + glsl`  vec3 renderLook(vec2 uv,vec2 fn){
     float t=lightPhase(),travel=boundedTravel(2.971,1.079);
     vec2 m=lampOrbit(1.317+u_seed.w,t,travel);
     vec2 n=lampOrbit(0.731+u_seed.x,returnPhase(t),travel);

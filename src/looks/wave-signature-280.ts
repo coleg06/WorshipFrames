@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks
 
-import {
-  CHEVRON_GLASS,
-  SATIN, VELVET_AURORA,
-} from './signature-studies.js';
+import { VELVET_AURORA } from './signature-studies.js';
+import { GLISSANDO, SATIN_RELIEF } from './glissando.js';
+import { PRAIRIE } from './prairie.js';
 import { CHEVRON_HALL } from './hammerbeam.js';
 import { HOUSE_AIR } from './house-lights.js';
 import { CLOCKWORK } from './sidereal-clock.js';
@@ -72,7 +71,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('breath', 'Bloom motion', 0.04, 0.27, 0.17, false),
     ],
   }, { fragmentSource: PRISM_BLOOM }),
-  look({
+  stillLife(look({
     id: 264, slug: 'liquid-satin-bands', name: 'Liquid Satin Bands',
     family: 'current', composition: 'horizon', defaultPaletteId: 72,
     tags: ['current', 'gradient', 'stage'],
@@ -82,7 +81,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('width', 'Band width', 0.018, 0.064, 0.038, false),
       param('spacing', 'Band spacing', 0.09, 0.33, 0.21, false),
     ],
-  }, { fragmentSource: SATIN }),
+  }, { fragmentSource: GLISSANDO, lightSource: SATIN_RELIEF }), 'sateen', 'textile'),
   look({
     id: 265, version: 3, slug: 'halo-mesh-field', name: 'Halo Mesh Field',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
@@ -172,7 +171,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('sway', 'Lantern sway', 0.0, 0.14, 0.047, false),
     ],
   }, { fragmentSource: LANTERN_DRIFT }), 'loy', 'landscape'),
-  look({
+  stillLife(look({
     id: 274, slug: 'stained-chevron-glass', name: 'Stained Chevron Glass',
     family: 'pane', composition: 'columns', defaultPaletteId: 72,
     tags: ['pane', 'stained-glass', 'modern'],
@@ -182,7 +181,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('lead', 'Lead joint width', 0.022, 0.14, 0.071, false),
       param('wash', 'Backlight sweep', 0.2, 1.0, 0.76, false),
     ],
-  }, { fragmentSource: CHEVRON_GLASS }),
+  }, { fragmentSource: PRAIRIE }), 'opalescent', 'glass'),
   stillLife(look({
     id: 275, slug: 'sanctuary-light-pillars', name: 'Sanctuary Light Pillars',
     family: 'pane', composition: 'columns', defaultPaletteId: 69,

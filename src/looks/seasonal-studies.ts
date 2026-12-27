@@ -146,37 +146,6 @@ export const ARCADE = RADIANCE + LIGHT_RESPONSE + glsl`
   }
 `;
 
-export const BAUHAUS = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float side=(0.149+0.32*u_p.x)*(1.16-0.43*u_complexity);
-    vec2 grid=p/side+u_seed.wy+0.16*orbit(t);
-    vec2 id=floor(grid);
-    vec2 q=fract(grid)-0.5;
-    float seed=hash12(id);
-    float odd=mod(id.x+id.y,2.0);
-    float spin=(2.0*odd-1.0)*(0.47+0.71*u_p.y)*sin(t+4.73*seed);
-    vec2 v=turn(PI*0.5*floor(seed*4.0)+spin)*q;
-    float aa=opticalPixel()/side;
-    float rim=max(abs(q.x),abs(q.y));
-    float r=length(v);
-    float width=0.061+0.127*u_p.z;
-    float arc=abs(r-0.292)-width;
-    float notch=max(v.x,v.y);
-    float shape=(1.0-smoothstep(-aa,aa,arc))*smoothstep(-aa,aa,notch);
-    float track=1.0-smoothstep(0.029-aa,0.029+aa,abs(r-0.114));
-    float dotDisc=1.0-smoothstep(0.083-aa,0.083+aa,length(v+vec2(0.236)));
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),paper=gel(u_pal[3]);
-    vec3 c=mix(a,b,seed)*(0.023+0.061*odd);
-    c+=mix(b,paper,seed)*(0.081+0.096*seed)*shape;
-    c+=paper*(0.23*dotDisc+0.14*track*u_p.w);
-    c*=1.0-0.64*smoothstep(0.479-aa,0.497,rim);
-    c*=1.0+0.23*grainField(p,371.32)+0.107*brush(47.61*p+u_seed.zw);
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
 export const LAMP_CURTAIN = LENS + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -206,39 +175,6 @@ export const LAMP_CURTAIN = LENS + LIGHT_RESPONSE + glsl`
       c+=metal*stem*(0.17+0.27*brightness);
       c+=metal*0.031*bell(u*71.3)*smoothstep(0.0,0.063,y);
       c+=gate*brightness*u_p.w*(light*lamp*0.94+metal*0.37*halo);
-    }
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const MONOLITHS = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=a*(0.026+0.074*spot((p-vec2(0.34,0.41))*vec2(1.74,3.51)));
-    for(int i=0;i<8;i++){
-      float k=float(i),z=k/7.0;
-      float angle=u_seed.z+2.41*k+0.27*sin(t+1.43*k);
-      float x=(fract(0.618*k+0.294)-0.5)*1.61+u_p.y*0.24*sin(t+2.47*k);
-      float y=0.35*sin(2.11*angle+u_seed.y)+0.07*cos(t+k);
-      vec2 q=turn(0.33+0.12*sin(t+k))*(p-vec2(x,y));
-      q.y+=0.22*q.x;
-      float width=0.047+0.094*z;
-      float height=(0.107+0.179*z)*(0.56+0.83*u_p.x);
-      vec2 d=abs(q)-vec2(width,height);
-      float edge=max(d.x,d.y);
-      float mask=1.0-smoothstep(-aa,aa,edge);
-      float side=smoothstep(width-0.032-aa,width-0.032+aa,q.x);
-      float depth=0.0023+0.014*u_p.z;
-      float bevel=bell((edge+depth)/(0.0029+aa));
-      float shine=bell((q.y+0.28*sin(t+angle))*7.63);
-      float visible=smoothstep(k-1.0,k,2.16+4.88*u_complexity);
-      vec3 stone=mix(a,b,z)*(0.046+0.116*shine+0.16*side);
-      c*=1.0-0.41*visible*bell(edge*21.4);
-      c=mix(c,stone,visible*mask);
-      c+=b*visible*0.111*exp(-abs(edge)*29.3)*shine;
-      c+=key*visible*u_p.w*(0.33*bevel+0.61*bell(edge/(0.0016+aa)))*(0.19+0.87*shine);
     }
     return u_pal[0]+exposeLight(c,fn);
   }

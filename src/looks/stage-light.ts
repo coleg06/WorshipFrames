@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { LENS } from './lens.js';
-import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
+import { LIGHT_RESPONSE } from './radiance.js';
 import { glsl } from './shared.js';
 
 export const CINEMATIC_HALOS = LENS + LIGHT_RESPONSE + glsl`
@@ -58,56 +58,5 @@ export const FLARE_HORIZON = LENS + LIGHT_RESPONSE + glsl`
     c+=bulbs(p,fn,0.83,0.36,0.42,0.14,0.83,true)*0.61*after;
     c+=stars(p+vec2(0.041*sin(t),0.193*cos(t)*u_p.z),19.1,2.4,t,0.31+0.56*u_complexity,0.91,core);
     return u_pal[0]+aperture*exposeLight(c,fn)+core*starburst(q,0.23,0.0)*0.71;
-  }
-`;
-
-export const BROADCAST_SILK = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float aa=opticalPixel();
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),foil=gel(u_pal[3]);
-    vec3 c=a*(0.021+0.078*spot((p-vec2(0.43,-0.16))*2.31));
-    vec2 q=turn(-0.21+0.034*sin(t+u_seed.x))*p;
-    for(int i=0;i<8;i++){
-      float k=float(i),z=k/7.0;
-      float phase=q.x*(1.31+u_p.z*2.54)+z*2.73+t;
-      float y=q.y+(z-0.49)*0.53+(0.061+0.291*u_p.x)*sin(phase);
-      float width=0.021+(0.036+0.146*u_p.y)*(0.55+0.45*cos(1.47*q.x-2.0*t+k));
-      float edge=abs(y)-width;
-      float mask=(1.0-smoothstep(-aa,aa,edge))*smoothstep(k-1.0,k,2.42+4.67*u_complexity);
-      float u=clamp(y/width,-1.0,1.0);
-      float light=bell((u-0.46*sin(t+k+q.x*3.5))*2.16);
-      float spec=bell((q.x+0.44*cos(t+2.71*z))*3.2);
-      vec3 sheet=mix(a,b,z)*(0.039+0.141*light+0.091*spec);
-      c=mix(c,sheet,mask*0.91);
-      c+=foil*mask*bell(edge/(0.00186+aa))*u_p.w*(0.21+0.82*spec);
-    }
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const SCULPTED_WAVES = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 q=turn(-0.39)*p;
-    vec2 st=q*vec2(1.74,2.64)+u_seed.xy;
-    float cloud=brush(st+0.29*orbit(t));
-    float surface=q.y+u_p.y*0.49*cloud+0.087*sin(q.x*4.3+t);
-    float pitch=(0.042+0.103*u_p.x)*(1.12-0.33*u_complexity);
-    float v=surface/pitch+0.31*cos(t);
-    float band=fract(v);
-    float y=floor(v)*pitch;
-    float edge=band*pitch;
-    float aa=opticalPixel();
-    float key=bell((q.x+0.039*y+0.47*cos(t+u_seed.y))*2.31);
-    vec3 up=gel(u_pal[1]),down=gel(u_pal[2]),shine=gel(u_pal[3]);
-    vec3 paper=dye(up,down,smoothstep(-0.67,0.57,y+0.31*cloud));
-    vec3 c=paper*(0.041+0.094*band+0.097*key);
-    c*=1.0-u_p.w*0.78*exp(-edge*68.4);
-    c+=shine*bell((edge-0.003)/(aa+0.0041*u_p.z))*(0.016+0.29*key)*u_p.z;
-    c*=1.0+0.131*grainField(p,381.1);
-    return u_pal[0]+exposeLight(c,fn);
   }
 `;

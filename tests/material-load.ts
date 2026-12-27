@@ -34,7 +34,7 @@ export function checkMaterialLoads(group: 'a-l' | 'm-z') {
       orrery: [1254, 1254], rosace: [1254, 1254], solace: [1536, 1024], limestone: [1681, 935],
       heliograph: [1254, 1254], regolith: [1254, 1254], spiral: [1254, 1254], totality: [1254, 1254],
       orfray: [1672, 1424], pavement: [1672, 1424],
-      vestry: [2048, 1684], garnet: [1672, 1901],
+      vestry: [2048, 1684], garnet: [1672, 1901], calcite: [1672, 1901],
       manger: [2048, 1711], garden: [2048, 1684], calvary: [2048, 1684],
       emmaus: [2048, 1702], ashstone: [2048, 1703], seefeld: [1672, 940],
     };

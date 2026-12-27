@@ -79,7 +79,7 @@ try {
   assert.equal(findings.presetCount, 140);
   assert.equal(findings.presetChecks, 420);
   assert.equal(findings.framingChecks, 12);
-  assert.equal(findings.gradientContrast.length, 100);
+  assert.equal(findings.gradientContrast.length, 136);
   for (const sample of findings.gradientContrast) {
     assert.ok(sample.contrastRatio >= 4.5, 'Portrait gradient contrast ' + JSON.stringify(sample));
   }
@@ -92,7 +92,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 286);
+  assert.equal(findings.recolorChecks, 312);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1440);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -357,6 +357,11 @@ async function browserChecks(native1080) {
     // Check a swing, a crossing, a pass of the lamp and its deck reflection.
     [47, [109]], [179, [167]], [210, [139, 211]], [242, [99, 287]],
     [246, [79, 317]], [248, [78, 466]], [255, [118, 358]], [284, [141, 319]], [334, [96, 359]],
+    // Check the glass, burnished edges, fabric and moving reflections behind lyrics.
+    [52, [109]], [57, [287]], [65, [79]], [66, [317]], [86, [167]],
+    [94, [79]], [216, [79, 420]], [232, [109]], [236, [109, 420]], [243, [109]],
+    [245, [287]], [252, [167]], [264, [317]], [274, [79]], [283, [317]],
+    [286, [420]],
   ]) {
     const look = WF.getLookById(id);
     for (const design of [WF.createDefaultDesign(look), { ...WF.createDefaultDesign(look), paletteId: 12 }]) {

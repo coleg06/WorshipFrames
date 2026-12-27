@@ -19,12 +19,11 @@ import { SHOCK_FRONT, SHOCK_LIGHT } from './veil.js';
 import { THURIBLE, THURIBLE_AIR } from './incense.js';
 import { RAIN_SQUALL, RAINBOW } from './moorbow.js';
 import { NIGHT_NAVE } from './architecture.js';
-import { GLASS, STUDIO_LIGHT } from './glass.js';
+import { DIAMOND_SHIMMER_SOURCE } from './brilliant.js';
 import { ORBITAL_AIR } from './orbital-optics.js';
 import { ECLIPSE } from './totality.js';
 import { JUNIPER_TRACKS, JUNIPER_AIR } from './outcrop.js';
 import { HALO_RINGS } from './corona.js';
-import { LIGHT_RESPONSE } from './radiance.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -123,31 +122,6 @@ const ROSE_WINDOW_SOURCE = sacredSource(38, glsl`
     return wf38_grade(col, fragNorm, 0.0);
   }
 `);
-
-// 52 - Diamond Shimmer. A faceted crystal wall catching slow glints.
-const DIAMOND_SHIMMER_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn),m=reach()*orbit(t);
-    vec2 q=turn(0.78)*(p+0.048*m);
-    vec2 g=q/(u_p.y*(1.56-0.61*u_complexity));
-    vec2 cell=floor(g);
-    vec2 rand=hash22(cell+u_seed.xy);
-    vec2 f=fract(g)-0.5;
-    float axis=step(abs(f.y),abs(f.x));
-    float edge=max(abs(f.x),abs(f.y));
-    vec2 slope=mix(vec2(0,sign(f.y)),vec2(sign(f.x),0),axis);
-    vec2 ray=0.183*(rand-0.5)+0.24*slope*(0.56+0.44*sin(t+rand.y*TAU));
-    vec3 light=splitRay(p+ray,slope*0.091*u_p.z);
-    float key=0.43+0.41*cos(t+6.21*rand.y+dot(slope,vec2(1.62,0.37)));
-    vec3 tint=mix(gel(u_pal[1]),gel(u_pal[2]),rand.x);
-    vec3 c=u_pal[0]+light*(0.21+0.66*key)+tint*(0.021+0.104*key);
-    float rim=bell((edge-0.49)/(0.011+0.27/(u_p.y*u_resolution.y)));
-    float glint=pow(0.5+0.5*cos(6.28*rand.x+t),19.0);
-    c+=gel(u_pal[3])*(rim*0.113+spot(f*6.1)*glint*0.86)*key*u_p.x;
-    return exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
 
 /** IDs 37..52 are permanent; array position is never serialized. */
 export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
@@ -362,7 +336,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     lightSource: CLOUD_SHADOWS, fragmentSource: SUNBREAK, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['sunrise', 'easter', 'sea', 'radiant', 'clouds', 'ocean'],
   }, 'cloudbreak', 'landscape'),
-  {
+  stillLife({
     id: 52, slug: 'diamond-shimmer', name: 'Diamond Shimmer', family: 'material',
     version: 2, composition: 'field', channels: ['E', 'O'],
     nativeRate: 0.03, nativeWinding: 0, nativeOsc: 1,
@@ -373,7 +347,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('facetSize', 'Facet size', 0.06, 0.18, 0.11, true),
       param('caustic', 'Caustic web', 0, 1, 0.5, false),
     ],
-    lightSource: STUDIO_LIGHT, fragmentSource: DIAMOND_SHIMMER_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    fragmentSource: DIAMOND_SHIMMER_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['crystal', 'facets', 'sparkle', 'glory'],
-  },
+  }, 'brilliant', 'glass'),
 ] satisfies LookManifest[]);

@@ -2,7 +2,7 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import {
-  ARCADE, BAUHAUS, BUBBLES, FIELD_WIND, HARVEST, LAMP_CURTAIN, MONOLITHS,
+  ARCADE, BUBBLES, FIELD_WIND, HARVEST, LAMP_CURTAIN,
   SPARK_DRIFT, STREAMERS,
 } from './seasonal-studies.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
@@ -12,6 +12,8 @@ import { STAGE_RAIN, WET_STAGE } from './rain-stage.js';
 import { CLOUD_BANK, CLOUD_SEA } from './landscapes.js';
 import { FIREFLIES } from './meadow.js';
 import { TIDELINE, BACKWASH } from './swash.js';
+import { MONOLITHS } from './calcite-pool.js';
+import { ARC_BLOCKS } from './mobile-blocks.js';
 import { PAPER_WAVES } from './presswork.js';
 import { stillLife } from './still-life.js';
 import { PALM_SHADOWS, PALM_SUN } from './palm.js';
@@ -65,8 +67,8 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
   stillLife(look(231,'starburst-firefly-meadow','Starburst Firefly Meadow','haze','horizon',72,
     ['Meadow swell','Flight arc','Spark radius','Star rays'],['celebration','sparkle','nature'],{ source: FIREFLIES }), 'meadow', 'landscape'),
 
-  look(232,'bauhaus-arc-grid','Bauhaus Arc Grid','form','field',72,
-    ['Tile scale','Counter motion','Arc weight','Inner track'],['form','minimal','modern'],{ source: BAUHAUS }),
+  stillLife(look(232,'bauhaus-arc-grid','Bauhaus Arc Grid','form','field',72,
+    ['Tile scale','Counter motion','Arc weight','Inner track'],['form','minimal','modern'],{ source: ARC_BLOCKS }), 'quartersawn', 'wood'),
 
   look(233,'pendulum-light-curtain','Pendulum Light Curtain','form','columns',65,
     ['Sway span','Filament count','Curtain weight','Lamp tips'],['form','stage','modern'],{ source: LAMP_CURTAIN }),
@@ -90,8 +92,8 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
     fragmentSource: SHUTTERS,
   }, 'sateen', 'metal'),
 
-  look(236,'floating-monolith-rims','Floating Monolith Rims','form','field',63,
-    ['Monolith height','Orbit span','Bevel depth','Rim intensity'],['form','minimal','architectural'],{ source: MONOLITHS }),
+  stillLife(look(236,'floating-monolith-rims','Floating Monolith Rims','form','field',63,
+    ['Monolith height','Orbit span','Bevel depth','Rim intensity'],['form','minimal','architectural'],{ source: MONOLITHS }), 'calcite', 'stone'),
 
   ...WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS.filter(look => look.id === 237),
   stillLife(look(238,'tide-line-shimmer','Tide Line Shimmer','current','horizon',71,

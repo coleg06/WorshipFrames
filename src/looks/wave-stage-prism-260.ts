@@ -2,9 +2,12 @@
 // Copyright 2026 Beam Networks
 
 import {
-  DUAL_HORIZON, KNOT_WORK, MERCURY, PRISM_CURTAIN, PRISM_DAWN,
-  REFRACT_ARCH, SILK_HALO, SONIC_RIBBON,
+  DUAL_HORIZON, PRISM_CURTAIN, PRISM_DAWN,
+  SILK_HALO, SONIC_RIBBON,
 } from './spectral-stage.js';
+import { FANLIGHT } from './fanlight.js';
+import { SILVERPOOL } from './silverpool.js';
+import { ILLUMINATION } from './illumination.js';
 import { FRESNEL } from './lantern-lens.js';
 import { SPIRAL_BEAMS } from './helix-rail.js';
 import { RIBBON_SLING } from './silk-orbit.js';
@@ -44,24 +47,24 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
     params: [param('pitch','Lens step',0.05,0.19,0.092,true), param('aperture','Glint aperture',0.1,0.85,0.47,true),
       param('offset','Optical offset',-0.55,0.55,-0.22,false), param('bevel','Ridge bevel',0.03,0.12,0.068,false)],
   }, { fragment: FRESNEL }), 'dioptric', 'glass'),
-  look({
+  stillLife(look({
     id: 243, slug: 'refract-arch-gallery', name: 'Refract Arch Gallery', family: 'pane',
     composition: 'columns', defaultPaletteId: 53, tags: ['pane','stained-glass','arch'],
     params: [param('bay','Arch bay width',0.24,0.76,0.46,true), param('rise','Arch rise',0.14,0.55,0.32,true),
       param('flutes','Glass flutes',3,11,7,false,{integer:true}),param('lead','Glass seam width',0.006,0.022,0.012,false)],
-  }, { fragment: REFRACT_ARCH, lightSource: STUDIO_LIGHT }),
+  }, { fragment: FANLIGHT }), 'vitrail', 'glass'),
   stillLife(look({
     id: 244, slug: 'crystal-facet-drift', name: 'Crystal Facet Drift', family: 'pane',
     composition: 'field', defaultPaletteId: 48, tags: ['pane','crystal','modern'],
     params: [param('facet','Crystal size',0.18,0.62,0.36,true),param('cut','Crystal cut',0.08,0.82,0.54,true),
       param('turn','Facet angle',-0.8,0.8,-0.23,false),param('polish','Edge polish',0.012,0.052,0.031,false)],
   }, { fragment: CUT_CRYSTAL }), 'rutile', 'glass'),
-  look({
+  stillLife(look({
     id: 245, slug: 'liquid-mercury-glass', name: 'Liquid Mercury Glass', family: 'material',
     composition: 'field', defaultPaletteId: 58, tags: ['material','glass','fluid'],
     params: [param('scale','Ripple scale',2.5,8,5.2,true),param('curl','Surface curl',0.28,1.8,0.95,true),
       param('focus','Reflection focus',0.025,0.12,0.062,false),param('rake','Wash rake',-0.8,0.8,0.33,false)],
-  }, { fragment: MERCURY, lightSource: STUDIO_LIGHT }),
+  }, { fragment: SILVERPOOL }), 'loft', 'glass'),
   stillLife(look({
     id: 246, slug: 'double-helix-beams', name: 'Double Helix Beams', family: 'form',
     composition: 'horizon', defaultPaletteId: 58, tags: ['form','kinetic','bold', 'optical'],
@@ -93,12 +96,12 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
       param('silk','Silk width',0.008,0.044,0.024,false),param('offset','Hem offset',0.013,0.075,0.042,false)],
   }, { fragment: DUAL_HORIZON }),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 251),
-  look({
+  stillLife(look({
     id: 252, slug: 'celtic-knot-light', name: 'Celtic Knot Light', family: 'form',
     composition: 'horizon', defaultPaletteId: 60, tags: ['form','sacred','celtic'],
     params: [param('repeat','Knot spacing',0.33,0.82,0.59,true),param('reach','Knot height',0.09,0.30,0.18,true),
       param('strap','Braid width',0.01,0.035,0.024,false),param('emboss','Raised border',0.18,1,0.72,false)],
-  }, { fragment: KNOT_WORK }),
+  }, { fragment: ILLUMINATION }), 'missal', 'metal'),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 253),
   stillLife(look({
     id: 254, slug: 'cathedral-rib-vault', name: 'Cathedral Rib Vault', family: 'form',

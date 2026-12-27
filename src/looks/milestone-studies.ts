@@ -38,34 +38,6 @@ export const BEAM_MATRIX = LENS + LIGHT_RESPONSE + glsl`
   }
 `;
 
-export const BIAS_CUT = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 q=turn(-0.46-u_p.x)*(p+0.043*orbit(t));
-    float aa=opticalPixel();
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),rim=gel(u_pal[3]);
-    vec3 c=a*(0.026+0.083*bell((p.y+0.49)*3.71));
-    for(int i=0;i<10;i++){
-      float k=float(i),z=k/9.0;
-      float base=(z-0.51)*1.44;
-      float phase=2.21*q.x+0.54*k+t+u_seed.x;
-      float v=q.y-base+u_p.y*(sin(phase)+0.61*cos(1.26*k-t+2.63*q.x));
-      float w=u_p.z*(0.94+0.26*cos(phase));
-      float d=abs(v)-w;
-      float gate=smoothstep(k-1.0,k,4.16+4.96*u_complexity);
-      float face=(1.0-smoothstep(-aa,aa,d))*gate;
-      float gloss=bell((v/w+0.51*cos(t+k))*2.4);
-      float shine=bell((q.x+0.57*cos(t+0.31*k))*3.41);
-      vec3 satin=mix(a,b,0.51+0.46*cos(0.68*k+u_seed.w));
-      c*=1.0-0.76*exp(-abs(d)*26.41)*gate;
-      c=mix(c,satin*(0.041+0.171*gloss+0.076*shine),face);
-      c+=rim*bell((d+0.0031)/(0.0014+aa))*u_p.w*gate*(0.039+0.31*shine);
-    }
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 export const LED_RAILS = RADIANCE + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -90,27 +62,6 @@ export const LED_RAILS = RADIANCE + LIGHT_RESPONSE + glsl`
     vec3 c=ink*0.013+tint*0.056*glow;
     c+=tint*led*segment*(0.048+0.38*glow)*activeLamp;
     c+=hot*bell((r-span)/(0.00241+aa))*led*0.46;
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const SHOT_SILK = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=turn(-0.57)*(p+0.036*orbit(t));
-    float dust=billow(2.14*q+0.29*orbit(t)+u_seed.yw);
-    float driftX=0.71*sin(u_p.z*q.x+t+u_seed.x)+0.37*cos(3.21*q.x-t+0.91*q.y);
-    float h=q.y+u_p.x*(driftX+0.11*dust+0.29*brush(q*2.6+u_seed.zw));
-    float turnY=h*2.12/u_p.y;
-    float sheen=pow(0.5+0.49*sin(turnY),2.0);
-    float light=bell((h+0.24*cos(t+q.x))*4.42);
-    float yarn=brush(vec2(q.x*5.2,h*246.11)+u_seed.yz);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),rim=gel(u_pal[3]);
-    vec3 silk=dye(a,b,0.5+0.48*sin(h*4.27+0.74*dust));
-    vec3 c=silk*(0.031+0.091*light+0.116*sheen)*(1.0+0.119*yarn);
-    c+=rim*sheen*light*u_p.w*0.189;
-    c*=exp2(dust);
     return u_pal[0]+exposeLight(c,fn);
   }
 `;

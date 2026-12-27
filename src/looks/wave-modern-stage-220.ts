@@ -2,10 +2,11 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import {
-  BROADCAST_SILK, CINEMATIC_HALOS, FLARE_HORIZON,
-  SCULPTED_WAVES,
+  CINEMATIC_HALOS, FLARE_HORIZON,
 } from './stage-light.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
+import { SCULPTED_WAVES } from './isobaths.js';
+import { BROADCAST_SILK } from './grosgrain.js';
 import { DIAMOND_TUNNEL } from './channels.js';
 import { LASER_GRID } from './laser-stage.js';
 import { PULSE_ARCS } from './pulse-track.js';
@@ -90,8 +91,8 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     { source: AFTER_VESPERS, lightSource: VESPER_AIR }, 1), 'campbank', 'landscape'),
 
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 215),
-  stage(216, 'broadcast-silk-ribbons', 'Broadcast Silk Ribbons', 'current', 'horizon', 48,
-    ['Ribbon span', 'Silk width', 'Curl', 'Foil edge'], ['broadcast', 'welcome', 'silk'], { source: BROADCAST_SILK }, 1),
+  stillLife(stage(216, 'broadcast-silk-ribbons', 'Broadcast Silk Ribbons', 'current', 'horizon', 48,
+    ['Ribbon span', 'Silk width', 'Curl', 'Foil edge'], ['broadcast', 'welcome', 'silk'], { source: BROADCAST_SILK }, 1), 'grosgrain', 'textile'),
 
   stillLife(stage(217, 'editorial-arch-frames', 'Editorial Arch Frames', 'form', 'columns', 116,
     ['Arch span', 'Frame spacing', 'Reveal depth', 'Rim travel'], ['broadcast', 'architecture', 'arch'], { source: ARCH_FRAMES }, 1), 'vellum', 'paper'),
@@ -99,8 +100,8 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stage(218, 'minimal-glass-slats', 'Minimal Glass Slats', 'pane', 'columns', 123,
     ['Slat width', 'Refraction', 'Band angle', 'Frost'], ['broadcast', 'glass', 'louver'], { source: GLASS_SLATS }, 1, 3),
 
-  stage(219, 'sculpted-contour-waves', 'Sculpted Contour Waves', 'material', 'field', 58,
-    ['Strata spacing', 'Relief', 'Contour weight', 'Stratum shadow'], ['broadcast', 'contour', 'acoustic'], { source: SCULPTED_WAVES }, 1),
+  stillLife(stage(219, 'sculpted-contour-waves', 'Sculpted Contour Waves', 'material', 'field', 58,
+    ['Strata spacing', 'Relief', 'Contour weight', 'Stratum shadow'], ['broadcast', 'contour', 'acoustic'], { source: SCULPTED_WAVES }, 1), 'vellum', 'paper'),
 
   stillLife(stage(220, 'obsidian-prism-bevel', 'Obsidian Prism Bevel', 'material', 'field', 127,
     ['Plane scale', 'Cut angle', 'Bevel width', 'Edge polish'], ['broadcast', 'obsidian', 'prism', 'pattern'], { source: OBSIDIAN }, 1), 'volcanic', 'stone'),

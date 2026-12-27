@@ -17,6 +17,20 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.19.0 and handcrafted surfaces
+
+This release returns 26 Looks to the curated collection. Their IDs,
+names, controls and default settings are unchanged. Saved Frame Codes
+and all 140 presets still select the same designs.
+
+Refract Arch Gallery projects the light from each pane onto the
+polished floor. Celtic Knot Light weaves four strips of gold over a
+leather binding. In Selah in Shot Silk the warp and weft pick up
+different colours as each fold turns towards the light.
+
+Sixteen new, locally bundled AI-assisted materials bring the total to
+220 materials shared by 258 Looks. The engine renders motion in WebGL.
+
 ## Version 0.18.0 and light on moving surfaces
 
 This release revises 39 Looks and nine Sunday presets. It brings 26
@@ -273,7 +287,7 @@ and export of textured designs.
 
 `LOOKS`, `PALETTES`, and `FINISHES` contain 360 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 308 Looks selected for the Studio.
+categories. `CURATED_LOOKS` contains the 334 Looks selected for the Studio.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.

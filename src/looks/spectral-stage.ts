@@ -4,60 +4,6 @@ import { LENS } from './lens.js';
 import { LIGHT_RESPONSE } from './radiance.js';
 import { glsl } from './shared.js';
 
-export const REFRACT_ARCH = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc,aa=opticalPixel();
-    vec2 q=p+0.061*orbit(t+u_seed.z);
-    float bay=u_p.x;
-    float id=floor(q.x/bay+0.5);
-    float x=q.x-bay*id;
-    float y=q.y-u_p.y+0.24+0.051*abs(id);
-    float d=length(vec2(x,max(0.0,y)))-0.46*bay;
-    float window=1.0-smoothstep(-aa,aa,d);
-    float count=floor(u_p.z+0.5);
-    float u=2.0*fract(x*count/bay)-1.0;
-    float arc=sqrt(max(0.0,1.0-u*u));
-    vec2 ray=p+vec2(0.17*u+0.081*sin(3.11*q.y+t),0.29*arc-0.14);
-    vec3 glass=splitRay(ray,vec2(0.017,0.005));
-    float rim=bell((d+u_p.w)/(0.004+aa));
-    float light=bell((p.y+0.27*cos(t+id))*3.41);
-    float rough=brush(21.81*p+u_seed.zw);
-    vec3 stone=gel(u_pal[1])*(0.026+0.081*exp(-29.31*abs(d)))*(1.0+0.23*rough);
-    glass+=gel(u_pal[2])*(0.026+0.071*light+0.14*bell(u*3.67));
-    glass*=0.19+0.49*arc;
-    vec3 c=mix(stone,glass,window);
-    c+=gel(u_pal[3])*rim*(0.061+0.31*light);
-    c*=1.0+0.26*billow(p*2.61+u_seed.xy+0.21*orbit(t));
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const MERCURY = GLASS + LIGHT_RESPONSE + glsl`
-  vec2 melt(vec2 p,float t){
-    vec2 q=turn(u_p.w)*p*u_p.x+u_seed.xy;
-    float a=brush(q*0.47+0.27*orbit(t));
-    float b=brush(q*0.81+u_p.y*a-0.36*orbit(t));
-    float c=brush(q+u_p.y*vec2(a,b)+0.21*orbit(t+u_seed.z));
-    return vec2(a+0.47*c,b+0.37*c);
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 n=melt(p,t);
-    vec2 ray=turn(0.32*u_p.w)*p+n*(0.29+0.24*u_complexity);
-    vec3 c=splitRay(ray,0.012*n);
-    float stripe=ray.y-0.17*cos(4.61*ray.x+t);
-    float spec=bell((stripe-0.19)/u_p.z)+0.61*bell((stripe+0.34)/(0.47*u_p.z));
-    float edge=bell((n.x-0.17)*4.74);
-    c*=0.28+0.59*edge;
-    c+=gel(u_pal[1])*(0.026+0.091*edge);
-    c+=gel(u_pal[2])*0.16*bell((n.y+0.16)*4.31);
-    c+=gel(u_pal[3])*0.48*spec;
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
 const STRAND = LENS + LIGHT_RESPONSE + glsl`
   float traceWire(float d,float w){
     float aa=0.67*opticalPixel();
@@ -139,41 +85,6 @@ export const DUAL_HORIZON = STRAND + glsl`
       c+=fibre(tint,h,width,light)*layer*0.53;
       c+=tint*bell((h-0.061)*16.1)*layer*0.057;
     }
-    return exposeLight(c,fn);
-  }
-`;
-
-export const KNOT_WORK = STRAND + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 v=turn(0.147+0.091*sin(t+u_seed.x))*p;
-    float phase=TAU*v.x/u_p.x+u_seed.y+0.84*sin(t);
-    float height=u_p.y*(1.0+0.21*cos(t+v.x*1.73));
-    float aa=opticalPixel();
-    vec3 c=velvet(p,fn,1.17,0.91);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),key=gel(u_pal[3]);
-    float width=u_p.z;
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      // Paint the two far strands before the two near strands. Change
-      // order only where the paths separate, between the crossings.
-      float side=(mod(k,2.0)-0.5)*2.0;
-      float depth=floor(k*0.5)*2.0-1.0;
-      float winding=depth*sign(cos(phase));
-      float path=height*(winding*sin(phase)+side*0.24);
-      float slope=height*TAU/u_p.x*cos(phase);
-      float d=(v.y-path)/sqrt(1.0+slope*slope);
-      float edge=abs(d)-width;
-      float light=bell((v.x+0.61*cos(t+0.41*side))*3.71);
-      float carved=0.141+0.26*bell((d/width-0.33)*2.74);
-      vec3 metal=mix(a,b,0.5+0.44*winding);
-      float form=1.0-smoothstep(-aa,aa,edge);
-      c*=1.0-0.73*exp(-abs(edge)*61.7);
-      c=mix(c,metal*carved*(0.72+0.39*light),form);
-      c+=key*traceWire(edge,0.00177)*(0.13+0.77*light)*u_p.w;
-    }
-    c+=stars(p+0.051*orbit(t),18.3,4.63,t,0.21+0.54*u_complexity,0.71,key);
     return exposeLight(c,fn);
   }
 `;

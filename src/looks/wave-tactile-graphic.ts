@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { TITANIUM_HORIZON_SOURCE } from './titanium.js';
+import { HALFTONE_SWEEP_SOURCE } from './halftone.js';
+import { WOODBLOCK_WAVES_SOURCE } from './woodprint.js';
+import { MOSAIC_TESSERAE_SOURCE } from './mosaic.js';
+import { WOVEN_TAPESTRY_SOURCE } from './tapestry.js';
+import { MARBLE_RELIEF_SOURCE } from './marble.js';
+import { FROSTED_TERRAZZO_SOURCE } from './seminato.js';
+import { HAMMERED_BRASS_SOURCE } from './goldsmith.js';
 import { PIN_TUCKS, PLEATED_SILK } from './pleats.js';
 import { GATHERS, THEATRE } from './valance.js';
 import { DIVIDE, HILLSHADE } from './hillshade.js';
@@ -8,101 +16,11 @@ import { DAYMARK } from './daymark.js';
 import { EBRU } from './ebru.js';
 import { IMPASTO } from './impasto.js';
 import { stillLife } from './still-life.js';
-import { INLAY } from './inlay.js';
 import { GOLD_KINTSUGI_SOURCE } from './kintsugi.js';
 import { STARS } from './cosmos.js';
-import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
+import { LIGHT_RESPONSE } from './radiance.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 import type { LookManifest } from '../types.js';
-
-/* ------------------------------------------------------------------ 85 */
-const WOVEN_TAPESTRY_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 v=turn(0.32)*p;
-    float fold=sin(v.x*6.4+v.y*1.1+t)+0.24*cos(9.46*v.y-t);
-    v.x+=0.042*fold;
-    float pitch=u_p.x*(1.17-0.39*u_complexity);
-    vec2 q=v/pitch+u_seed.xy+0.41*orbit(t);
-    vec2 tile=floor(q);
-    vec2 d=2.0*fract(q)-1.0;
-    float under=mod(tile.x+tile.y,2.0);
-    vec2 local=mix(d,d.yx,under);
-    float aa=opticalPixel()/pitch;
-    float visible=1.0-smoothstep(0.26,1.0,aa);
-    float gap=1.0-smoothstep(0.67-aa,0.98+aa,abs(local.x));
-    float twist=0.63+0.37*bell((local.x+0.28)*2.6);
-    float yarn=brush(vec2(local.x*2.41+tile.x+u_seed.x,local.y*0.28+tile.y));
-    float nap=0.71+0.23*cos(2.63*local.y)+0.19*yarn;
-    float motif=sin(13.41*v.x-2.81*v.y+u_seed.w)+0.76*cos(14.71*v.y+2.41*v.x);
-    float key=bell((v.x+0.47*cos(t+0.84*v.y))*3.18);
-    float dyeMix=0.36+0.34*u_p.z*motif+0.29*under*visible;
-    vec3 fibre=dye(gel(u_pal[1]),gel(u_pal[2]),dyeMix);
-    vec3 c=fibre*(0.082+0.12*key)*(1.0+0.33*fold);
-    c*=mix(0.81,0.27+1.24*gap*nap*twist,u_p.y*visible);
-    c+=gel(u_pal[3])*key*visible*0.081*bell(local.x*3.4)*gap;
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-/* ------------------------------------------------------------------ 86 */
-const WOODBLOCK_WAVES_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p/u_p.x+u_seed.xy;
-    float swell=sin(3.1*p.x+t)+0.32*sin(7.21*p.x-t);
-    q.y+=u_p.y*0.52*swell;
-    q.x+=0.43*cos(t+1.23*p.y);
-    vec3 ink=gel(u_pal[1]),ocean=gel(u_pal[2]),paper=gel(u_pal[3]);
-    vec3 c=ink*0.041;
-    float px=aa/u_p.x;
-    float n=3.0+floor(u_complexity*4.0);
-    for(int i=1;i>=-1;i--){
-      float row=floor(q.y)+float(i);
-      float x=q.x+mod(row,2.0)*0.91;
-      float h=hash12(vec2(floor(x*0.5),row));
-      vec2 d=vec2(mod(x,2.0)-1.0,q.y-row);
-      float r=length(d*vec2(1.0,0.67));
-      float visible=(1.0-smoothstep(1.0-px,1.0+px,r))*smoothstep(-0.26,0.0,d.y);
-      float ring=abs(fract(r*n+0.082*swell)-0.5)/n;
-      float cut=1.0-smoothstep(u_p.z*0.47-px,u_p.z*0.47+px,ring);
-      cut=mix(cut,u_p.z*n, smoothstep(0.09,0.69,px*n));
-      float rim=1.0-smoothstep(0.0,0.071+px,1.0-r);
-      vec3 pigment=mix(ink,ocean,0.32+0.59*h)*(0.024+0.138*r);
-      c=mix(c,pigment+paper*(0.086*cut+0.23*rim),visible);
-    }
-    float pulp=grainField(p,381.42)+brush(vec2(237.1*p.x,18.31*p.y));
-    return u_pal[0]+exposeLight(c*(0.89+0.22*pulp),fn);
-  }
-`;
-
-/* ------------------------------------------------------------------ 87 */
-/* ------------------------------------------------------------------ 88 */
-const HAMMERED_BRASS_SOURCE = INLAY + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float scale=(1.52+1.32*u_complexity)/u_p.x;
-    vec2 q=p*scale+u_seed.xw;
-    vec4 tile=tessera(q+0.09*brush(1.33*q),0.81);
-    float shoulder=smoothstep(0.0,0.114,tile.z);
-    float dent=0.73+0.36*tile.w;
-    float grain=grainField(p,318.0);
-    vec2 normal=tile.xy*dent*shoulder*u_p.y+0.023*grain;
-    float sweep=sin(t+1.67*p.y+u_seed.x);
-    float strip=p.x+0.57*sweep+0.21*p.y;
-    float lamp=bell(3.46*(strip-0.23*normal.x-0.41*normal.y));
-    float key=spot((normal+vec2(-0.14,0.21+0.19*cos(t+2.11*p.x)))*8.37);
-    float rim=bell((tile.z-0.046)*21.4);
-    vec3 copper=gel(u_pal[1]),gold=gel(u_pal[2]),light=gel(u_pal[3]);
-    vec3 c=copper*(0.038+0.043*(tile.w+normal.y));
-    c+=gold*(0.029*rim+0.174*lamp)*(1.0+0.18*grain);
-    c+=light*u_p.z*(0.67*key+0.124*lamp*shoulder);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
 
 /* ------------------------------------------------------------------ 90 */
 const CHIAROSCURO_SPOTS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
@@ -132,143 +50,9 @@ const CHIAROSCURO_SPOTS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
   }
 `;
 
-/* ------------------------------------------------------------------ 93 */
-const FROSTED_TERRAZZO_SOURCE = INLAY + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    float light=bell((p.y-0.54*p.x+0.52*cos(t+u_seed.x))*4.17);
-    float v=billow(p*vec2(4.11,6.29)+u_seed.xy);
-    vec3 stone=gel(u_pal[1]),quartz=gel(u_pal[2]),tip=gel(u_pal[3]);
-    vec3 c=stone*(0.043+0.079*light)*exp2(2.73*u_p.z*v);
-    float scale=(0.67+0.72*u_complexity)/u_p.x;
-    for(int i=0;i<3;i++){
-      float k=float(i);
-      float pitch=scale*(1.0+2.34*k);
-      vec2 q=turn(2.71*k)*(p+0.014*orbit(t+k))*pitch+u_seed.wz;
-      vec4 cell=tessera(q+0.051*v,0.84);
-      float aa=opticalPixel()*pitch*0.51;
-      float gap=0.087+0.27*cell.w+0.026*k;
-      float d=gap-cell.z;
-      float chip=1.0-smoothstep(-aa,aa,d);
-      float shine=bell((cell.x-0.2*cos(t+6.2*cell.w))*5.43);
-      vec3 mineral=mix(stone,quartz,cell.w)*(0.043+0.19*cell.w+0.16*light);
-      mineral+=tip*u_p.y*shine*light*0.33;
-      c*=1.0-0.39*bell(d/(0.031+aa));
-      c=mix(c,mineral,chip);
-      c+=tip*(0.039+0.081*shine)*bell(d/(0.019+aa))*0.031/(0.031+aa);
-    }
-    c*=1.0+0.18*grainField(p,366.0);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-/* ------------------------------------------------------------------ 94 */
-const HALFTONE_SWEEP_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 ink=gel(u_pal[1]),blue=gel(u_pal[2]),paper=gel(u_pal[3]);
-    float pitch=u_p.x*(1.23-0.63*u_complexity);
-    float aa=opticalPixel()/pitch;
-    vec3 c=ink*(0.018+0.051*bell((p.y-0.49*p.x+0.27*sin(t))*3.2));
-    for(int i=0;i<2;i++){
-      float k=float(i);
-      vec2 q=turn(0.31+0.65*k)*p/pitch+u_seed.yw+4.24*k;
-      vec2 cell=floor(q);
-      vec2 d=fract(q)-0.5;
-      vec2 v=cell*pitch;
-      float z=v.y+0.29*sin(v.x*3.21+t+1.72*k)+0.31*cos(1.89*v.x-t);
-      float inkLevel=0.51+0.47*cos(z*8.91*u_p.y+t);
-      float r=0.041+u_p.z*0.443*inkLevel;
-      float spotInk=1.0-smoothstep(r-aa*0.5,r+aa*0.5,length(d));
-      spotInk=mix(spotInk,PI*r*r,smoothstep(0.39,0.91,aa));
-      float key=bell(z*5.12);
-      c+=mix(blue,ink,k)*spotInk*(0.129+0.184*inkLevel);
-      c+=paper*spotInk*key*0.14;
-    }
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-/* ------------------------------------------------------------------ 96 */
-const TITANIUM_HORIZON_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float y=fn.y-u_p.y;
-    float bend=0.067*p.x*p.x+0.019*sin(2.9*p.x+t);
-    float h=y+bend;
-    float grain=brush(vec2(p.x*1.86,h*u_p.x)+u_seed.xy);
-    float polish=brush(vec2(p.x*4.3,h*(153.2+248.71*u_complexity))+u_seed.wz);
-    polish*=1.0-smoothstep(0.46,1.63,341.3*opticalPixel());
-    float light=bell((p.x+0.69*cos(t+u_seed.z)+0.43*h)*2.44);
-    float line=bell(h/(0.0021+opticalPixel()));
-    float bevel=exp(-abs(h)*17.2);
-    vec3 steel=gel(u_pal[1]),blue=gel(u_pal[2]),day=gel(u_pal[3]);
-    float sharp=smoothstep(-0.002,0.002,h);
-    vec3 c=steel*(0.036+0.047*light)+blue*bevel*(0.062+0.154*sharp);
-    c+=blue*bell((abs(h)-0.32)*9.71)*(0.046+0.073*light);
-    c+=steel*0.087*bell((h+0.18)*14.31);
-    c*=1.0+0.19*grain+0.24*polish+0.11*u_complexity*grain;
-    c+=day*(0.043*bevel+line*(0.074+0.69*light))*u_p.z;
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-/* ------------------------------------------------------------------ 98 */
-const MOSAIC_TESSERAE_SOURCE = INLAY + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    float scale=(0.74+0.58*u_complexity)/u_p.x;
-    vec2 q=turn(0.32)*(p*scale+0.27*orbit(t));
-    q.y+=0.76*sin(q.x*0.31+u_seed.w);
-    vec4 tile=tessera(q,0.57*u_p.y);
-    float aa=opticalPixel()*scale;
-    float seam=smoothstep(0.024-aa,0.047+aa,tile.z);
-    float key=bell((p.x+0.7*cos(t+0.19*tile.w))*2.9);
-    float shape=sin(6.1*p.x+2.4*p.y+u_seed.z)+0.94*cos(7.91*p.y+t);
-    float colourField=smoothstep(-0.51,0.61,shape+0.51*(tile.w-0.5));
-    float shine=bell((tile.x+0.41*tile.y+0.32*sin(t+6.2*tile.w))*6.34);
-    vec3 glaze=dye(gel(u_pal[1]),gel(u_pal[2]),0.74*colourField+0.26*tile.w);
-    vec3 c=glaze*(0.034+0.107*tile.w+0.041*key)*(0.14+0.86*seam);
-    c+=gel(u_pal[3])*u_p.z*(0.28*shine*key*seam+0.12*bell((tile.z-0.071)*19.1));
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-/* ------------------------------------------------------------------ 99 */
-const MARBLE_RELIEF_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  float quarry(vec2 q) {
-    float bank=brush(q*0.84+u_seed.xw)+0.17*brush(q*2.17+u_seed.zy);
-    return brush(q*1.71+1.09*bank+u_seed.zy)+0.61*bank+0.16*billow(q*3.12+bank);
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 q=turn(0.67)*p;
-    float sweep=sin(3.71*q.x+t);
-    q.y+=u_p.z*0.21*sweep;
-    q*=vec2(1.63,3.44);
-    float body=quarry(q);
-    float vein=abs(body-0.61);
-    vec2 gradient=vec2(quarry(q+vec2(0.008,0)),quarry(q+vec2(0,0.008)))-body;
-    vec3 n=normalize(vec3(gradient*u_p.x,0.108));
-    vec3 sun=normalize(vec3(cos(t+u_seed.x),sin(t+u_seed.x),0.57));
-    float key=max(0.0,dot(n,sun));
-    float glint=pow(key,11.0);
-    vec3 stone=gel(u_pal[1]),veins=gel(u_pal[2]),day=gel(u_pal[3]);
-    vec3 c=stone*(0.039+0.112*key+0.068*bell(body*2.44));
-    c+=veins*(0.17*exp(-vein*8.7)+0.51*bell(vein*27.64))*u_p.y;
-    c+=day*(0.43*glint+0.124*bell((body+0.54)*4.13))*key;
-    return u_pal[0]+exposeLight(c*(0.81+0.43*bell(q.y*1.79)),fn);
-  }
-`;
-
 /** IDs 85..100 are permanent; array position is never serialized. */
 export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     id: 85, slug: 'woven-tapestry', name: 'Woven Tapestry', family: 'material',
     version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -281,8 +65,8 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: WOVEN_TAPESTRY_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['tapestry', 'textile', 'woven', 'tactile'],
-  },
-  {
+  }, 'gobelin', 'textile'),
+  stillLife({
     id: 86, slug: 'woodblock-waves', name: 'Woodblock Waves', family: 'current',
     version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -295,7 +79,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: WOODBLOCK_WAVES_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['woodblock', 'printmaking', 'waves', 'water'],
-  },
+  }, 'mokuhanga', 'print'),
   stillLife({
     id: 87, slug: 'impasto-drift', name: 'Impasto Light', family: 'material',
     version: 2, composition: 'field', channels: ['E', 'W'],
@@ -310,7 +94,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     fragmentSource: IMPASTO, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['oil-paint', 'impasto', 'painterly', 'canvas', 'brush', 'texture'],
   }, 'daub', 'texture'),
-  {
+  stillLife({
     id: 88, slug: 'hammered-brass', name: 'Hammered Brass', family: 'material',
     version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -323,7 +107,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: HAMMERED_BRASS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['brass', 'metal', 'hammered', 'antique'],
-  },
+  }, 'planished', 'metalwork'),
   {
     id: 89, slug: 'gold-kintsugi', name: 'Gold Kintsugi', family: 'material',
     version: 2, composition: 'field', channels: ['E', 'O'],
@@ -381,7 +165,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     fragmentSource: PLEATED_SILK, lightSource: PIN_TUCKS, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['silk', 'satin', 'drape', 'soft', 'folds', 'pleats', 'damask'],
   }, 'damask', 'textile'),
-  {
+  stillLife({
     id: 93, slug: 'frosted-terrazzo', name: 'Frosted Terrazzo', family: 'pane',
     version: 2, composition: 'field', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
@@ -394,8 +178,8 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: FROSTED_TERRAZZO_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['terrazzo', 'stone', 'frosted', 'modern'],
-  },
-  {
+  }, 'seminato', 'pavement'),
+  stillLife({
     id: 94, slug: 'halftone-sweep', name: 'Halftone Praise Sweep', family: 'form',
     version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -408,7 +192,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: HALFTONE_SWEEP_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['halftone', 'print', 'praise', 'graphic'],
-  },
+  }, 'benediction', 'print'),
   {
     id: 95, slug: 'marbled-ink', name: 'Marbled Ink', family: 'haze',
     version: 3, composition: 'field', channels: ['E', 'W'],
@@ -423,7 +207,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     fragmentSource: EBRU, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['marbling', 'ink', 'ebru', 'printmaking'],
   },
-  {
+  stillLife({
     id: 96, slug: 'titanium-horizon', name: 'Titanium Horizon', family: 'material',
     version: 2, composition: 'horizon', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -436,7 +220,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: TITANIUM_HORIZON_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['titanium', 'metal', 'brushed', 'horizon'],
-  },
+  }, 'hairline', 'metal'),
   stillLife({
     id: 97, slug: 'theatre-velvet', name: 'Theatre Velvet', family: 'current',
     version: 2, composition: 'columns', channels: ['E', 'O'],
@@ -451,7 +235,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     fragmentSource: THEATRE, lightSource: GATHERS, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['velvet', 'curtain', 'theatre', 'luxury', 'tassels', 'stage', 'theater'],
   }, 'garnet', 'textile'),
-  {
+  stillLife({
     id: 98, slug: 'mosaic-tesserae', name: 'Mosaic Tesserae', family: 'pane',
     version: 2, composition: 'field', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
@@ -464,8 +248,8 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: MOSAIC_TESSERAE_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['mosaic', 'tesserae', 'byzantine', 'gold'],
-  },
-  {
+  }, 'smalti', 'glass'),
+  stillLife({
     id: 99, slug: 'marble-relief', name: 'Marble Relief', family: 'form',
     version: 2, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -478,7 +262,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     fragmentSource: MARBLE_RELIEF_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['marble', 'sculpture', 'relief', 'raking-light'],
-  },
+  }, 'cipollino', 'sculpture'),
   {
     id: 100, slug: 'editorial-duotone', name: 'Editorial Duotone', family: 'form',
     version: 3, composition: 'field', channels: ['O'],
