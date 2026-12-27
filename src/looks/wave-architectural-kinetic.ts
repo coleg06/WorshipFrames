@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { ARC_MOBILE } from './balance.js';
+import { BASIN } from './cymatic.js';
+import { RANGEFINDER } from './viewfinder.js';
 import { RELAY } from './relay.js';
 import { PORTAL } from './portal.js';
 import { HOUSE_AIR } from './house-lights.js';
@@ -49,38 +52,12 @@ function stage(
 export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freeze([
   stage(53, 'chevron-relay', 'Chevron Relay', 'form', 'columns', 127,
     'rake', 'Chevron rake', ['chevron', 'kinetic', 'stage'], RELAY, undefined, 3),
-  stage(54, 'processional-portal', 'Processional Portal', 'form', 'columns', 116,
-    'depth', 'Hall depth', ['perspective', 'colonnade', 'architecture'], PORTAL, HOUSE_AIR, 3),
+  stillLife(stage(54, 'processional-portal', 'Processional Portal', 'form', 'columns', 116,
+    'depth', 'Hall depth', ['perspective', 'colonnade', 'architecture', 'limestone', 'vault'], PORTAL, HOUSE_AIR, 3), 'romanesque', 'architecture'),
   stage(55, 'mercury-blades', 'Mercury Blades', 'material', 'columns', 116,
     'warp', 'Reflection bend', ['liquid', 'chrome', 'prism'], MERCURY, undefined, 3),
-  stage(56, 'cymatic-basin', 'Cymatic Basin', 'form', 'field', 47,
-    'resonance', 'Resonance', ['cymatics', 'resonance', 'rings'], STAGE_LIGHT + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn){
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      vec2 q=turn(0.14*sin(t+u_seed.x))*p*vec2(1.0,1.42);
-      q+=0.017*orbit(t+u_seed.y);
-      float freq=mix(23.0,74.0,u_complexity);
-      float span=mix(0.086,0.39,u_p.x);
-      vec2 n=vec2(0);
-      float r=0.0;
-      for(int i=0;i<5;i++){
-        float a=float(i)*TAU/5.0+u_seed.z;
-        vec2 ray=q-vec2(cos(a),sin(a))*span;
-        float d=sqrt(dot(ray,ray)+0.0025);
-        float phase=freq*d-t*(2.0+mod(float(i),2.0))+0.4*sin(t+a);
-        n+=ray*cos(phase)/d;
-        r+=sin(phase);
-      }
-      float l=dot(n,vec2(0.56,0.29));
-      float crest=bell(2.9*(r-1.21+0.5*cos(t)))*bell(0.9*l);
-      float top=bell((l-1.2)*3.3);
-      vec3 c=gel(u_pal[1])*(0.022+0.16*bell(l-0.85));
-      c+=gel(u_pal[2])*(0.14*top+0.31*crest);
-      c+=u_pal[3]*bell(4.1*(l-1.41))*bell(n.y*2.27+0.43);
-      return stagePrint(c*(0.38+0.62*exp(-dot(q,q)*2.82)),fn);
-    }
-  `),
+  stillLife(stage(56, 'cymatic-basin', 'Cymatic Basin', 'form', 'field', 47,
+    'resonance', 'Resonance', ['cymatics', 'resonance', 'rings', 'water', 'reflections'], BASIN), 'loft', 'water'),
   stage(57, 'hinged-paper', 'Hinged Paper', 'material', 'field', 31,
     'fold', 'Fold relief', ['origami', 'panels', 'folds'], STAGE_LIGHT + glsl`
     vec3 renderLook(vec2 uv,vec2 fn){
@@ -169,38 +146,8 @@ export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.
   `),
   stage(62, 'lenticular-gallery', 'Lenticular Gallery', 'pane', 'columns', 30,
     'lens', 'Lens curvature', ['optical', 'fluted', 'lens', 'prism', 'glass'], LENTICULAR, HALO_BOX, 3),
-  stage(63, 'rangefinder-halos', 'Rangefinder Halos', 'form', 'field', 41,
-    'aperture', 'Sweep aperture', ['radar', 'halos', 'pulse'], STAGE_LIGHT + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn){
-      float t=u_theta*u_osc;
-      vec2 p=framePoint(fn);
-      vec2 q=p-vec2(0.18*u_resolution.x/u_resolution.y,0.135)+0.043*orbit(t+u_seed.x);
-      float r=length(q);
-      vec2 axis=q/max(r,0.0001);
-      vec3 back=gel(u_pal[1]),rim=gel(u_pal[2]),hot=gel(u_pal[3]);
-      float cloud=billow(2.65*p+u_seed.zx+0.32*orbit(t));
-      vec3 c=back*(0.022+0.085*bell((r-0.31)*5.18))*exp2(2.76*cloud);
-      for(int i=0;i<9;i++){
-        float k=float(i);
-        float ring=0.087+0.061*k+0.006*k*cos(t+u_seed.w+0.78*k);
-        float d=r-ring;
-        float z=k/8.0;
-        float width=1.0-smoothstep(0.27+u_p.x*0.71,0.31+u_p.x*0.71,z);
-        vec2 a=turn(1.21*k+u_seed.y+t*(1.0+mod(k,2.0)))*axis;
-        float edge=smoothstep(-0.96+1.63*z,-0.71+1.64*z,a.x);
-        float trace=0.072+0.928*edge;
-        float notch=cos((atan(a.y,abs(a.x)+0.000001)+PI)*(38.0+4.0*k));
-        float ticks=smoothstep(0.23,0.68,notch)*stripLine(d+0.019,0.0031);
-        ticks*=smoothstep(0.016,0.068,r*TAU/(38.0+4.0*k));
-        float activeRing=smoothstep(k-1.0,k,2.11+5.92*u_complexity);
-        float wire=stripLine(d,0.0013+0.0023*width)+0.32*stripLine(d+0.009,0.00073);
-        float pin=spot((a-vec2(1,0))*ring*86.0);
-        c+=activeRing*(rim*(wire*trace+0.31*ticks+0.066*edge*bell(d*38.2))
-            +hot*(pin*bell(d*115.6)+0.26*width*wire));
-      }
-      return stagePrint(c,fn);
-    }
-  `),
+  stillLife(stage(63, 'rangefinder-halos', 'Rangefinder Halos', 'form', 'field', 41,
+    'aperture', 'Sweep aperture', ['radar', 'halos', 'pulse', 'iris', 'optics'], RANGEFINDER), 'retaining', 'instrument'),
   stage(64, 'crossfade-gantry', 'Crossfade Gantry', 'haze', 'horizon', 40,
     'tilt', 'Beam tilt', ['diagonal', 'wash', 'beams'], STAGE_LIGHT + glsl`
     vec3 renderLook(vec2 uv,vec2 fn) {
@@ -285,43 +232,8 @@ export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.
       return u_pal[0]+exposeLight(c*diffuseKey(fn)*(0.193+1.32*u_p.y),fn);
     }
   `, STUDIO_LIGHT),
-  stage(67, 'arc-mobile', 'Arc Mobile', 'form', 'field', 44,
-    'opening', 'Arc opening', ['bauhaus', 'arcs', 'mobile'], STAGE_LIGHT + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn){
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      vec3 ink=gel(u_pal[1]),glaze=gel(u_pal[2]),metal=gel(u_pal[3]);
-      float aa=opticalPixel();
-      float grain=0.156*grainField(p,348.0)+0.063*brush(83.7*p+u_seed.zw);
-      vec3 c=ink*(0.019+0.076*spot((p-vec2(0.57,0.62))*1.78));
-      for(int i=0;i<6;i++){
-        float k=float(i);
-        float h=hash12(vec2(k,u_seed.x));
-        float swing=0.17*sin(t+1.87*k+u_seed.z);
-        vec2 center=vec2(0.83*cos(2.75*k+0.31),0.41-0.143*k);
-        center.x*=min(1.0,0.57*u_resolution.x/u_resolution.y);
-        vec2 q=p-center;
-        q.x+=swing*(0.5-p.y);
-        float radius=0.079+h*0.191;
-        float wire=stripLine(q.x,0.0013)*smoothstep(0.0,0.062,q.y);
-        vec2 a=turn(3.63*k+swing*2.4)*q;
-        float d=length(q)-radius;
-        float bar=max(abs(d)-0.39*radius,a.y+radius*(1.4*u_p.x-0.68));
-        float dotDisc=length(q)-0.34*radius;
-        float shape=min(bar,dotDisc);
-        float mask=1.0-smoothstep(-aa,aa,shape);
-        float visible=smoothstep(k-1.0,k,1.37+3.67*u_complexity);
-        float light=bell((a.x/radius+0.091+0.94*sin(t+k))*1.87);
-        vec3 paint=mix(ink,glaze,h)*(0.12+0.18*light);
-        paint=mix(paint,metal*(0.143+0.29*light),1.0-smoothstep(-aa,aa,dotDisc));
-        c+=visible*metal*wire*0.29;
-        c*=1.0-0.63*visible*bell((shape+0.007)*29.91);
-        c=mix(c,paint,mask*visible);
-        c+=visible*metal*stripLine(shape,0.00174)*(0.082+0.253*light);
-      }
-      return stagePrint(c*(1.0+grain),fn);
-    }
-  `),
+  stillLife(stage(67, 'arc-mobile', 'Arc Mobile', 'form', 'field', 44,
+    'opening', 'Arc opening', ['bauhaus', 'arcs', 'mobile', 'brass', 'hanging', 'sculpture'], ARC_MOBILE), 'hairline', 'metal'),
   stage(68, 'vertical-cadence', 'Vertical Cadence', 'form', 'columns', 114,
     'throw', 'Fader travel', ['equalizer', 'vertical', 'kinetic'], RISERS, HOUSE_AIR, 3),
 ]);

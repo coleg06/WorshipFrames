@@ -79,7 +79,7 @@ try {
   assert.equal(findings.presetCount, 140);
   assert.equal(findings.presetChecks, 420);
   assert.equal(findings.framingChecks, 12);
-  assert.equal(findings.gradientContrast.length, 68);
+  assert.equal(findings.gradientContrast.length, 100);
   for (const sample of findings.gradientContrast) {
     assert.ok(sample.contrastRatio >= 4.5, 'Portrait gradient contrast ' + JSON.stringify(sample));
   }
@@ -92,7 +92,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 254);
+  assert.equal(findings.recolorChecks, 286);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1440);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -139,7 +139,7 @@ function opticsChecks() {
     }`,
   };
   const renderer = new WF.WorshipFramesRenderer(canvas, {
-    preserveDrawingBuffer: true, lookup: { ...WF.DEFAULT_LOOKUP, looks: [lamp, WF.getLookById(373)] },
+    preserveDrawingBuffer: true, lookup: { ...WF.DEFAULT_LOOKUP, looks: [lamp, WF.getLookById(6)] },
   });
   const gl = renderer.gl;
   const design = WF.createDefaultDesign(lamp);
@@ -212,7 +212,7 @@ function opticsChecks() {
     if (zone !== 'whole' && red(frame, 0, 74) < 232) throw new Error('Lost top margin in ' + zone);
   }
   // Rebuild all temporary textures, switch passes, and re-seek after a resize.
-  const glass = WF.createDefaultDesign(WF.getLookById(373));
+  const glass = WF.createDefaultDesign(WF.getLookById(6));
   glass.grade.lyricRoom = 150;
   const reference = draw(glass, 6);
   renderer.resize(1, 1);
@@ -354,6 +354,9 @@ async function browserChecks(native1080) {
     [121, [105]], [124, [458]], [128, [282]], [132, [70]], [140, [317]],
     [235, [317]], [241, [105]], [244, [317]], [300, [388]], [316, [105]],
     [319, [494]], [323, [0, 35, 282]], [328, [458]], [331, [105, 423]],
+    // Check a swing, a crossing, a pass of the lamp and its deck reflection.
+    [47, [109]], [179, [167]], [210, [139, 211]], [242, [99, 287]],
+    [246, [79, 317]], [248, [78, 466]], [255, [118, 358]], [284, [141, 319]], [334, [96, 359]],
   ]) {
     const look = WF.getLookById(id);
     for (const design of [WF.createDefaultDesign(look), { ...WF.createDefaultDesign(look), paletteId: 12 }]) {
@@ -521,12 +524,18 @@ async function browserChecks(native1080) {
 
   // A full gallery pass must release old GPU programs, including the
   // separate light field. Returning to that scene must give identical pixels.
-  const firstGlass = { design: WF.createDefaultDesign(WF.getLookById(373)), loopSeconds: 20, fps,
+  const reed = WF.getLookById(6);
+  if (!reed.lightSource) throw new Error('Expected two-pass glass for program eviction');
+  const firstGlass = { design: WF.createDefaultDesign(reed), loopSeconds: 20, fps,
     outputWidth: 1920, outputHeight: 1080 };
   renderer.setScene(firstGlass);
   renderer.render(94);
   const glassFrame = read();
-  const oldPasses = ['look:373', 'light:373'].map(key => renderer.programs.get(key).gl);
+  const oldPasses = ['look:', 'light:'].map(prefix => {
+    const pass = renderer.programs.get(prefix + reed.id);
+    if (!pass) throw new Error('Missing program for ' + prefix + reed.id);
+    return pass.gl;
+  });
   // Exercise the same renderer across edits. The seed must change visible
   // pixels and survive unsigned Frame Code encoding, seeking and restoration.
   findings.seedChecks = 0;
@@ -566,7 +575,7 @@ async function browserChecks(native1080) {
   findings.recolorChecks = 0;
   const materials = WF.LOOKS.filter(l => l.material);
   for (const id of new Set([
-    101,102,103,104,105,106,107,108,156,157,159,160,162,164,168,170,
+    11,101,102,103,104,105,106,107,108,156,157,159,160,162,164,168,170,
     121,122,123,124,125,127,128,129,130,131,132,133,137,140,171,175,
     193,220,257,263,265,301,302,303,304,305,306,307,308,309,310,311,312,321,325,326,333,
     ...WF.MOTION_STUDIES.map(l => l.id), ...materials.map(l => l.id),
@@ -884,7 +893,7 @@ async function browserChecks(native1080) {
   renderer.resize(32, 18);
   // Recovery must recreate the light pass, spread targets and lyric pyramid,
   // even if the caller changes its copy while the context is lost.
-  const glass = WF.createDefaultDesign(WF.getLookById(373));
+  const glass = WF.createDefaultDesign(WF.getLookById(6));
   glass.finishId = 6;
   glass.finishParams = WF.getFinishById(6).params.map(p => p.defaultQuant);
   glass.grade.lyricRoom = 173;
@@ -949,7 +958,7 @@ async function browserChecks(native1080) {
   // A 6:2 light and a dim blue fill must survive refraction, then exposure.
   // Clipping either intermediate to 1.0 would lose the red/green difference.
   const hdrLamp = {
-    ...WF.getLookById(373), id: 912, defaultFinishId: 0, defaultFinishParams: [],
+    ...WF.getLookById(6), id: 912, defaultFinishId: 0, defaultFinishParams: [],
     lightSource: 'vec3 renderLook(vec2 uv,vec2 fn){return wfPackRadiance(vec3(6,2,0.22));}',
     fragmentSource: 'vec3 renderLook(vec2 uv,vec2 fn){return wfUnpackRadiance(texture(u_lightField,fn).rgb)*0.25;}',
   };

@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
-// The winding controls continuous rotation, the torus drives camera travel.
-// Both are phase-locked to the output frame count.
+// These kinetic studies share a loop clock and keep their original
+// parameter order so existing designs stay editable.
 
+import { PENDULUM_ARCS } from './pendulum.js';
+import { ORBITAL_COMPASS } from './wayfinder.js';
+import { GYROSCOPE } from './armillary.js';
+import { HEX_GRID_PULSE } from './came.js';
+import { ISO_CUBE_CASCADE } from './diffuser.js';
+import { COUNTER_SPIN_WEDGES } from './intarsia.js';
+import { RADIAL_WAVE_SPOKES } from './corolla.js';
+import { HELIX_RING_LOOM } from './weft.js';
+import { HARMONIC_SPIRO_GRID } from './neon.js';
 import { CATHEDRAL_ASTROLABE } from './goldwork.js';
 import { GLASS_HALL } from './glass-hall.js';
 import { HOUSE_AIR } from './house-lights.js';
-import { FILIGREE } from './metalwork.js';
-import { LIGHT_RESPONSE, RADIANCE } from './radiance.js';
 import { RIGGING } from './rigging.js';
 import { stillLife } from './still-life.js';
 import { CONCENTRIC_ARC_ARRAY } from './turntable.js';
@@ -16,49 +23,6 @@ import { TESSELLATED_PRISM } from './lead-crystal.js';
 import { RIBBON_INTERLACE } from './brocade.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
-
-// ---------------------------------------------------------------------------
-// 172 · Helix Ring Loom
-// ---------------------------------------------------------------------------
-
-const HELIX_RING_LOOM_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn),m=reach()*orbit(u_theta*max(u_wind,u_osc));
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=turn(-0.243+0.042*cos(t+u_seed.y))*(p+0.046*m);
-    float n=floor(u_p.x+0.5);
-    float stepY=0.94/n;
-    vec3 c=litSilk(p,0.69);
-    vec3 copper=gel(u_pal[1]),blue=gel(u_pal[2]),gold=gel(u_pal[3]);
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      if(k>=n)break;
-      float base=(k+0.5-0.5*n)*stepY;
-      float phase=PI*q.x/u_p.z+0.72*k+t+u_seed.x;
-      float y=q.y-base-0.122*sin(3.16*q.x-t+1.87*k);
-      float radius=stepY*0.346+0.031;
-      float twist=sin(phase);
-      float width=u_p.y*(0.64+0.39*abs(twist));
-      float wireSpacing=mix(9.0,24.0,u_complexity);
-      float join=abs(fract(q.x*wireSpacing/u_p.z)-0.5)*u_p.z/wireSpacing;
-      float ladder=wire(join,0.00086,aa)*smoothstep(0.0,0.029,radius*abs(twist)-abs(y));
-      c+=mix(copper,blue,0.41+0.39*twist)*ladder*0.236;
-      for(int j=0;j<2;j++){
-        float z=float(j)*2.0-1.0;
-        float d=y-z*radius*twist;
-        float front=0.51+0.46*z*cos(phase);
-        float glint=bell((cos(phase)*z-0.62)*5.6);
-        float pulse=0.22+0.88*front;
-        vec3 metal=mix(copper,blue,float(j));
-        float line=wire(d,width,aa);
-        c+=metal*exp(-abs(d)*41.2)*pulse*0.13;
-        c=mix(c,metal*pulse*0.28,line);
-        c+=gold*(0.16+0.64*glint)*wire(d+width*0.57,0.00156,aa)*u_p.w;
-      }
-    }
-    return exposeLight(c,fn);
-  }
-`;
 
 // ---------------------------------------------------------------------------
 // 173 · Stage Truss Grid
@@ -176,324 +140,6 @@ const STAGE_TRUSS_GRID_SOURCE = RIGGING + glsl`
   }
 `;
 
-// ---------------------------------------------------------------------------
-
-// 174 · Orbital Compass
-// ---------------------------------------------------------------------------
-
-const ORBITAL_COMPASS_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p-vec2(0.146*u_resolution.x/u_resolution.y,0.034)+0.043*reach()*orbit(u_theta*max(u_wind,u_osc));
-    q=turn(0.17*sin(t+u_seed.x))*q;
-    float r=length(q);
-    float angle=atan(q.y,q.x+0.00001);
-    float size=0.449*fitWidth();
-    float n=floor(u_p.x+0.5);
-    vec3 c=litSilk(p,1.16);
-    vec3 bronze=gel(u_pal[1]),gilt=gel(u_pal[2]),key=gel(u_pal[3]);
-    float glow=0.5+0.49*sin(angle+t+u_seed.w);
-    for(int i=0;i<6;i++){
-      float k=float(i);
-      if(k>=n)break;
-      float h=k/(n-1.0);
-      float radius=mix(0.197,1.0,h)*size;
-      float d=r-radius;
-      float width=u_p.y*(0.41+0.43*h);
-      float spin=angle+0.31*sin(t+2.64*k);
-      float mark=smoothstep(0.021,0.127,cos(spin*4.0));
-      float w=wire(d,width,aa)+0.28*wire(d-0.014,width*0.3,aa);
-      c+=mix(bronze,gilt,h)*(0.084*bell(d*39.1)+w*(0.18+0.43*mark));
-      c+=key*mark*glow*wire(d+0.47*width,0.00141,aa)*0.53;
-    }
-    float count=12.0+12.0*floor(u_complexity*5.0);
-    float ticks=abs(sin(0.5*angle*count))*2.0*r/count;
-    float pin=wire(ticks,0.0014,aa)*wire(r-size*0.91,0.011,aa);
-    vec2 crossLine=abs(q);
-    float hair=wire(min(crossLine.x,crossLine.y),0.0011,aa);
-    c+=gilt*(pin*u_p.w+0.46*hair*u_p.z);
-    vec2 needle=turn(0.66+0.29*sin(t)+u_seed.y)*q;
-    float section=abs(needle.x)+abs(needle.y)*0.104-size*0.097;
-    float arrow=1.0-smoothstep(-aa,aa,section);
-    c=mix(c,mix(bronze,gilt,step(0.0,needle.x))*(0.38+0.24*glow),arrow);
-    c+=key*wire(section,0.0016,aa)*0.46;
-    c+=key*starburst(q,0.096,0.16)*u_p.z;
-    return exposeLight(c,fn);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 175 · Tessellated Prism
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// 176 · Radial Wave Spokes
-// ---------------------------------------------------------------------------
-
-const RADIAL_WAVE_SPOKES_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn),m=reach()*orbit(u_theta*max(u_wind,u_osc));
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p-vec2(-0.143*u_resolution.x/u_resolution.y,-0.091)+0.027*m;
-    float r=length(q);
-    float count=floor(u_p.x+0.5);
-    float a=atan(q.y,q.x+0.00001)+0.21*sin(t+u_seed.x);
-    float spin=a+u_p.z*sin(t+8.34*r)+0.12*sin(3.0*a+5.4*r-t);
-    float n=TAU/count;
-    float id=floor(spin/n+0.5);
-    float local=spin-n*id;
-    float x=r*local;
-    float lengthSpoke=0.48+0.107*sin(5.0*id*n+t)+0.117*sin(3.0*id*n-t);
-    float h=r-lengthSpoke;
-    float width=u_p.y*(0.66+1.81*r);
-    float start=smoothstep(0.084,0.19,r);
-    float strip=wire(x,width,aa)*start*(1.0-smoothstep(-aa,aa,h));
-    float light=bell((h+0.091+0.108*sin(t+2.0*a))*7.77);
-    float tip=spot(vec2(x,h)/(0.007+aa))*u_p.w;
-    vec3 aTint=gel(u_pal[1]),bTint=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=litSilk(p,0.69);
-    vec3 spoke=mix(aTint,bTint,0.49+0.48*cos(4.0*id*n+u_seed.z));
-    c+=spoke*(0.036+0.12*light)*bell(x*29.4)*start;
-    c+=spoke*strip*(0.091+0.29*light);
-    c+=key*(0.53*tip+0.51*strip*light*bell((x+0.46*width)/(aa+0.0013)));
-    return exposeLight(c,fn);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 177 · Counter-Spin Wedges
-// ---------------------------------------------------------------------------
-
-const COUNTER_SPIN_WEDGES_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p-vec2(0.211*u_resolution.x/u_resolution.y,0.056)+reach()*orbit(u_theta*max(u_wind,u_osc))*0.031;
-    float r=length(q);
-    float a=atan(q.y,q.x+0.00001)+u_seed.y;
-    float n=floor(u_p.x+0.5);
-    float count=5.0+floor(11.0*u_complexity);
-    float layer=floor((r-0.112)/u_p.y);
-    float unit=TAU/(count+2.0*max(layer,0.0));
-    float signA=mod(layer,2.0)*2.0-1.0;
-    float phase=a+signA*t+0.93*layer;
-    float local=fract(phase/unit);
-    float k=floor(phase/unit);
-    float height=fract((r-0.112)/u_p.y);
-    float dx=(min(local,1.0-local)-0.041)*unit*r;
-    float dy=(min(height,1.0-height)-0.052)*u_p.y;
-    float d=min(dx,dy);
-    float valid=step(0.0,layer)*(1.0-step(n,layer));
-    float activeTile=valid*smoothstep(-aa,aa,d);
-    float edge=wire(d,u_p.z*0.57,aa)*valid;
-    float h=0.49+0.48*sin(k*unit*2.0+layer);
-    float shine=bell((sin(a*2.0+0.71*layer)-0.39*cos(t))*3.21);
-    vec3 c=litSilk(p,0.87);
-    vec3 rim=mix(gel(u_pal[1]),gel(u_pal[2]),h);
-    c=mix(c,rim*(0.027+0.196*height*height+0.126*shine),activeTile);
-    c+=rim*(0.21+0.22*local)*edge;
-    c+=gel(u_pal[3])*u_p.w*(0.49*shine*edge+0.037*shine*activeTile);
-    return exposeLight(c,fn);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 178 · Iso Cube Cascade
-// ---------------------------------------------------------------------------
-
-const ISO_CUBE_CASCADE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),size=u_p.x;
-    vec2 q=(p+0.027*reach()*orbit(u_theta*max(u_wind,u_osc)))/size;
-    // Project each diamond top and two vertical sides in painter's order.
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),rim=gel(u_pal[3]);
-    vec3 c=a*(0.016+0.039*bell(p.y*2.83))+b*0.092*spot((p-vec2(-0.64,0.52))*2.41);
-    float col=q.x+u_seed.x;
-    float row=q.y/0.5+u_seed.y;
-    float aa=0.64*opticalPixel()/size;
-    for(int i=3;i>=-1;i--){
-      float k=floor(row)+float(i);
-      float u=col+0.5*mod(k,2.0);
-      float x=fract(u)-0.5;
-      float id=floor(u);
-      float h=hash12(vec2(id,k+u_seed.w));
-      float rise=0.18+0.14*u_complexity+0.22*sin(t+0.63*k+0.74*id)+0.12*cos(t*2.0+TAU*h);
-      float y=0.5*(row-k)-rise;
-      float upper=y+abs(x)*0.5-0.242;
-      float lower=abs(x)*0.5-y-0.578;
-      float d=max(max(upper,lower),abs(x)-0.467);
-      float split=y-abs(x)*0.5+0.242;
-      float visible=smoothstep(0.53,0.67,h+u_p.z*0.48);
-      float shape=(1.0-smoothstep(-aa,aa,d))*visible;
-      float edge=1.0-smoothstep(0.0,aa+u_p.y/size,min(abs(d),abs(split)));
-      float key=bell((p.x+0.43*cos(t+0.91*p.y))*3.27);
-      vec3 face=mix(a,b,h)*(0.041+0.14*step(0.0,x));
-      vec3 lid=mix(a,b,0.37+0.46*h)*(0.181+0.27*key);
-      vec3 block=mix(face,lid,smoothstep(-aa,aa,split));
-      c=mix(c,block+rim*edge*u_p.w*(0.121+0.38*key),shape);
-    }
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 179 · Pendulum Arcs
-// ---------------------------------------------------------------------------
-
-const PENDULUM_ARCS_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn),m=reach()*orbit(u_theta*max(u_wind,u_osc));
-    float t=TAU*drift(),aa=opticalPixel();
-    float count=floor(u_p.x+0.5);
-    vec3 brass=gel(u_pal[1]),bronze=gel(u_pal[2]),tip=gel(u_pal[3]);
-    vec3 c=litSilk(p,0.76);
-    for(int i=0;i<14;i++){
-      float k=float(i);
-      if(k>=count)break;
-      float z=k/(count-1.0);
-      float phase=t+0.062*u_seed.y+4.22*z;
-      float swing=0.29*cos(phase)+0.061*m.x;
-      float arm=0.63+0.31*z;
-      vec2 anchor=vec2((z-0.5)*1.37,0.612+0.124*z);
-      vec2 q=turn(swing)*(p-anchor);
-      float r=length(q);
-      float angle=atan(q.x,-q.y+0.00001);
-      float lane=wire(q.x,0.0011,aa)*(1.0-smoothstep(arm,arm+aa,-q.y));
-      float trail=wire(r-arm,0.5*u_p.y,aa)*bell(angle*6.72);
-      vec2 d=q+vec2(0,arm);
-      float size=0.024+0.081*u_p.y+0.013*z;
-      float edge=length(d)-size;
-      float ball=1.0-smoothstep(-aa,aa,edge);
-      vec3 metal=mix(brass,bronze,z);
-      float spec=spot((d/size+vec2(0.34,-0.46))*4.21);
-      float shade=bell((d.y/size-0.21)*2.87);
-      c+=metal*(0.074*bell(edge*27.18)+0.31*u_p.z*trail+0.52*u_p.w*lane);
-      c=mix(c,metal*(0.071+0.46*shade)+tip*spec,ball);
-      c+=tip*wire(edge,0.00133,aa)*0.34;
-    }
-    return exposeLight(c,fn);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 180 · Hex Grid Pulse
-// ---------------------------------------------------------------------------
-
-const HEX_GRID_PULSE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    float scale=u_p.x*(0.86-0.34*u_complexity);
-    vec2 q=turn(-0.263)*(p+0.043*orbit(u_theta*max(u_wind,u_osc))*reach())/scale;
-    vec2 size=vec2(1.0,1.73205);
-    vec2 first=mod(q,size)-0.5*size;
-    vec2 second=mod(q+size*0.5,size)-0.5*size;
-    vec2 cell=dot(first,first)<dot(second,second)?first:second;
-    vec2 site=q-cell;
-    vec2 d=abs(cell);
-    float r=max(d.x,dot(d,vec2(0.5,0.8660254)));
-    float margin=(0.5-r)*scale;
-    float h=hash12(floor(site*4.0+0.17)+u_seed.xy);
-    float wave=sin(length(site*scale-vec2(-0.41,0.29))*8.33-t*2.0+u_seed.x);
-    float pulse=bell((wave-0.63+0.61*h)/(0.124+0.51*u_p.z));
-    float edge=bell((margin-u_p.y*1.31)/(u_p.y+aa));
-    float core=spot(cell*6.71);
-    vec3 dyeA=gel(u_pal[1]),dyeB=gel(u_pal[2]),light=gel(u_pal[3]);
-    vec3 face=mix(dyeA,dyeB,h);
-    vec3 c=face*(0.019+0.094*pulse)*(0.68+0.42*cell.y);
-    c*=smoothstep(0.0,0.004+aa,margin);
-    c+=face*edge*(0.051+0.37*pulse)+face*pulse*exp(-margin*53.21)*0.087;
-    c+=light*(0.45*core*u_p.w+0.116*edge)*pulse;
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 181 · Gyroscope Rings
-// ---------------------------------------------------------------------------
-
-const GYROSCOPE_RINGS_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p-vec2(-0.211*u_resolution.x/u_resolution.y,0.021)-0.033*reach()*orbit(u_theta*max(u_wind,u_osc));
-    float n=floor(u_p.x+0.5);
-    vec3 c=litSilk(p,0.74);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),hot=gel(u_pal[3]);
-    float highlights=0.0;
-    // Perspective ellipses, with brighter returning arcs and opposite pins.
-    for(int i=0;i<6;i++){
-      float k=float(i);
-      if(k>=n)break;
-      float z=k/(n-1.0);
-      float radius=(0.187+0.243*z)*fitWidth();
-      float axis=t+1.62*k+u_seed.z;
-      float tilt=0.47+0.31*cos(t+1.87*k);
-      vec2 r=turn(0.39*k+0.47*sin(axis)+u_seed.y)*q;
-      vec2 e=vec2(r.x,r.y/tilt);
-      float d=(length(e)-radius)*mix(tilt,1.0,abs(e.x)/max(length(e),0.0001));
-      float width=u_p.y*(0.72+0.54*z);
-      float front=smoothstep(-0.187,0.163,e.y);
-      float key=bell((r.x-0.22*sin(t+k))*8.81);
-      float rim=wire(d,width,aa);
-      vec2 pin=vec2(abs(r.x)-radius,r.y);
-      float pivot=spot(pin*81.7)*u_p.w;
-      // Keep the travelling bead circular in the screen plane, even
-      // when a ring turns edge on. Its glow follows the Beads control.
-      float flare=length(r-radius*vec2(cos(axis),tilt*sin(axis)));
-      float size=0.006+0.009*u_p.z;
-      float bead=bell(flare/(size+aa))*size/(size+aa)*u_p.z;
-      highlights+=bead;
-      vec3 metal=mix(a,b,z);
-      c+=metal*(0.11*exp(-abs(d)*47.13)+0.21*u_p.z*bell(flare*15.61));
-      c=mix(c,metal*(0.071+0.3*front+0.13*key),rim);
-      c+=hot*(wire(d+0.37*width,0.00161,aa)*(0.21+0.47*key)+pivot+bead);
-    }
-    c+=hot*starburst(q,0.241,0.37)*0.361;
-    return exposeLight(c,fn)+hot*highlights*0.67;
-  }
-`;
-
-// ---------------------------------------------------------------------------
-// 182 · Ribbon Interlace
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// 184 · Harmonic Spiro Grid
-// ---------------------------------------------------------------------------
-
-const HARMONIC_SPIRO_GRID_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn),m=reach()*orbit(u_theta*max(u_wind,u_osc));
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p-vec2(0.082*u_resolution.x/u_resolution.y,0.036)+0.036*m;
-    float r=length(q);
-    float angle=atan(q.y,q.x+0.00001)+u_seed.w;
-    float lobes=floor(u_p.z+0.5);
-    float n=floor(u_p.x+0.5);
-    vec3 c=litSilk(p,0.62);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),key=gel(u_pal[3]);
-    for(int i=0;i<15;i++){
-      float k=float(i);
-      float group=floor(k/5.0);
-      if(group>=n)break;
-      float phase=angle*lobes+t*(mod(group,2.0)*2.0-1.0)+2.14*group+0.083*k;
-      float size=(0.23+0.023*mod(k,5.0)+0.059*group)*fitWidth();
-      float wave=0.117+0.39*u_p.w;
-      float rim=size*(1.0+wave*cos(phase));
-      float d=(r-rim)/sqrt(1.0+wave*wave*lobes*lobes*sin(phase)*sin(phase));
-      float width=u_p.y*0.44;
-      float light=0.46+0.43*cos(angle*3.0-t+1.77*k);
-      float line=wire(d,width,aa);
-      vec3 metal=mix(a,b,0.52+0.45*sin(2.46*group+0.16*k));
-      c+=metal*(0.029*exp(-abs(d)*44.1)+line*(0.15+0.36*light));
-      c+=key*glow(metal,0.69*line*light*light);
-    }
-    return exposeLight(c,fn);
-  }
-`;
 
 // ---------------------------------------------------------------------------
 // Manifests
@@ -531,7 +177,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     fragmentSource: CONCENTRIC_ARC_ARRAY,
     tags: ['geometry', 'arc', 'architectural', 'bold', 'multicolor', 'kinetic', 'ultrawide'],
   },
-  {
+  stillLife({
     ...MOTION,
     id: 172,
     slug: 'helix-ring-loom',
@@ -545,9 +191,9 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('pitch', 'Ring pitch', 0.2, 0.5, 0.36, false),
       param('spark', 'Spark', 0, 1, 0.7, false),
     ],
-    fragmentSource: HELIX_RING_LOOM_SOURCE,
-    tags: ['geometry', 'rings', 'interlace', 'bold', 'multicolor', 'kinetic', 'ultrawide'],
-  },
+    fragmentSource: HELIX_RING_LOOM,
+    tags: ['geometry', 'rings', 'interlace', 'bold', 'multicolor', 'kinetic', 'ultrawide', 'jacquard', 'woven'],
+  }, 'damask', 'textile'),
   stillLife({
     ...MOTION,
     id: 173, lightSource: HOUSE_AIR,
@@ -565,7 +211,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     fragmentSource: STAGE_TRUSS_GRID_SOURCE,
     tags: ['geometry', 'architectural', 'truss', 'perspective', 'stage', 'multicolor', 'kinetic'],
   }, 'flytower', 'concert'),
-  {
+  stillLife({
     ...MOTION,
     id: 174,
     slug: 'orbital-compass',
@@ -579,9 +225,9 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('crosshair', 'Crosshair', 0, 1, 0.7, false),
       param('markers', 'Markers', 0, 1, 0.7, false),
     ],
-    fragmentSource: ORBITAL_COMPASS_SOURCE,
-    tags: ['geometry', 'precision', 'dial', 'compass', 'multicolor', 'kinetic', 'bold'],
-  },
+    fragmentSource: ORBITAL_COMPASS,
+    tags: ['geometry', 'precision', 'dial', 'compass', 'multicolor', 'kinetic', 'bold', 'navigation', 'brass'],
+  }, 'gimbal', 'instrument'),
   {
     ...MOTION,
     version: 3,
@@ -600,7 +246,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     fragmentSource: TESSELLATED_PRISM,
     tags: ['geometry', 'lattice', 'prism', 'triangles', 'bold', 'multicolor', 'kinetic'],
   },
-  {
+  stillLife({
     ...MOTION,
     id: 176,
     slug: 'radial-wave-spokes',
@@ -614,10 +260,10 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('sway', 'Sway', 0.04, 0.30, 0.12, false),
       param('tips', 'Tip spark', 0, 1, 0.7, false),
     ],
-    fragmentSource: RADIAL_WAVE_SPOKES_SOURCE,
-    tags: ['geometry', 'radial', 'burst', 'harmonic', 'bold', 'multicolor', 'kinetic'],
-  },
-  {
+    fragmentSource: RADIAL_WAVE_SPOKES,
+    tags: ['geometry', 'radial', 'burst', 'harmonic', 'bold', 'multicolor', 'kinetic', 'chandelier', 'lamps'],
+  }, 'loft', 'installation'),
+  stillLife({
     ...MOTION,
     id: 177,
     slug: 'counter-spin-wedges',
@@ -631,10 +277,10 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('lineWidth', 'Line width', 0.003, 0.009, 0.0045, false),
       param('glint', 'Glint', 0, 1, 0.7, false),
     ],
-    fragmentSource: COUNTER_SPIN_WEDGES_SOURCE,
-    tags: ['geometry', 'wedges', 'rotation', 'bold', 'multicolor', 'kinetic'],
-  },
-  {
+    fragmentSource: COUNTER_SPIN_WEDGES,
+    tags: ['geometry', 'wedges', 'rotation', 'bold', 'multicolor', 'kinetic', 'marquetry', 'gold'],
+  }, 'quartersawn', 'wood'),
+  stillLife({
     ...MOTION,
     id: 178,
     slug: 'iso-cube-cascade',
@@ -648,10 +294,10 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('density', 'Density', 0, 1, 0.55, false),
       param('apex', 'Apex glow', 0, 1, 0.7, false),
     ],
-    fragmentSource: ISO_CUBE_CASCADE_SOURCE,
-    tags: ['geometry', 'isometric', 'cubes', 'wireframe', 'parallax', 'multicolor', 'kinetic'],
-  },
-  {
+    fragmentSource: ISO_CUBE_CASCADE,
+    tags: ['geometry', 'isometric', 'cubes', 'parallax', 'multicolor', 'kinetic', 'acoustic', 'blocks'],
+  }, 'quartersawn', 'wood'),
+  stillLife({
     ...MOTION,
     id: 179,
     slug: 'pendulum-arcs',
@@ -665,10 +311,10 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('trail', 'Trail', 0, 1, 0.6, false),
       param('thread', 'Thread', 0, 1, 0.6, false),
     ],
-    fragmentSource: PENDULUM_ARCS_SOURCE,
-    tags: ['geometry', 'pendulum', 'harmonic', 'arcs', 'bold', 'multicolor', 'kinetic', 'ultrawide'],
-  },
-  {
+    fragmentSource: PENDULUM_ARCS,
+    tags: ['geometry', 'pendulum', 'harmonic', 'arcs', 'bold', 'multicolor', 'kinetic', 'ultrawide', 'brass', 'reflection'],
+  }, 'loft', 'installation'),
+  stillLife({
     ...MOTION,
     id: 180,
     slug: 'hex-grid-pulse',
@@ -682,10 +328,10 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('pulseWidth', 'Pulse width', 0, 1, 0.45, false),
       param('core', 'Core glow', 0, 1, 0.7, false),
     ],
-    fragmentSource: HEX_GRID_PULSE_SOURCE,
-    tags: ['geometry', 'hexagon', 'honeycomb', 'pulse', 'obsidian', 'multicolor', 'kinetic'],
-  },
-  {
+    fragmentSource: HEX_GRID_PULSE,
+    tags: ['geometry', 'hexagon', 'honeycomb', 'pulse', 'obsidian', 'multicolor', 'kinetic', 'kiln', 'amethyst'],
+  }, 'pressed', 'glass'),
+  stillLife({
     ...MOTION,
     id: 181,
     slug: 'gyroscope-rings',
@@ -699,9 +345,9 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('beads', 'Beads', 0, 1, 0.7, false),
       param('pivots', 'Pivots', 0, 1, 0.6, false),
     ],
-    fragmentSource: GYROSCOPE_RINGS_SOURCE,
-    tags: ['geometry', 'gyroscope', 'rings', '3d', 'orbit', 'multicolor', 'kinetic', 'bold'],
-  },
+    fragmentSource: GYROSCOPE,
+    tags: ['geometry', 'gyroscope', 'rings', '3d', 'orbit', 'multicolor', 'kinetic', 'bold', 'steel', 'armillary'],
+  }, 'loft', 'instrument'),
   stillLife({
     ...MOTION,
     id: 182,
@@ -719,7 +365,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     fragmentSource: RIBBON_INTERLACE,
     tags: ['geometry', 'ribbons', 'braid', 'interlace', 'bold', 'multicolor', 'kinetic', 'ultrawide'],
   }, 'damask', 'textile'),
-  {
+  stillLife({
     ...MOTION,
     id: 183, version: 3,
     slug: 'prism-corridor',
@@ -734,9 +380,9 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('pulse', 'Pulse', 0, 1, 0.8, false),
     ],
     fragmentSource: GLASS_HALL, lightSource: HOUSE_AIR,
-    tags: ['geometry', 'tunnel', 'perspective', 'octagon', 'architectural', 'multicolor', 'kinetic'],
-  },
-  {
+    tags: ['geometry', 'tunnel', 'perspective', 'octagon', 'architectural', 'multicolor', 'kinetic', 'glass', 'metal'],
+  }, 'hairline', 'architecture'),
+  stillLife({
     ...MOTION,
     id: 184,
     slug: 'harmonic-spiro-grid',
@@ -750,9 +396,9 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
       param('lobes', 'Lobes', 3, 7, 4, false, { integer: true }),
       param('loopDepth', 'Loop depth', 0, 1, 0.5, false),
     ],
-    fragmentSource: HARMONIC_SPIRO_GRID_SOURCE,
-    tags: ['geometry', 'spirograph', 'hypotrochoid', 'harmonic', 'bold', 'multicolor', 'kinetic'],
-  },
+    fragmentSource: HARMONIC_SPIRO_GRID,
+    tags: ['geometry', 'spirograph', 'hypotrochoid', 'harmonic', 'bold', 'multicolor', 'kinetic', 'neon', 'light-art'],
+  }, 'intonaco', 'installation'),
   stillLife({
     ...MOTION,
     id: 185,

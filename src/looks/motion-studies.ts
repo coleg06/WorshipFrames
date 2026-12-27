@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
-import { STUDIO_LIGHT, SPECTRAL_FOLD } from './glass.js';
+import { SPECTRAL_FOLD } from './stage-optics.js';
 import { FILAMENT_TIDE, INK_FIELD, PIGMENT } from './tides.js';
 import { PAPER_SHORES, PRINTED_DAWN } from './paper.js';
 import { INTERSTELLAR, DUST_FIELD } from './dustlane.js';
@@ -47,19 +47,19 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ],
     lightSource: INK_FIELD, fragmentSource: PIGMENT,
   },
-  {
+  stillLife({
     ...motion, id: 373, slug: 'spectral-fold', name: 'Spectral Fold',
     defaultFinishId: 7, defaultFinishParams: Object.freeze([48, 45, 128]),
     family: 'pane', composition: 'field', defaultPaletteId: 124,
-    tags: ['prism', 'crystal', 'refraction', 'glass', 'modern'],
+    tags: ['prism', 'crystal', 'refraction', 'glass', 'modern', 'optical', 'dichroic'],
     params: [
       param('angle', 'Cut angle', -1.4, 1.4, 0.53, true),
       param('bevel', 'Bevel', 0.004, 0.084, 0.032, true),
       param('refraction', 'Refraction', 0.1, 1.4, 0.83, false),
       param('split', 'Dispersion', 0, 1, 0.36, false),
     ],
-    lightSource: STUDIO_LIGHT, fragmentSource: SPECTRAL_FOLD,
-  },
+    fragmentSource: SPECTRAL_FOLD,
+  }, 'causticfield', 'glass'),
   {
     ...motion, id: 374, slug: 'gilded-shores', name: 'Gilded Shores',
     family: 'material', composition: 'field', defaultPaletteId: 116,
@@ -98,7 +98,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ...DAYBREAK,
   }, 'cascades', 'landscape'),
   {
-    ...motion, id: 377, slug: 'footlight-mist', name: 'Footlight Mist',
+    ...motion, version: 2, id: 377, slug: 'footlight-mist', name: 'Footlight Mist',
     defaultFinishId: 6, defaultFinishParams: Object.freeze([64, 81, 72]),
     family: 'haze', composition: 'horizon', defaultPaletteId: 114,
     tags: ['stage', 'lights', 'beams', 'haze', 'reflection', 'concert'],
@@ -111,7 +111,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     lightSource: AUDITORIUM, fragmentSource: FOOTLIGHTS,
   },
   {
-    ...motion, id: 378, slug: 'signal-rain', name: 'Signal Rain',
+    ...motion, version: 2, id: 378, slug: 'signal-rain', name: 'Signal Rain',
     defaultFinishId: 3, defaultFinishParams: Object.freeze([103, 121]),
     family: 'pane', composition: 'columns', defaultPaletteId: 63,
     tags: ['stage', 'led', 'lights', 'digital', 'neon', 'youth'],
@@ -124,7 +124,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     fragmentSource: SIGNAL_RAIN,
   },
   {
-    ...motion, id: 379, slug: 'orbital-choir', name: 'Orbital Choir',
+    ...motion, version: 2, id: 379, slug: 'orbital-choir', name: 'Orbital Choir',
     defaultFinishId: 6, defaultFinishParams: Object.freeze([82, 88, 114]),
     family: 'form', composition: 'field', defaultPaletteId: 114,
     tags: ['concert', 'rings', 'stage', 'lights', 'halo', 'youth'],
@@ -185,10 +185,10 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: ORBITAL_DAWN,
   }, 'pelagic', 'celestial'),
-  {
+  stillLife({
     ...motion, id: 384, slug: 'paper-sunrise', name: 'Paper Sunrise',
     family: 'material', composition: 'horizon', defaultPaletteId: 115,
-    tags: ['sunrise', 'paper', 'print', 'mountains', 'teaching', 'easter'],
+    tags: ['sunrise', 'paper', 'print', 'mountains', 'teaching', 'easter', 'cut paper', 'copper', 'handmade'],
     params: [
       param('sun', 'Sun position', -0.36, 0.36, 0.23, true),
       param('disc', 'Sun radius', 0.094, 0.37, 0.206, true),
@@ -196,11 +196,11 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('grain', 'Paper grain', 0.01, 2.43, 1.17, false),
     ],
     fragmentSource: PRINTED_DAWN,
-  },
-  {
+  }, 'kozo', 'paper'),
+  stillLife({
     ...motion, id: 385, slug: 'silk-canopy', name: 'Silk Canopy',
     family: 'current', composition: 'field', defaultPaletteId: 121,
-    tags: ['fabric', 'satin', 'flow', 'folds', 'velvet', 'abstract'],
+    tags: ['fabric', 'satin', 'flow', 'folds', 'velvet', 'abstract', 'silk', 'weave'],
     params: [
       param('tilt', 'Inclination', -1.31, 1.32, -0.45, true),
       param('depth', 'Drape', 0.014, 0.42, 0.178, true),
@@ -208,11 +208,11 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('selvedge', 'Edge light', 0.024, 1.47, 0.57, false),
     ],
     fragmentSource: SILK_CANOPY,
-  },
-  {
+  }, 'charmeuse', 'textile'),
+  stillLife({
     ...motion, id: 386, slug: 'light-vault', name: 'Light Vault',
     family: 'form', composition: 'field', defaultPaletteId: 128,
-    tags: ['stage', 'laser', 'concert', 'tunnel', 'neon', 'youth'],
+    tags: ['stage', 'laser', 'concert', 'tunnel', 'neon', 'youth', 'brushed', 'arch', 'titanium'],
     params: [
       param('zoom', 'Opening', 0.58, 1.68, 1.02, true),
       param('twist', 'Twist', -2.69, 2.68, 1.13, true),
@@ -220,5 +220,5 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('power', 'Output', 0.14, 1.44, 0.89, false),
     ],
     fragmentSource: LIGHT_VAULT,
-  },
+  }, 'hairline', 'metal'),
 ] satisfies LookManifest[]);

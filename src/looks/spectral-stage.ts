@@ -4,30 +4,6 @@ import { LENS } from './lens.js';
 import { LIGHT_RESPONSE } from './radiance.js';
 import { glsl } from './shared.js';
 
-export const FRESNEL = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=p-vec2(u_p.z,0.071)+0.091*orbit(t+u_seed.x);
-    q.y*=1.21;
-    float r=length(q);
-    vec2 normal=q/max(0.0001,r);
-    float pitch=u_p.x*(1.16-0.38*u_complexity);
-    float u=fract(r/pitch)-0.5;
-    vec2 bend=normal*(0.44*u+0.093*sin(8.2*r-t));
-    vec2 ray=p+bend;
-    vec3 c=splitRay(ray,normal*0.019);
-    float bevel=bell((abs(u)-0.424)/u_p.w);
-    float glint=bell((normal.y+0.47*cos(t+1.28*r))/u_p.y);
-    float ridge=0.5+0.43*sin(6.15*u);
-    c*=0.21+0.34*ridge+0.33*glint;
-    c+=gel(u_pal[1])*(0.018+0.044*ridge);
-    c+=gel(u_pal[2])*bevel*(0.041+0.28*glint);
-    c+=gel(u_pal[3])*bell((u-0.384)*37.13)*glint*0.17;
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 export const REFRACT_ARCH = GLASS + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -95,29 +71,6 @@ const STRAND = LENS + LIGHT_RESPONSE + glsl`
   }
 `;
 
-export const SPIRAL_BEAMS = STRAND + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 v=turn(0.36+0.091*cos(t+u_seed.y))*p;
-    float phase=v.x*u_p.x+t+u_seed.z;
-    float rise=u_p.y*sin(phase);
-    float z=cos(phase);
-    float y=v.y-0.053*cos(3.71*p.x-t);
-    vec3 c=velvet(p,fn,1.21,0.71);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]);
-    float pitch=0.086-0.061*u_complexity;
-    float x=fract(v.x/pitch)-0.5;
-    float valid=smoothstep(0.009,0.033,abs(rise)-abs(y));
-    float bridge=traceWire(x*pitch,0.00144)*valid;
-    c+=mix(a,b,0.51+0.43*z)*bridge*0.34*u_p.w;
-    c+=fibre(a,y-rise,u_p.z*(0.71+0.29*z),0.51+0.44*z);
-    c+=fibre(b,y+rise,u_p.z*(0.71-0.29*z),0.51-0.44*z);
-    c+=stars(p+0.067*orbit(t),19.31,8.63,t,0.18+0.41*u_complexity,0.67,u_pal[3]);
-    return exposeLight(c,fn);
-  }
-`;
-
 export const SONIC_RIBBON = STRAND + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -139,28 +92,6 @@ export const SONIC_RIBBON = STRAND + glsl`
       float thread=traceWire(d,0.00168*u_p.w);
       c+=tint*(0.019*bell(d*38.42)+0.31*thread);
       c+=gel(u_pal[3])*shine*thread*(0.043+0.09*z);
-    }
-    return exposeLight(c,fn);
-  }
-`;
-
-export const RIBBON_SLING = STRAND + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=p+0.063*orbit(t+u_seed.x);
-    vec3 c=velvet(p,fn,1.26,0.93);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]);
-    for(int i=0;i<8;i++){
-      float k=float(i),z=k/7.0;
-      vec2 v=turn(-0.41+0.17*cos(t)+z*0.86)*q;
-      vec2 d=v/vec2(u_p.x,u_p.y);
-      float angle=atan(d.y,d.x+0.00001);
-      float wave=sin(2.0*angle+t+2.91*z);
-      float path=(length(d)-0.79-u_p.z*0.42*wave)*u_p.y;
-      float shine=0.51+0.46*cos(3.0*angle-t+4.62*z);
-      float gate=smoothstep(k-1.0,k,2.41+4.71*u_complexity);
-      c+=gate*fibre(mix(a,b,z),path,u_p.w*(0.43+0.28*wave),shine)*0.67;
     }
     return exposeLight(c,fn);
   }
@@ -243,38 +174,6 @@ export const KNOT_WORK = STRAND + glsl`
       c+=key*traceWire(edge,0.00177)*(0.13+0.77*light)*u_p.w;
     }
     c+=stars(p+0.051*orbit(t),18.3,4.63,t,0.21+0.54*u_complexity,0.71,key);
-    return exposeLight(c,fn);
-  }
-`;
-
-export const GOLDEN_SPIRALS = STRAND + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=p-vec2(-0.164*u_resolution.x/u_resolution.y,0.034)+0.054*orbit(t+u_seed.x);
-    float r=max(0.0001,length(q));
-    float a=atan(q.y,q.x+0.00001);
-    float growth=log(1.618034)*2.0/PI*u_p.y;
-    float winding=log(r/u_p.x)/growth;
-    vec3 c=velvet(p,fn,1.19,0.83);
-    vec3 blue=gel(u_pal[1]),gold=gel(u_pal[2]),spark=gel(u_pal[3]);
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      float theta=winding-a+0.297*u_seed.w+t+1.257*k;
-      float angle=TAU*(fract(0.5+theta/TAU)-0.5);
-      float distanceToArc=r*angle*growth;
-      float light=bell((sin(a+1.7*k-t)-0.55)*3.17);
-      float visible=smoothstep(k-1.0,k,1.51+2.53*u_complexity);
-      float size=0.71*u_p.z+0.19*r*u_p.z;
-      vec3 ink=mix(blue,gold,k*0.25);
-      float gate=smoothstep(0.019,0.091,r)*(1.0-smoothstep(0.54,1.42,r/u_p.x));
-      float stationAngle=TAU*(fract(a*4.0/TAU)-0.5)/4.0;
-      vec2 pin=vec2(r*stationAngle,distanceToArc);
-      c+=gate*visible*(1.27*fibre(ink,distanceToArc,size,light)
-         +spark*0.41*spot(pin/u_p.w));
-    }
-    c+=stars(p+0.037*orbit(t),24.71,3.68,t,0.53,0.71,spark);
-    c+=spark*starburst(q,0.18,-0.13)*0.38;
     return exposeLight(c,fn);
   }
 `;

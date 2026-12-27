@@ -3,8 +3,9 @@
 
 import {
   AURORA_BRAID, BEAM_MATRIX, BIAS_CUT, CORNERS, LED_RAILS,
-  SATELLITES, SHOT_SILK,
+  SHOT_SILK,
 } from './milestone-studies.js';
+import { SATELLITES } from './star-crystal.js';
 import { TRANSEPT, SOUTH_GLASS } from './transept.js';
 import { MOSAIC_DIADEM, SOLDER_SKY } from './diadem.js';
 import { ALTAR_LINEN, THREAD_LIGHT } from './altar-linen.js';
@@ -52,11 +53,11 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
       ['bias','Ribbon bias',0.09,0.44,0.25], ['fold','Satin fold',0.04,0.23,0.14],
       ['width','Ribbon breadth',0.035,0.13,0.083], ['selvedge','Edge catchlight',0.25,1.45,0.90],
     ], { fragmentSource: BIAS_CUT }),
-  stage(284, 'kinetic-orb-constellation', 'The Choir of Satellites', 'form', 'field', 63,
-    ['modern','kinetic'], [
+  stillLife(stage(284, 'kinetic-orb-constellation', 'The Choir of Satellites', 'form', 'field', 63,
+    ['modern','kinetic','constellation','opals'], [
       ['orbit','Orbital reach',0.54,0.94,0.76], ['radius','Sphere radius',0.033,0.099,0.067],
       ['wire','Filament light',0.05,0.48,0.22], ['incline','Orbital tilt',0.16,0.64,0.43],
-    ], { fragmentSource: SATELLITES }),
+    ], { fragmentSource: SATELLITES }), 'orion', 'glass'),
   stage(285, 'stage-led-horizon', 'Rails for the Refrain', 'form', 'horizon', 71,
     ['stage','youth','modern'], [
       ['rail','Rail separation',0.44,0.87,0.66], ['pitch','Bar pitch',7,19,12],

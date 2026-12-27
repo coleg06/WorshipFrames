@@ -17,6 +17,21 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.18.0 and light on moving surfaces
+
+This release revises 39 Looks and nine Sunday presets. It brings 26
+rebuilt Looks back into the curated collection. All 360 Looks keep
+their IDs, controls and defaults. Saved Frame Codes and preset designs
+still select the same settings.
+
+Fresnel Lens Rings traces the light passing through the glass and the
+reflection of the lantern room. The satin in Orbital Ribbon Sling follows
+each bend of the hoop. In Prism Mist Corridor the light, the mounting
+channel and its reflection meet on the same stage floor.
+
+Fifteen new, locally bundled AI-assisted materials bring the total to
+204 materials shared by 232 Looks. The engine renders motion in WebGL.
+
 ## Version 0.17.0 and glass, paper and cloth
 
 This release revises 34 Looks and 20 presets. All 360 Looks keep their IDs,
@@ -258,7 +273,7 @@ and export of textured designs.
 
 `LOOKS`, `PALETTES`, and `FINISHES` contain 360 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 282 Looks selected for the Studio.
+categories. `CURATED_LOOKS` contains the 308 Looks selected for the Studio.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.

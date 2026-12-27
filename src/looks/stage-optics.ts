@@ -6,7 +6,7 @@ import { SPECTRAL_LIGHT } from './spectral-light.js';
 // A virtual room seen through the plate, and again at the reflected
 // angle. Decompose its blue and amber light so both lobes take their
 // colour from the palette, including a custom or monochrome grade.
-export const GLASS_FINS = SPECTRAL_LIGHT + glsl`
+export const CAUSTIC_ROOM = SPECTRAL_LIGHT + glsl`
   vec3 lightField(vec2 at,float blur,vec3 blue,vec3 amber,vec3 white){
     vec2 res=vec2(textureSize(u_material,0));
     vec2 uv=vec2(0.5)+at*vec2(res.y/res.x,-1.0);
@@ -19,6 +19,9 @@ export const GLASS_FINS = SPECTRAL_LIGHT + glsl`
     float clear=min(sensor.r,sensor.g);
     return (blue*cold+amber*warm+white*clear)*exp(-9.1*over);
   }
+`;
+
+export const GLASS_FINS = CAUSTIC_ROOM + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float t=lightPhase(),travel=boundedTravel(1.117,1.039);
     vec2 m=lampOrbit(0.11+u_seed.x,t,travel);
@@ -210,5 +213,146 @@ export const CUT_CRYSTAL = SPECTRAL_LIGHT + glsl`
     float zone=length((fn-0.5)*vec2(1.33,1.971));
     float veil=0.293+0.971*smoothstep(0.17,0.879,zone);
     return negativeLight(c*power*veil,glint*veil,fn);
+  }
+`;
+
+// Two groups of crystal prisms, each with a clipped end and a deep cut
+// tapering to a finer arris. The second reflection travels inside the
+// crystal, behind the foreground face. The softbox stays in world space.
+export const SPECTRAL_FOLD = CAUSTIC_ROOM + glsl`
+  float polish(float d,float width,float blur) {
+    float gain=inversesqrt(width*width+blur*blur);
+    return width*gain*bell(d*gain);
+  }
+  // The defocused source is a cone of light. A single coarse mip
+  // level can leave a visible grid in an otherwise smooth highlight.
+  vec3 softRoom(vec2 p,vec3 a,vec3 b,vec3 w){
+    vec2 extent=vec2(0.0179,0.0137);
+    vec3 c=0.37*lightField(p,0.011,a,b,w);
+    c+=0.1575*lightField(p+extent,0.011,a,b,w);
+    c+=0.1575*lightField(p-extent,0.011,a,b,w);
+    vec2 q=vec2(extent.y,-extent.x);
+    c+=0.1575*lightField(p+q,0.011,a,b,w);
+    c+=0.1575*lightField(p-q,0.011,a,b,w);
+    return c;
+  }
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float t=lightPhase(),travel=boundedTravel(1.121,1.073);
+    vec2 m=lampOrbit(0.391*u_seed.x,t,travel);
+    vec2 b=lampOrbit(0.197*u_seed.y+1.917,-t,travel);
+    float px=opticalPixel();
+    float aspect=u_resolution.x/u_resolution.y;
+    float tall=1.0-smoothstep(0.611,1.63,aspect);
+    vec2 p=framePoint(fn);
+    float scale=1.0-0.239*tall;
+    vec2 frame=p/scale;
+    vec2 q=gelPoint(fn)/scale;
+    vec2 room=0.683*sqrt(wfDensity())*q+vec2(0.173*m.x+0.09*b.y,0.121*m.y);
+    vec3 lake=dispersed(u_pal[1],-0.23),claret=dispersed(u_pal[2],0.17);
+    vec3 violet=dispersed(lake,0.71),coral=dispersed(claret,-0.517);
+    vec3 white=lampColour();
+    vec3 c=softRoom(room,lake,claret,white)*0.311;
+    float wing=smoothstep(0.047,0.483,length((fn-0.5)*vec2(0.971,1.371)));
+    float roomFill=0.031+0.953*wing*wing;
+    float driftAngle=0.179*b.y;
+    vec3 shine=vec3(0.0);
+    for(int i=0;i<5;i++) {
+      float k=float(i),side=i%2==0?1.0:-1.0;
+      vec2 rand=hash22(vec2(u_seed.z,k+0.31));
+      float swing=swingAt(1.713*k+0.17*u_seed.z,t,travel);
+      float theta=u_p.x-0.197+side*(0.37+0.213*k)+0.219*(rand.x-0.5)+0.127*swing;
+      vec2 axis=side*vec2(cos(theta),sin(theta));
+      vec2 across=vec2(-axis.y,axis.x);
+      vec2 loc=frame-vec2(0.357*side*max(0.0,aspect-1.917),0.031*m.y+0.139*tall*side);
+      float base=dot(loc,axis);
+      float v=dot(loc,across);
+      float shift=0.173+0.087*k+0.157*(rand.y-0.5)+0.061*swing;
+      float x=base-shift;
+      float y=0.327+0.071*k-side*v+0.19*base;
+      // The mitre turns on a radius larger than the cut. A parabolic
+      // join has a linear gradient, so the normal rotates continuously
+      // even where the viewer sees both reflecting edges head on.
+      float width=(0.0079+0.91*u_p.y)*scale*(0.931+0.317*rand.x+0.117*k);
+      float radius=0.037+1.51*width/scale;
+      float blend=clamp(0.5+0.5*(y-x)/radius,0.0,1.0);
+      float d=(mix(y,x,blend)-radius*blend*(1.0-blend))*scale;
+      vec2 grade=mix(0.19*axis-side*across,axis,blend);
+      vec2 normal=normalize(grade);
+      float turning=4.0*blend*(1.0-blend);
+      float spreadAngle=0.643*px*turning/(radius*scale*dot(grade,grade));
+      float blur=0.00041+0.00171*abs(k-3.071)+0.00071*abs(v-0.413);
+      float aa=sqrt(px*px+blur*blur);
+      float face=smoothstep(-aa,aa,d);
+      float bevel=1.0-smoothstep(width-aa,width+aa,d);
+      float fraction=clamp(d/width,0.0,1.0);
+      vec3 tint=mix(lake,claret,0.49-0.471*side);
+      float index=0.371+0.197*swing+0.17*rand.y;
+      vec2 slope=axis*(0.29*sin(theta-driftAngle)+0.039*base)+across*(0.11*b.x-0.091*v);
+      vec2 path=room+u_p.z*slope;
+      vec2 edge=path-u_p.z*normal*(index+0.119*(fraction-0.5));
+      // A wide face has one normal, regardless of which of its two
+      // edges happens to be closer. Only the bevel follows the mitre.
+      vec2 mirror=room-axis*(0.173*m.y+0.619*dot(room,axis)-0.151*swing);
+      float separation=(0.021+0.213*index)*u_p.w;
+      vec2 gap=normal*separation;
+      float focus=0.0011+blur*0.97;
+      float edgeFocus=focus+min(0.017,0.173*spreadAngle*index);
+      vec3 through=lightField(path,focus,claret,lake,white);
+      vec3 inside=lightField(edge,edgeFocus,lake,claret,white);
+      vec3 bounced=lightField(mirror+axis*separation,focus+0.0017,violet,coral,white);
+      vec3 returned=lightField(edge+gap,edgeFocus,coral,violet,white);
+      vec3 opposite=lightField(edge-gap,edgeFocus,lake,claret,white);
+      // Move short and long wavelengths in opposing directions with
+      // respect to the local cut. At zero dispersion all land together.
+      vec3 spectrum=inside+0.481*u_p.w*(returned+opposite-2.0*inside);
+      spectrum=max(vec3(0.0),spectrum+0.417*u_p.w*(lake-claret)*(returned-opposite));
+      float key=0.47+0.47*sin(2.11*v+0.271*k+1.71*swing+0.91*b.x);
+      float flare=polish(v-0.39*m.x+0.31*swing,0.171,aa);
+      float light=0.091+0.931*key+0.79*flare;
+      float fillet=0.00061+0.097*width;
+      float stroke=polish(d-0.139*width,fillet,aa)+0.89*polish(d-0.907*width,fillet,aa);
+      float line=polish(d-0.079*width,0.029*width,aa);
+      float second=polish(d-0.473*width,0.039*width,aa);
+      float glimmer=polish(v+0.471*side-0.197*b.y+0.091*base,0.13,aa);
+      float glass=polish(d+0.371*width,0.213*width,aa);
+      float ghost=polish(d-(1.39+0.17*swing)*width,0.071*width,aa);
+      float beam=polish(d-width*(0.253+0.271*index),0.119*width,aa);
+      float dark=polish(d-0.739*width,0.183*width,aa);
+      float flank=polish(d-width*2.31,0.79*width,aa);
+      float drag=0.5+0.5*sin(2.37*normal.x-0.91*normal.y+1.71*b.y+2.73*index);
+      vec3 rim=mix(tint,mix(violet,coral,drag),0.317+0.591*u_p.w);
+      vec3 clear=through*(0.391+0.291*key)+bounced*(0.113+0.39*index)+tint*(0.021+0.049*key);
+      vec3 plate=clear*(0.717+0.641*flank);
+      float offset=0.117*index+0.17*fraction;
+      float arc=0.23*sin(1.31*v+0.79*b.x+side+0.713*k);
+      float slit=polish(d-width*offset-arc,0.013+0.091*index,aa);
+      float broad=polish(d-width*2.73+arc,0.217,aa);
+      float projection=glimmer+0.71*flare+0.317*key;
+      float trace=d-(1.073+0.39*index)*width;
+      float band=0.0013+0.119*width;
+      float spread=u_p.w*(0.317*width+0.0071);
+      vec3 pencil=polish(trace-spread,band,aa)*coral+polish(trace+spread,band,aa)*violet;
+      float pivot=0.53*side-0.57*m.x+0.317*swing;
+      float reflector=polish(v-pivot-0.31*d,0.273,aa);
+      vec3 refracted=0.51*pencil+0.49*polish(trace,band,aa)*white;
+      plate+=tint*projection*(0.061*broad+0.117*slit);
+      plate*=1.0-0.53*polish(d-1.231*width,0.331*width,aa);
+      vec3 cut=(spectrum*2.117+bounced*0.871+rim*(0.071+0.319*beam))*(1.0-0.747*dark);
+      vec3 echo=light*rim*(0.11*flank+0.291*glass+0.19*ghost);
+      c*=1.0-0.49*polish(d+0.31*width,width*0.931,aa);
+      c=mix(c,mix(plate,cut,bevel)*roomFill,face*(0.681+0.271*bevel));
+      c+=echo*roomFill;
+      shine*=1.0-0.57*face;
+      float sparkle=0.027+0.31*glimmer+0.319*flare+0.073*key;
+      shine+=roomFill*light*(white*stroke*sparkle+rim*(0.297*beam+0.297*ghost));
+      shine+=bevel*face*roomFill*(spectrum*0.613+0.39*rim)*flare;
+      shine+=roomFill*projection*(0.237+3.171*glimmer)*(second*rim+white*line);
+      shine+=roomFill*refracted*(0.057+1.373*reflector);
+      shine+=roomFill*mix(tint,white,0.79)*band*polish(v+0.13*m.y,0.113,aa)*14.7*beam;
+    }
+    vec3 light=negativeLight(c,shine,fn)+glintExposure(shine,fn)*wing*0.31;
+    float central=1.0-smoothstep(0.19,0.441,abs(fn.x-0.5));
+    float level=luma709(light)/((0.179-0.053*central)+0.641*smoothstep(0.233,0.431,abs(fn.y-0.5)));
+    return light*inversesqrt(1.0+level*level);
   }
 `;

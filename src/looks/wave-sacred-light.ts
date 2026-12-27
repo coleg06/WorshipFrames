@@ -23,7 +23,7 @@ import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { ORBITAL_AIR } from './orbital-optics.js';
 import { ECLIPSE } from './totality.js';
 import { JUNIPER_TRACKS, JUNIPER_AIR } from './outcrop.js';
-import { STARS } from './cosmos.js';
+import { HALO_RINGS } from './corona.js';
 import { LIGHT_RESPONSE } from './radiance.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
@@ -123,41 +123,6 @@ const ROSE_WINDOW_SOURCE = sacredSource(38, glsl`
     return wf38_grade(col, fragNorm, 0.0);
   }
 `);
-
-// 47 - Halo Rings.
-const HALO_RINGS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn),m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    float t=TAU*drift(),aa=0.67*opticalPixel();
-    vec2 q=turn(0.16*sin(t+u_seed.x))*(p-vec2(0.0,0.067)+0.034*m);
-    vec3 blue=gel(u_pal[1]),violet=gel(u_pal[2]),white=gel(u_pal[3]);
-    float fog=stream(p*vec2(3.22,5.36)+u_seed.xy,vec2(0.91,0.25),drift()+0.22);
-    vec3 c=u_pal[0]+blue*0.012*exp2(2.86*fog),shine=vec3(0);
-    for(int i=0;i<6;i++){
-      float k=float(i);
-      float scale=0.16+0.11*k;
-      float squash=u_p.y*(0.91+0.14*sin(t+1.26*k));
-      vec2 v=q-vec2(0.034*cos(t+0.52*k),0.059*k-0.176);
-      vec2 e=v/vec2(scale,scale*squash);
-      // Correct ellipse distance along the projected normal. This keeps
-      // the rim thickness constant on the tight curves at either end.
-      float r=max(0.0001,length(e));
-      float d=(r-1.0)*scale*r/max(r,length(e/vec2(1,squash)));
-      float facing=clamp(0.5+0.5*dot(e/r,orbit(t+1.81*k)+vec2(0,1)),0.0,1.0);
-      float flare=pow(facing,5.0);
-      float glint=flare*flare*flare;
-      float width=0.00162*u_p.z;
-      float edge=bell(d/(width+aa))*width/(width+aa);
-      vec3 lamp=mix(blue,violet,k*0.2);
-      c+=lamp*(0.18+0.82*flare)*u_p.x*(edge+0.27*exp(-abs(d)*48.4));
-      c+=white*0.27*exp(-abs(d)*121.1)*flare*u_p.x;
-      shine+=mix(lamp,white,0.38+0.47*flare)*(0.083+1.93*glint)*edge*u_p.x;
-    }
-    c+=stars(p+0.036*m,15.91,1.38,t,u_complexity*0.61,0.36,white);
-    float spread=smoothstep(0.53,1.61,u_resolution.x/u_resolution.y);
-    return 0.72*exposeLight(c,fn)+shine*(0.56+0.44*spread);
-  }
-`;
 
 // 52 - Diamond Shimmer. A faceted crystal wall catching slow glints.
 const DIAMOND_SHIMMER_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
@@ -327,7 +292,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     ...KIRK, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['aurora', 'night', 'skyline', 'wonder', 'church', 'snow'],
   }, 'kirk', 'landscape'),
-  {
+  stillLife({
     id: 47, slug: 'halo-rings', name: 'Halo Rings', family: 'form',
     version: 2, composition: 'field', channels: ['E', 'W'],
     nativeRate: 0.03, nativeWinding: 1, nativeOsc: 0,
@@ -338,9 +303,9 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
       param('tilt', 'Ring tilt', 0.2, 1.0, 0.38, true),
       param('ringWidth', 'Ring width', 0.5, 2.0, 1.0, false),
     ],
-    fragmentSource: HALO_RINGS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['halo', 'glory', 'geometric', 'easter'],
-  },
+    fragmentSource: HALO_RINGS, provenance: BEAM_SHADER_PROVENANCE,
+    tags: ['halo', 'glory', 'geometric', 'easter', 'pendant', 'brass'],
+  }, 'loft', 'lighting'),
   stillLife({
     id: 48, slug: 'lancet-shadows', name: 'Lancet Shadows', family: 'form',
     version: 2, composition: 'columns', channels: ['E', 'O'],

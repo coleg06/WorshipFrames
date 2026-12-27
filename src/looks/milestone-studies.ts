@@ -66,47 +66,6 @@ export const BIAS_CUT = RADIANCE + LIGHT_RESPONSE + glsl`
   }
 `;
 
-export const SATELLITES = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=turn(-0.431+0.113*cos(t+u_seed.x))*p;
-    float aa=opticalPixel();
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=velvet(p,fn,1.04,0.71);
-    c+=stars(p+0.019*orbit(t),26.8,9.1,t,0.43+0.51*u_complexity,0.52,key);
-    vec2 previous=vec2(0);
-    float count=6.0+floor(u_complexity*9.0);
-    for(int i=0;i<16;i++){
-      float k=float(i);
-      if(k>count)break;
-      float angle=t+u_seed.z+TAU*k/count;
-      float depth=0.51+0.47*sin(angle);
-      vec2 center=vec2(u_p.x*0.89*cos(angle),0.74*u_p.w*sin(angle)+0.063*cos(3.0*angle-t));
-      vec2 delta=q-center;
-      if(i>0){
-        vec2 segment=previous-center;
-        float along=clamp(dot(delta,segment)/max(0.0001,dot(segment,segment)),0.0,1.0);
-        float d=length(delta-along*segment);
-        c+=b*bell(d/(aa+0.00161))*u_p.z*smoothstep(0.0,0.27,1.0-along);
-      }
-      previous=center;
-      float radius=u_p.y*(0.53+0.68*depth);
-      vec2 v=delta/radius;
-      float dist=length(delta)-radius;
-      vec3 normal=vec3(v,sqrt(max(0.0,1.0-dot(v,v))));
-      float reflected=pow(1.0-normal.z,3.0);
-      float shade=max(0.0,dot(normal,vec3(-0.48,0.74,0.46)));
-      float spec=spot((v-vec2(-0.37,0.51))*5.73);
-      vec3 marble=mix(a,b,depth)*(0.021+0.37*shade*shade+0.49*reflected);
-      c+=b*0.081*exp(-abs(dist)*31.7);
-      c=mix(c,marble+key*spec,1.0-smoothstep(-aa,aa,dist));
-      c+=key*bell(dist/(0.00141+aa))*(0.071+0.24*shade);
-    }
-    return exposeLight(c,fn);
-  }
-`;
-
 export const LED_RAILS = RADIANCE + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);

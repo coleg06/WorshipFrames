@@ -3,13 +3,15 @@
 
 import {
   BROADCAST_SILK, CINEMATIC_HALOS, FLARE_HORIZON,
-  LASER_GRID, PRISM_GRID, PULSE_ARCS, SCULPTED_WAVES,
+  SCULPTED_WAVES,
 } from './stage-light.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { DIAMOND_TUNNEL } from './channels.js';
+import { LASER_GRID } from './laser-stage.js';
+import { PULSE_ARCS } from './pulse-track.js';
+import { PRISM_GRID } from './loupe-grid.js';
 import { HAZE_BEAMS } from './tour.js';
 import { HOUSE_AIR } from './house-lights.js';
-import { STUDIO_LIGHT } from './glass.js';
 import { stillLife } from './still-life.js';
 import { LINEN_FOLD } from './linen.js';
 import { VESPER_AIR, AFTER_VESPERS } from './campbank-light.js';
@@ -58,20 +60,20 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stage(205, 'velvet-flare-horizon', 'Velvet Flare Horizon', 'haze', 'horizon', 42,
     ['Horizon height', 'Flare length', 'Ember lift', 'Afterglow'], ['ember', 'cinema', 'horizon'], { source: FLARE_HORIZON }, 1),
 
-  stage(206, 'laser-ribbon-grid', 'Laser Ribbon Grid', 'form', 'horizon', 58,
-    ['Vanishing point', 'Grid pitch', 'Pulse length', 'Laser width'], ['youth', 'perspective', 'laser'], { source: LASER_GRID }, 2),
+  stillLife(stage(206, 'laser-ribbon-grid', 'Laser Ribbon Grid', 'form', 'horizon', 58,
+    ['Vanishing point', 'Grid pitch', 'Pulse length', 'Laser width'], ['youth', 'perspective', 'laser', 'club'], { source: LASER_GRID, lightSource: HOUSE_AIR }, 2), 'backline', 'stage'),
 
   stage(207, 'neon-equalizer-wave', 'Neon Equalizer Wave', 'current', 'field', 48,
     ['Wave height', 'Harmonics', 'Trace width', 'Echo spread'], ['youth', 'frequency', 'praise'], { source: EQUALIZER, lightSource: HOUSE_AIR }, 2, 3),
 
-  stage(208, 'kinetic-diamond-tunnel', 'Kinetic Diamond Tunnel', 'form', 'field', 114,
-    ['Tunnel scale', 'Twist', 'Bevel width', 'Depth fade'], ['youth', 'tunnel', 'diamond'], { source: DIAMOND_TUNNEL, lightSource: HOUSE_AIR }, 2, 3),
+  stillLife(stage(208, 'kinetic-diamond-tunnel', 'Kinetic Diamond Tunnel', 'form', 'field', 114,
+    ['Tunnel scale', 'Twist', 'Bevel width', 'Depth fade'], ['youth', 'tunnel', 'diamond', 'titanium'], { source: DIAMOND_TUNNEL, lightSource: HOUSE_AIR }, 2, 3), 'hairline', 'metal'),
 
-  stage(209, 'pulse-arc-rings', 'Pulse Arc Rings', 'form', 'field', 42,
-    ['Radial spread', 'Arc length', 'Stroke width', 'Tip light'], ['youth', 'orbit', 'arc'], { source: PULSE_ARCS }, 2),
+  stillLife(stage(209, 'pulse-arc-rings', 'Pulse Arc Rings', 'form', 'field', 42,
+    ['Radial spread', 'Arc length', 'Stroke width', 'Tip light'], ['youth', 'orbit', 'arc', 'chase'], { source: PULSE_ARCS }, 2), 'trackbed', 'stage'),
 
-  stage(210, 'chromatic-prism-grid', 'Chromatic Prism Grid', 'pane', 'field', 48,
-    ['Cell scale', 'Grid tilt', 'Wave spread', 'Facet light'], ['youth', 'prism', 'geometry'], { source: PRISM_GRID, lightSource: STUDIO_LIGHT }, 2),
+  stillLife(stage(210, 'chromatic-prism-grid', 'Chromatic Prism Grid', 'pane', 'field', 48,
+    ['Cell scale', 'Grid tilt', 'Wave spread', 'Facet light'], ['youth', 'prism', 'geometry', 'crystal'], { source: PRISM_GRID }, 2), 'dichroism', 'glass'),
 
   stillLife(stage(211, 'candlelight-halo-drift', 'Candlelight Halo Drift', 'haze', 'field', 48,
     ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1), 'solace', 'still-life', 4),

@@ -2,9 +2,15 @@
 // Copyright 2026 Beam Networks
 
 import {
-  CHEVRON_GLASS, CHEVRON_HALL, CLOCKWORK,
-  PRISM_SPOKES, RING_BRAID, SATIN, TRI_WAVE, VELVET_AURORA,
+  CHEVRON_GLASS,
+  SATIN, VELVET_AURORA,
 } from './signature-studies.js';
+import { CHEVRON_HALL } from './hammerbeam.js';
+import { HOUSE_AIR } from './house-lights.js';
+import { CLOCKWORK } from './sidereal-clock.js';
+import { TRI_WAVE } from './triaxial.js';
+import { PRISM_SPOKES } from './nautilus.js';
+import { RING_BRAID } from './filigree.js';
 import { COLONNADE_AIR, LIGHT_PILLARS } from './fluted.js';
 import { BASILICA, BASILICA_AIR } from './basilica.js';
 import { STARLIT_ALPINE } from './borealis.js';
@@ -88,61 +94,61 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('skew', 'Mesh skew', -0.3, 0.3, 0.16, false),
     ],
   }, { fragmentSource: HALO_MESH }),
-  look({
+  stillLife(look({
     id: 266, slug: 'chronometer-arcs', name: 'Chronometer Arcs',
     family: 'form', composition: 'field', defaultPaletteId: 69,
-    tags: ['form', 'bold', 'kinetic'],
+    tags: ['form', 'bold', 'kinetic', 'clock', 'stars'],
     params: [
       param('dial', 'Dial radius', 0.32, 0.57, 0.46, true),
       param('gauge', 'Arc thickness', 0.007, 0.022, 0.012, true),
       param('ticks', 'Tick count', 8, 28, 16, false, { integer: true }),
       param('nodes', 'Node glow', 0.2, 1.6, 0.9, false),
     ],
-  }, { fragmentSource: CLOCKWORK }),
-  look({
+  }, { fragmentSource: CLOCKWORK }), 'sidereal', 'dial'),
+  stillLife(look({
     id: 267, slug: 'tri-wave-lattice', name: 'Tri-Wave Lattice',
     family: 'form', composition: 'field', defaultPaletteId: 72,
-    tags: ['form', 'bold', 'geometric'],
+    tags: ['form', 'bold', 'geometric', 'silk', 'weave'],
     params: [
       param('pitch', 'Triangle pitch', 0.18, 0.46, 0.29, true),
       param('wave', 'Lattice shear', 0.035, 0.25, 0.105, true),
       param('thread', 'Lattice width', 0.012, 0.05, 0.029, false),
       param('angle', 'Lattice angle', -0.54, 0.54, 0.14, false),
     ],
-  }, { fragmentSource: TRI_WAVE }),
-  look({
+  }, { fragmentSource: TRI_WAVE }), 'galloon', 'textile'),
+  stillLife(look({
     id: 268, slug: 'orbital-prism-spokes', name: 'Orbital Prism Spokes',
     family: 'form', composition: 'field', defaultPaletteId: 61,
-    tags: ['form', 'bold', 'stage'],
+    tags: ['form', 'bold', 'stage', 'curved', 'crystal'],
     params: [
       param('spokes', 'Spoke count', 6, 18, 10, true, { integer: true }),
       param('radius', 'Halo radius', 0.33, 0.59, 0.45, true),
       param('trail', 'Trail separation', 0.08, 0.37, 0.23, false),
       param('warp', 'Spoke curvature', 0.0, 2.5, 1.4, false),
     ],
-  }, { fragmentSource: PRISM_SPOKES }),
-  look({
+  }, { fragmentSource: PRISM_SPOKES }), 'causticfield', 'glass'),
+  stillLife(look({
     id: 269, slug: 'chevron-cathedral-tunnel', name: 'Chevron Cathedral Tunnel',
     family: 'form', composition: 'field', defaultPaletteId: 69,
-    tags: ['form', 'bold', 'architectural'],
+    tags: ['form', 'bold', 'architectural', 'cathedral', 'stone', 'light'],
     params: [
       param('rise', 'Arch rise', 0.42, 1.15, 0.73, true),
       param('depth', 'Arch spacing', 1.8, 4.5, 2.83, true),
       param('height', 'Vanishing point height', -0.24, 0.20, -0.05, false),
       param('gold', 'Edge glints', 0.18, 1.22, 0.83, false),
     ],
-  }, { fragmentSource: CHEVRON_HALL }),
-  look({
+  }, { fragmentSource: CHEVRON_HALL, lightSource: HOUSE_AIR }), 'ashlar', 'architecture'),
+  stillLife(look({
     id: 270, slug: 'harmonic-ring-braid', name: 'Harmonic Ring Braid',
     family: 'form', composition: 'horizon', defaultPaletteId: 72,
-    tags: ['form', 'bold', 'kinetic'],
+    tags: ['form', 'bold', 'kinetic', 'jewel', 'gold'],
     params: [
       param('span', 'Ring span', 0.48, 0.91, 0.75, true),
       param('braid', 'Braid amplitude', 0.08, 0.34, 0.19, true),
       param('ribbon', 'Ribbon width', 0.011, 0.032, 0.019, false),
       param('height', 'Ring height', 0.29, 0.68, 0.47, false),
     ],
-  }, { fragmentSource: RING_BRAID }),
+  }, { fragmentSource: RING_BRAID }), 'enamel', 'metal'),
   stillLife(look({
     id: 271, slug: 'basilica-sun-shafts', name: 'Basilica Sun Shafts',
     family: 'pane', composition: 'columns', defaultPaletteId: 69,

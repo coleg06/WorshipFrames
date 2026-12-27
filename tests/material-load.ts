@@ -29,6 +29,8 @@ export function checkMaterialLoads(group: 'a-l' | 'm-z') {
     // Cameras and light shafts use native material coordinates. Include
     // the square pool window and other individually framed exceptions.
     const sizes: Record<string, [number, number]> = {
+      gimbal: [1254, 1254], retaining: [1254, 1254], sidereal: [1254, 1254],
+      dioptric: [1280, 1920], loft: [1774, 887],
       orrery: [1254, 1254], rosace: [1254, 1254], solace: [1536, 1024], limestone: [1681, 935],
       heliograph: [1254, 1254], regolith: [1254, 1254], spiral: [1254, 1254], totality: [1254, 1254],
       orfray: [1672, 1424], pavement: [1672, 1424],

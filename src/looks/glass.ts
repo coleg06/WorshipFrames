@@ -51,51 +51,6 @@ export const GLASS = RADIANCE + glsl`
   }
 `;
 
-export const SPECTRAL_FOLD = GLASS + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=reach()*orbit(t);
-    vec2 q=turn(u_p.x+0.04*sin(t))*(p-0.03*m);
-    vec3 c=0.45*lamp(p)+0.54*u_pal[0];
-    float pixel=0.72/u_resolution.y;
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      float flip=mod(k,2.0)*2.0-1.0;
-      float tilt=flip*(0.16+0.31*k)+0.032*sin(k+t)+0.064*sin(u_seed.z+k);
-      vec2 axis=vec2(cos(tilt),sin(tilt)), along=vec2(-axis.y,axis.x);
-      float offset=(0.09+0.065*k)*flip+0.04*cos(u_seed.x+k)+0.033*sin(k+t);
-      float plane=dot(q,axis)-offset;
-      float arc=dot(q,along);
-      float bevel=u_p.y*(0.75+0.55*fract(0.61*k+0.17));
-      // Truncate a thick half-space against a second cut. Each face has
-      // its own normal, transmission angle and projected softbox.
-      vec2 cut=normalize(axis*(0.12+0.45*u_complexity)-along*flip);
-      float top=dot(q,cut)+0.33+0.13*sin(t+k);
-      float d=min(plane*flip,top);
-      float w=pixel+0.00025+0.0017*max(0.0,2.0-k);
-      float face=smoothstep(-w,w,d);
-      float rim=1.0-smoothstep(bevel-w,bevel+w,d);
-      vec2 edge=mix(axis*flip,cut,smoothstep(-w,w,plane*flip-top));
-      vec2 n=axis*(0.048*plane+0.18*flip)-edge*0.42*rim;
-      vec2 bent=0.86*p+u_p.z*n+0.075*m;
-      vec3 transmission=splitRay(bent,u_p.w*(0.24*n+0.006*along));
-      vec3 reflection=lamp(p-2.0*plane*axis+0.24*along+0.04*m.yx);
-      vec3 tint=mix(gel(u_pal[1]),gel(u_pal[2]),0.5+0.47*flip);
-      vec3 plate=transmission*(0.60+0.64*rim)+reflection*(0.095+0.31*rim);
-      plate*=mix(vec3(1.0),tint,0.32);
-      float streak=bell((arc+0.41*sin(2.71*k+t))*4.1);
-      float line=bell((d-bevel)/(w+0.00065))+0.86*bell(d/(w+0.001));
-      float caustic=bell((d-1.45*bevel)/(0.008+w))+0.42*exp(-18.0*abs(d));
-      plate+=tint*(0.012+0.41*streak*caustic);
-      c*=1.0-0.62*exp(-22.0*abs(d+0.004));
-      c=mix(c,plate,face*(0.76+0.17*rim));
-      c+=mix(tint,u_pal[3],0.70)*line*(0.08+1.85*streak)*0.003/(w+0.002);
-    }
-    return glassLight(c,fn);
-  }
-`;
-
 export const DICHROIC = GLASS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);

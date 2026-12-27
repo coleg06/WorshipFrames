@@ -2,9 +2,11 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import { ATMOSPHERE } from './atmosphere.js';
+import { FOUNDRY } from './foundry.js';
+import { GLINT_ZONE } from './glint-zone.js';
 import { glsl } from './shared.js';
 
-export const PRISM_CORRIDOR = ATMOSPHERE + glsl`
+export const PRISM_CORRIDOR = ATMOSPHERE + FOUNDRY + GLINT_ZONE + glsl`
   // A sampling interval ends at each luminous arch or at the floor, whichever
   // is closer. Accumulate transmittance in camera order. A nearer emitter
   // remains clear even when there is a dense bank of haze behind it.
@@ -19,105 +21,193 @@ export const PRISM_CORRIDOR = ATMOSPHERE + glsl`
     return 0.28+0.71*a+(0.39+1.72*low)*b*b*(0.60+0.85*wisp);
   }
 
-  vec3 renderLook(vec2 uv, vec2 fn) {
-    float t = u_theta*u_osc;
-    vec2 orbit = vec2(cos(t+0.68),sin(t+0.68));
-    vec2 wind = airWind(u_theta*u_osc)*min(1.4,u_R);
-    float camera = 0.58*sin(u_seed.x)+u_p.w*orbit.x;
-    vec2 ray = airFrame(fn)-vec2(-0.23*camera+0.04*sin(u_seed.w),-0.13+0.012*cos(u_seed.y));
-    float eye = 0.63+0.07*sin(u_seed.z);
-    float width = 1.40+0.13*cos(u_seed.x);
-    float top = 1.71+0.16*sin(u_seed.y);
-    // The WF1 control keeps its historical [0.2,1] mapping. Let the
-    // minimum leave a thin layer of air around the fixtures.
-    float haze = max(0.0,(u_p.y-0.2)/0.8);
-    float clearToShow = min(1.0,haze*(255.0/108.0));
-    float bank = smoothstep(108.0/255.0,1.0,haze);
-    float extinction = 0.032+0.31*haze+0.16*bank;
-    float dolly = 2.18 + u_p.w*2.2*orbit.y;
-    float spacing = 4.25/u_p.x;
-    float floorZ = min(24.0,eye/max(-ray.y,0.001));
-    vec2 ground = vec2(camera+ray.x*floorZ,floorZ-dolly);
-    vec2 grainUV = ground + u_seed.zw;
-    float mottling = airCloud(grainUV*5.5);
-    // Roughness breaks up the reflections in the foreground. Average the
-    // aggregate out as its projected footprint falls below a pixel.
-    float grit = 1.0-smoothstep(0.3,1.5,122.0*floorZ/u_resolution.y);
-    float grain = (airNoise(grainUV*vec2(170.0,122.0))-0.5)*grit;
-    float matte = exp2(2.54*mottling+0.67*grain);
-    // The low bank is advected in world space. It only scatters where the
-    // floor catches light and fades as the camera elevation angle increases.
-    vec2 lowUV = grainUV*vec2(1.2,0.45) + wind*0.62;
-    float lowMist = exp2(3.8*airCloud(lowUV+airCloud(lowUV-wind)));
-    vec3 left = airTint(u_pal[1]);
-    vec3 right = airTint(u_pal[2]);
-    vec3 ice = airTint(u_pal[3]);
-    vec3 col = u_pal[0]*0.28;
-    float scuff = airNoise(grainUV*vec2(4.0,32.0))-0.5;
-    float trans = 1.0;
-    float glare = 0.0;
-    float nearZ = 0.0;
-    for (int i=0; i<9; i++) {
-      float n = float(i);
-      float z = dolly+n*spacing;
-      float power = (0.76+0.24*cos(1.23*n-t+u_seed.w))
-        * (0.76+0.24*sin(n*2.73+u_seed.z));
-      vec2 q = ray*z+vec2(camera,eye);
-      float flank = abs(q.x)-width;
-      float ceiling = q.y-top;
-      float stopZ = min(floorZ,z);
-      float dz = max(0.0,stopZ-nearZ);
-      float sampleZ = nearZ+dz*0.67;
-      vec2 xy = ray*sampleZ+vec2(camera,eye);
-      vec3 gel = mix(left,right,smoothstep(-0.80,0.80,xy.x));
-      gel = mix(gel,ice,0.08+0.068*sin(u_seed.y+n));
-      float opticalDepth = dz*extinction
-        * prismDensity(vec3(xy,sampleZ-dolly),wind);
-      float pass = exp(-opticalDepth);
-      float dx = abs(xy.x)-width;
-      float dy = xy.y-top;
-      float distance2 = min(dx*dx+max(dy,0.0)*max(dy,0.0),
-                            dy*dy+max(dx,0.0)*max(dx,0.0));
-      float spill = 0.014/(0.045+distance2);
-      float roof = exp(-2.2*abs(dy)-1.55*abs(dx));
-      col += trans*(1.0-pass)*power*(gel*(spill+0.22*roof)+ice*0.008);
-      trans *= pass;
-      nearZ = stopZ;
-
-      // Extruded black channels hold the inset LED diffusers, with a
-      // recessed joint at each bend. Camera defocus increases with distance.
-      float edge = max(flank,ceiling);
-      float blur = z*(0.72/u_resolution.y+0.00043*n)+0.001;
-      float rail = 1.0-smoothstep(0.024-blur,0.028+blur,abs(edge-0.016));
-      float join = smoothstep(0.018,0.034,abs(flank-ceiling));
-      float gap = smoothstep(0.036,0.064,abs(q.x-0.11*sin(u_seed.w+n)));
-      float slot = join*max(gap,1.0-smoothstep(0.02,0.12,abs(flank)));
-      float led = (1.0-smoothstep(0.006-blur,0.009+blur,abs(edge))) * slot;
-      float base = smoothstep(0.0,0.027+blur,q.y);
-      glare += trans*power*base*led;
-      float footing = (1.0-smoothstep(0.055,0.067,abs(flank)))*(1.0-smoothstep(0.04,0.05,q.y));
-      float halation = exp(-abs(edge)*39.0)+0.25*exp(-abs(edge)*8.8);
-      vec3 source = mix(gel,vec3(1.0),0.33);
-      col += trans*power*base*(source*led*(2.6/(1.0+blur*43.0))
-        + gel*halation*(0.14+0.24*u_p.z) + ice*rail*0.017);
-
-      // Dry, scuffed concrete receives light from the feet of each rail.
-      // An elongated specular lobe falls away from each contact point.
-      float dxFloor = abs(ground.x)-width;
-      float dzFloor = floorZ-z;
-      float pool = exp(-3.4*length(vec2(dxFloor,dzFloor)));
-      float rough = 0.065+0.18*max(-dzFloor,0.0);
-      float mirror = (abs(ground.x)*z/floorZ-width)/rough + 0.64*scuff;
-      float spec = exp(-mirror*mirror+1.52*min(dzFloor,0.0))
-        * (1.0-smoothstep(-0.045,0.09,dzFloor));
-      float groundLight = (0.108+0.145*u_complexity)*pool+0.48*spec;
-      col += gel*power*trans*matte*groundLight*smoothstep(0.025,0.16,-ray.y);
-      float floorAir = exp(-3.3*abs(dx)-6.2*abs(xy.y-0.095));
-      col += gel*power*trans*floorAir*lowMist*u_p.y*clearToShow*dz*0.086;
-      trans *= 1.0-0.96*base*max(rail,footing);
+  // An inverted U folded from an anodised channel. The inside corner
+  // and the outside corner have different radii but the same centre.
+  float portal(vec2 q,vec2 extent){
+    vec2 d=vec2(abs(q.x),q.y)-extent+0.117;
+    return min(max(d.x,d.y),0.0)+length(max(d,vec2(0)))-0.117;
+  }
+  vec3 renderLook(vec2 uv,vec2 fn) {
+    float t=lightPhase(),travel=boundedTravel(1.19,1.119);
+    vec2 m=lampOrbit(0.517+u_seed.x,t,travel);
+    vec2 n=lampOrbit(0.717+u_seed.y,-t,travel);
+    vec2 wind=airWind(t)*min(1.41,u_R);
+    float aspect=u_resolution.x/u_resolution.y;
+    float tall=1.0-smoothstep(0.57,1.13,aspect);
+    float wide=smoothstep(1.917,4.813,aspect);
+    float size=1.0+0.517*wide-0.237*tall;
+    float px=opticalPixel()/size;
+    vec2 p=airFrame(fn)/size;
+    vec2 shift=vec2(0.171*sin(u_seed.z),0.0)+u_p.w*vec2(m.x,0.13*n.x);
+    float eye=0.719+shift.y;
+    float camera=shift.x*(1.0-0.43*tall);
+    float advance=u_p.w*1.119*m.y;
+    float horizon=-0.057-0.011*sin(u_seed.w)-0.113*shift.y;
+    vec2 ray=p-vec2(-0.251*camera,horizon);
+    float first=2.219+advance;
+    float spacing=4.17/u_p.x;
+    vec2 arch=vec2(1.357-0.47*tall,1.701+0.097*cos(u_seed.y));
+    float haze=clamp((u_p.y-0.2)/0.8,0.0,1.0);
+    float fog=0.011+0.171*haze+0.157*haze*haze;
+    float floorZ=min(31.0,eye/max(-ray.y,0.001));
+    vec2 ground=vec2(camera+ray.x*floorZ,floorZ-advance);
+    float deck=smoothstep(0.013,0.057,-ray.y);
+    // Reproject the scuffed stage from the same position as the portals.
+    // Keep the fixtures fixed to their contact points during camera drift.
+    vec2 floorRay=vec2(ground.x,-0.719)/max(0.631,ground.y);
+    vec2 stage=mix(ray,floorRay,deck);
+    vec2 st=vec2(0.5,0.567)+vec2(0.563,-1.0)*stage*vec2(0.913-0.417*wide,0.773-0.231*tall);
+    // Roll the extreme corners into the lens field smoothly. The
+    // outermost part of the deck stays visible at maximum camera sway.
+    vec2 off=st-0.5;
+    vec2 bounds=off*off/(0.491*0.491);
+    vec2 gate=pow(1.0+bounds*bounds*bounds,vec2(-1.0/6.0));
+    st=0.5+off*gate;
+    float footprint=px*941.0*max(1.0,floorZ/max(0.631,ground.y));
+    vec3 theatre=textureLod(u_material,clamp(st,0.0,1.0),log2(max(1.0,footprint))).rgb;
+    theatre*=gate.x*gate.y;
+    vec2 textureUV=ground+u_seed.zw;
+    float grain=airNoise(textureUV*vec2(4.71,13.13))-0.5;
+    float polish=0.259+0.419*airNoise(3.13*textureUV)+min(1.613,25.17*luma709(theatre));
+    float lowMist=exp2(3.31*airCloud(textureUV*vec2(1.31,0.317)+wind*0.71));
+    vec2 airCoord=ray*vec2(3.91,7.13)+0.67*wind+u_seed.xw;
+    float vapour=exp2(3.13*airSmoke(airCoord,0.73*wind));
+    vec3 left=gel(u_pal[1]),right=gel(u_pal[2]);
+    vec3 ice=mix(lampColour(),vec3(1),0.39);
+    vec3 accent=dispersed(u_pal[2],1.719);
+    float beam=airNoise(vec2(3.17*ray.x+0.17*n.x,1.57*ray.y+0.173*m.y));
+    vec3 c=0.031*ice*spot(ray*vec2(4.17,5.71))*beam;
+    float trans=1.0,hot=0.0,previous=0.0;
+    for(int i=0;i<9;i++) {
+      float k=float(i);
+      float z=first+k*spacing;
+      vec2 q=ray*z+vec2(camera,eye);
+      float stopZ=min(floorZ,z);
+      float dz=max(0.0,stopZ-previous);
+      float sampleZ=previous+dz*0.71;
+      previous=stopZ;
+      vec2 air=ray*sampleZ+vec2(camera,eye);
+      float depth=prismDensity(vec3(air,sampleZ-advance),wind);
+      float pass=exp(-dz*fog*depth);
+      float seed=1.137*k+0.17*u_seed.x;
+      float cue=0.5+0.5*(cos(seed)*n.x-sin(seed)*n.y);
+      float drive=0.37+0.93*cue*cue;
+      float pivot=0.5+0.23*m.x+0.317*sin(k*1.13-0.537*n.x);
+      vec3 colour=mix(left,right,smoothstep(-arch.x,arch.x,q.x)*0.87+0.13*pivot);
+      colour=mix(colour,accent,0.23*(1.0-cue));
+      float d=portal(air,arch);
+      float flood=0.0051/(0.043+d*d);
+      float low=bell((air.y-0.073)*7.1);
+      float fan=bell((abs(air.x)-arch.x+0.917*air.y)*4.71);
+      float plume=(0.117+0.73*depth*depth)*(0.39+0.51*vapour);
+      c+=trans*(1.0-pass)*drive*colour*((flood+0.059*fan)*plume+0.041*lowMist*low*deck);
+      trans*=pass;
+      // The near side, recess and back flange span the depth of the
+      // fixture. The LED cover and its return occupy the same opening.
+      float edge=portal(q,arch);
+      float channel=clamp(floorZ-z,0.0,0.147);
+      float back=portal(q+ray*channel,arch);
+      float aa=length(vec2(z*px,0.001+0.00037*k*k));
+      float base=smoothstep(-aa,aa,q.y);
+      float lift=smoothstep(0.061-aa,0.103+aa,q.y);
+      float flange=max(min(edge,back)-0.057,-max(edge,back)-0.057);
+      float rail=1.0-smoothstep(-aa,aa,flange);
+      float face=1.0-smoothstep(0.047-aa,0.047+aa,abs(edge));
+      float seam=abs(abs(q.x)-arch.x+0.191);
+      float join=1.0-softTrace(seam,0.011,aa)*smoothstep(arch.y-0.17,arch.y,q.y);
+      float slot=softTrace(edge,0.013,aa)*join;
+      float lamp=slot*lift;
+      float core=softTrace(edge,0.0053,aa)*join*lift;
+      float shoulder=softTrace(abs(edge)-0.033,0.0031,aa);
+      float front=softTrace(edge+0.023,0.0041,aa);
+      float lip=softTrace(abs(back)-0.051,0.0037,aa);
+      float rake=bell((q.y+0.713*abs(q.x)-1.217+0.77*n.x)*4.3);
+      float accentLight=0.113+0.813*rake+0.391*cue;
+      float line=softTrace(abs(edge)-0.051,0.00191,aa);
+      float run=abs(q.x)+arch.y-q.y;
+      float chase=bell((run-1.417-1.271*n.x-0.13*k)*3.17);
+      float scoop=softTrace(back+0.047,0.0031,aa)*smoothstep(0.047,0.137,channel);
+      float spread=0.017+u_p.z*0.017;
+      float returned=softTrace(edge-spread,0.0067,aa)*lift;
+      vec3 spill=mix(colour,accent,0.17+0.213*chase);
+      vec3 housing=colour*(0.006+0.17*lip*accentLight)+ice*(0.043+0.29*chase)*scoop;
+      vec3 metal=(ice*0.413*shoulder+colour*(0.017+0.471*front))*accentLight;
+      metal+=line*ice*(0.071+0.471*chase);
+      vec3 source=mix(housing,metal,face)+lamp*(1.71*colour+0.379*ice)*drive;
+      source+=ice*core*(0.73+1.371*chase)+spill*returned*u_p.z*(0.091+0.51*rake)*drive;
+      float halo=bell(edge/(0.031+0.023*u_p.z));
+      float bloom=bell(edge/(0.109+0.181*u_p.z));
+      // The cast foot runs just past the channel on both sides. Clip
+      // the ray to its top and the deck before testing the side faces.
+      const float top=0.059;
+      vec2 nose=q-0.047*ray;
+      float dzTop=clamp((nose.y-top)/max(-ray.y,0.001),0.0,0.241);
+      float dzDeck=clamp(0.047+floorZ-z,0.0,0.241);
+      float u=abs(nose.x+ray.x*dzTop)-arch.x;
+      float v=abs(nose.x+ray.x*dzDeck)-arch.x;
+      float width=max(min(u,v),-max(u,v));
+      float side=max(width-0.103,max(-nose.y,nose.y+0.241*ray.y-top));
+      float cap=smoothstep(top-aa,top+aa,nose.y)*(1.0-smoothstep(0.103-aa,0.103+aa,abs(u)));
+      float cheek=smoothstep(0.103-aa,0.103+aa,abs(abs(nose.x)-arch.x));
+      // The upright enters the socket from above. Its front and side
+      // hide the rear of the cap. Only the near lip covers the rail.
+      float cut=abs(q.x+ray.x*clamp(dzTop-0.047,0.0,0.147))-arch.x;
+      float across=abs(q.x)-arch.x;
+      float overlap=max(min(cut,across),-max(cut,across))-0.057;
+      float post=1.0-smoothstep(-aa,aa,max(overlap,top-q.y));
+      float boot=(1.0-post)*(1.0-smoothstep(-aa,aa,side));
+      vec3 light=colour*drive*((0.039+0.117*u_p.z)*halo+0.057*u_p.z*bloom);
+      float roundover=softTrace(nose.y-top,0.0071,aa)*(1.0-cheek);
+      float falloff=bell((abs(q.x)-arch.x-0.017*n.y)*19.7);
+      vec3 mount=colour*(0.023+0.071*falloff+0.071*cap)*(1.0-0.73*cheek);
+      mount+=ice*(0.013+0.057*cap+0.073*roundover)*(0.53+0.47*drive);
+      mount+=colour*drive*0.177*falloff*cap;
+      vec2 bolt=vec2(abs(u)-0.081,abs(dzTop-0.121)-0.079);
+      float blur=aa/max(0.17,-ray.y);
+      float washer=softTrace(length(bolt)-0.0091,0.0043,blur);
+      mount=mix(mount,ice*0.29,cap*washer);
+      if(boot>0.0) {
+        float finish=grainField(nose*vec2(0.47,1.0),289.0);
+        mount*=1.0+0.19*finish*(1.0-smoothstep(0.31,1.71,289.0*aa));
+      }
+      float fade=smoothstep(0.0,0.117+aa,q.y);
+      light*=fade;
+      float bounce=0.137*fan*haze*fade*(0.13+0.87*vapour)*bell(edge*2.71);
+      c+=trans*mix(base*(light*(1.0-0.77*rail)+source*rail),mount,boot);
+      c+=trans*colour*drive*bounce*(1.0-rail)*(1.0-boot);
+      hot+=trans*drive*lamp*base*(1.0-boot);
+      // Reflect the entire inverted arch in the horizontal deck. Only
+      // the light behind the floor intersection reaches the camera here.
+      vec2 mirror=q*vec2(1.0,-1.0);
+      float reflected=portal(mirror,arch);
+      float depthGap=z-floorZ;
+      float rough=0.017+0.049*max(0.0,depthGap)+aa;
+      float smear=softTrace(reflected+0.043*grain,0.043,rough);
+      float pool=spot(vec2(abs(ground.x)-arch.x,depthGap)*vec2(4.317,2.97));
+      float gain=smoothstep(-0.017,0.097,depthGap);
+      // The base shades the concrete and occludes the first part of
+      // the mirror image. Let the contact shadow follow its footprint.
+      vec2 contact=abs(vec2(abs(ground.x)-arch.x,depthGap+0.0735))-vec2(0.103,0.1205);
+      vec2 gap=max(contact,vec2(0));
+      float shadow=0.47*spot(gap*vec2(16.0,9.0))+0.39*spot(gap*vec2(43.0,21.0));
+      float visible=(1.0-base*rail)*(1.0-boot)*(1.0-shadow*deck);
+      float lampReturn=visible*deck*((0.071+0.091*u_complexity)*pool+1.313*gain*smear);
+      c+=trans*mix(colour,ice,0.11)*drive*lampReturn*polish;
+      hot+=trans*visible*gain*smear*deck*polish*0.71;
+      trans*=visible;
     }
-    col += ice * exp(-dot(ray,ray)*55.0)*u_p.y*clearToShow*(1.0-0.92*bank)*0.055;
-    return airExpose(col,fn)+min(glare*glare*0.44,0.33);
+    // Use the scuffs and seams of the plate. The colour of the floor
+    // comes from the fixtures on this stage, including the far wings.
+    vec3 incident=mix(left,right,smoothstep(-0.73,0.73,ray.x));
+    vec3 paint=mix(ice,incident,0.557);
+    paint*=0.77/max(0.57,luma709(paint));
+    vec3 concrete=paint*luma709(theatre);
+    float reach=smoothstep(0.007,0.053,-ray.y);
+    c+=trans*(concrete*reach+ice*0.041*haze*spot(7.13*ray));
+    c+=mix(left,right,0.5)*0.017*haze*min(2.0,vapour)*bell(7.31*ray.y);
+    float cap=0.117-0.019*tall+(0.713-0.139*tall)*glintZone(fn)*smoothstep(0.131,0.97,hot);
+    float level=luma709(c)/cap;
+    return u_pal[0]*0.23+c*inversesqrt(1.0+level*level);
   }
 `;
 

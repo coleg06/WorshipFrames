@@ -2,9 +2,13 @@
 // Copyright 2026 Beam Networks
 
 import {
-  DUAL_HORIZON, FRESNEL, GOLDEN_SPIRALS, KNOT_WORK, MERCURY, PRISM_CURTAIN, PRISM_DAWN,
-  REFRACT_ARCH, RIBBON_SLING, SILK_HALO, SONIC_RIBBON, SPIRAL_BEAMS,
+  DUAL_HORIZON, KNOT_WORK, MERCURY, PRISM_CURTAIN, PRISM_DAWN,
+  REFRACT_ARCH, SILK_HALO, SONIC_RIBBON,
 } from './spectral-stage.js';
+import { FRESNEL } from './lantern-lens.js';
+import { SPIRAL_BEAMS } from './helix-rail.js';
+import { RIBBON_SLING } from './silk-orbit.js';
+import { GOLDEN_SPIRALS } from './sun-inlay.js';
 import { CROSS_HAZE, VELVET_SPOTS } from './cross-light.js';
 import { NAVE_SKY, RIB_VAULT } from './nave.js';
 import { stillLife } from './still-life.js';
@@ -34,12 +38,12 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
     params: [param('pitch','Fin spacing',0.12,0.38,0.23,true), param('rake','Fin tilt',-0.6,0.6,0.24,true),
       param('split','Edge separation',0.04,0.19,0.105,false), param('sweep','Light travel',0.18,0.85,0.55,false)],
   }, { fragment: GLASS_FINS }), 'causticfield', 'glass'),
-  look({
+  stillLife(look({
     id: 242, slug: 'fresnel-lens-rings', name: 'Fresnel Lens Rings', family: 'pane',
-    composition: 'field', defaultPaletteId: 60, tags: ['pane','optical','stage'],
+    composition: 'field', defaultPaletteId: 60, tags: ['pane','optical','stage', 'beacon'],
     params: [param('pitch','Lens step',0.05,0.19,0.092,true), param('aperture','Glint aperture',0.1,0.85,0.47,true),
       param('offset','Optical offset',-0.55,0.55,-0.22,false), param('bevel','Ridge bevel',0.03,0.12,0.068,false)],
-  }, { fragment: FRESNEL, lightSource: STUDIO_LIGHT }),
+  }, { fragment: FRESNEL }), 'dioptric', 'glass'),
   look({
     id: 243, slug: 'refract-arch-gallery', name: 'Refract Arch Gallery', family: 'pane',
     composition: 'columns', defaultPaletteId: 53, tags: ['pane','stained-glass','arch'],
@@ -58,24 +62,24 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
     params: [param('scale','Ripple scale',2.5,8,5.2,true),param('curl','Surface curl',0.28,1.8,0.95,true),
       param('focus','Reflection focus',0.025,0.12,0.062,false),param('rake','Wash rake',-0.8,0.8,0.33,false)],
   }, { fragment: MERCURY, lightSource: STUDIO_LIGHT }),
-  look({
+  stillLife(look({
     id: 246, slug: 'double-helix-beams', name: 'Double Helix Beams', family: 'form',
-    composition: 'horizon', defaultPaletteId: 58, tags: ['form','kinetic','bold'],
+    composition: 'horizon', defaultPaletteId: 58, tags: ['form','kinetic','bold', 'optical'],
     params: [param('pitch','Helix pitch',2.8,8,5.4,true),param('radius','Coil radius',0.08,0.36,0.22,true),
       param('gauge','Beam gauge',0.008,0.032,0.018,false),param('bridges','Cross links',0,1,0.66,false)],
-  }, { fragment: SPIRAL_BEAMS }),
+  }, { fragment: SPIRAL_BEAMS }), 'loft', 'stage'),
   look({
     id: 247, slug: 'sonic-wave-ribbon', name: 'Sonic Wave Ribbon', family: 'current',
     composition: 'horizon', defaultPaletteId: 48, tags: ['current','kinetic','worship'],
     params: [param('amplitude','Crest height',0.06,0.29,0.17,true),param('harmonic','Overtone spacing',2.5,9,5.2,true),
       param('spread','Voice spacing',0.014,0.095,0.055,false),param('wire','Filament glow',0.15,1.25,0.8,false)],
   }, { fragment: SONIC_RIBBON }),
-  look({
+  stillLife(look({
     id: 248, slug: 'orbital-ribbon-sling', name: 'Orbital Ribbon Sling', family: 'form',
-    composition: 'field', defaultPaletteId: 53, tags: ['form','kinetic','bold'],
+    composition: 'field', defaultPaletteId: 53, tags: ['form','kinetic','bold', 'satin'],
     params: [param('reach','Orbital reach',0.35,0.9,0.70,true),param('lift','Sling height',0.12,0.42,0.295,true),
       param('weave','Loop separation',0.1,0.65,0.37,false),param('gauge','Ribbon gauge',0.007,0.026,0.014,false)],
-  }, { fragment: RIBBON_SLING }),
+  }, { fragment: RIBBON_SLING }), 'charmeuse', 'fabric'),
   look({
     id: 249, slug: 'prism-wave-curtain', name: 'Prism Wave Curtain', family: 'current',
     composition: 'columns', defaultPaletteId: 48, tags: ['current','gradient','stage'],
@@ -102,12 +106,12 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
     params: [param('span','Vault span',0.48,1.12,0.76,true),param('rise','Crown height',0.3,0.90,0.65,true),
       param('bays','Bay recession',0.55,0.85,0.70,false),param('stone','Rib thickness',0.006,0.022,0.012,false)],
   }, { fragment: RIB_VAULT, lightSource: NAVE_SKY }), 'narthex', 'architecture'),
-  look({
+  stillLife(look({
     id: 255, slug: 'golden-ratio-spirals', name: 'Golden Ratio Spirals', family: 'form',
-    composition: 'field', defaultPaletteId: 58, tags: ['form','sacred','bold'],
+    composition: 'field', defaultPaletteId: 58, tags: ['form','sacred','bold', 'goldwork'],
     params: [param('span','Spiral span',0.22,0.64,0.42,true),param('opening','Arm separation',0.38,1.5,0.95,true),
       param('ink','Arc width',0.004,0.018,0.008,false),param('stars','Star size',0.005,0.027,0.014,false)],
-  }, { fragment: GOLDEN_SPIRALS }),
+  }, { fragment: GOLDEN_SPIRALS }), 'cloisonne', 'metal'),
   stillLife(look({
     id: 256, slug: 'velvet-spotlight-cross', name: 'Velvet Spotlight Cross', family: 'haze',
     composition: 'field', defaultPaletteId: 58, tags: ['haze','stage','spotlight','beams'],

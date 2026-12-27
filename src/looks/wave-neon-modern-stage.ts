@@ -172,7 +172,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
     CONTOURS, 3,
   ),
 
-  neonLook(
+  stillLife(neonLook(
     334,
     'prism-mist-corridor',
     'Prism Mist Corridor',
@@ -191,7 +191,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['sway', 'Camera drift', 0.0, 0.28, 0.11, false],
     ],
     PRISM_CORRIDOR, 4,
-  ),
+  ), 'backline', 'stage'),
 
   neonLook(
     335,
