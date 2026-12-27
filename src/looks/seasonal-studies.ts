@@ -211,34 +211,6 @@ export const LAMP_CURTAIN = LENS + LIGHT_RESPONSE + glsl`
   }
 `;
 
-export const PAPER_WAVES = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),tip=gel(u_pal[3]);
-    float paper=grainField(p,361.7);
-    vec3 c=mix(a,b,fn.x)*(0.066+0.043*fn.y);
-    float gap=(0.076+0.083*u_p.y)*(1.23-0.51*u_complexity);
-    float aa=opticalPixel();
-    for(int i=0;i<16;i++){
-      float k=float(i),z=k*gap;
-      float phase=3.39*p.x+0.709*k+u_seed.y+0.63*cos(t+0.39*k);
-      float sweep=sin(phase)+0.39*cos(1.82*phase+t);
-      float height=0.669-z+(0.036+0.094*u_p.x)*sweep;
-      float y=p.y-height;
-      float mask=1.0-smoothstep(-aa,aa,y);
-      float width=0.009+0.041*u_p.z;
-      float light=bell((p.x+0.46*cos(t+0.4*k))*2.17);
-      vec3 material=dye(a,b,0.51+0.46*sin(0.61*k+u_seed.z+1.32*p.x));
-      vec3 layer=material*(0.046+0.111*light+0.073*exp(-abs(y)*11.63));
-      c*=1.0-0.69*exp(-abs(y)/width);
-      c=mix(c,layer,mask);
-      c+=tip*bell((y+0.0026)/(0.0019+aa))*(0.074+0.24*light)*u_p.w;
-    }
-    return u_pal[0]+exposeLight(c*(1.0+0.24*paper),fn);
-  }
-`;
-
 export const MONOLITHS = RADIANCE + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);

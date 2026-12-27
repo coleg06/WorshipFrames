@@ -100,3 +100,14 @@ export const LANTERN_LIGHT = SPECTRAL_LIGHT + glsl`
     return exposeGel(ink,fn);
   }
 `;
+
+// The key can cross the frame several times in one loop. Let its
+// reflection lag behind through a single slower cycle. Displacement
+// and its derivative vanish at both ends, preserving the splice.
+export const RETURN_LIGHT = glsl`
+  float returnPhase(float key){
+    float multi=smoothstep(1.0,2.0,max(u_wind,u_osc));
+    float lag=(1.0-cos(u_theta))*(0.617+0.173*sin(u_theta));
+    return -key+multi*lag;
+  }
+`;

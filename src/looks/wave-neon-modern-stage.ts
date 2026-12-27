@@ -4,7 +4,8 @@
 import { stillLife } from './still-life.js';
 import { LOUVERS } from './louver-set.js';
 import { CONTOURS } from './contours.js';
-import { VELVET, RIBBONS } from './silk.js';
+import { VELVET } from './silk.js';
+import { RIBBONS } from './organdy.js';
 import { HOUSE_AIR } from './house-lights.js';
 import { ARENA_HAZE } from './concert.js';
 import { LED_CURTAINS, PRISM_CORRIDOR } from './stage-depth.js';
@@ -108,7 +109,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
     LOUVERS, 2,
   ), 'stillroom', 'stage'),
 
-  neonLook(
+  stillLife(neonLook(
     331,
     'luminous-ribbon-horizon',
     'Luminous Ribbon Horizon',
@@ -127,7 +128,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['horizonGlow', 'Bed radiance', 0.15, 1.0, 0.68, false],
     ],
     RIBBONS, 2,
-  ),
+  ), 'organdy', 'textile'),
 
   neonLook(
     332,

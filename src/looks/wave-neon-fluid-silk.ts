@@ -3,7 +3,8 @@
 
 import { stillLife } from './still-life.js';
 import { CLOUD_GRADIENT, MARBLING, MARBLE_FIELD } from './marbling.js';
-import { CANOPY, SATIN } from './silk.js';
+import { SATIN } from './bias-cut.js';
+import { CANOPY } from './suspended-silk.js';
 import { HEARTHSIDE } from './aperture.js';
 import { BOREAL_FIELD, BOREAL_VEIL } from './polar.js';
 import { REEF, REEF_WAVES } from './reef.js';
@@ -90,7 +91,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     ],
     MARBLING, 3, MARBLE_FIELD,
   ),
-  fluidLook(
+  stillLife(fluidLook(
     323,
     'liquid-silk-canopy',
     'Liquid Silk Canopy',
@@ -106,7 +107,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['softness', 'Optical blur', 0.45, 1.3, 0.88],
     ],
     CANOPY, 2,
-  ),
+  ), 'charmeuse', 'textile'),
   stillLife(fluidLook(
     324,
     'boreal-curtain-veil',
@@ -175,7 +176,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     ],
     HEARTHSIDE, 3,
   ), 'garland', 'still-life'),
-  fluidLook(
+  stillLife(fluidLook(
     328,
     'satin-prism-swell',
     'Satin Prism Swell',
@@ -191,5 +192,5 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['sheen', 'Satin sheen', 0.35, 1.4, 1.0],
     ],
     SATIN, 2,
-  ),
+  ), 'changeant', 'textile'),
 ]);

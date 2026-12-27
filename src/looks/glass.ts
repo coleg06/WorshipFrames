@@ -51,46 +51,6 @@ export const GLASS = RADIANCE + glsl`
   }
 `;
 
-export const REEDED = GLASS + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float tilt=-0.115+0.036*sin(t+u_seed.y);
-    mat2 rot=turn(tilt);
-    vec2 q=rot*p;
-    float count=u_p.x*(0.32+0.35*u_complexity);
-    float offset=q.x*count+0.15*sin(t)+fract(u_seed.z);
-    float x=2.0*fract(offset)-1.0;
-    float aa=min(0.31,count*opticalPixel());
-    float grain=grainField(p,360.0);
-    vec3 normal=normalize(vec3(x,0.015*grain,sqrt(max(0.003,1.0-x*x))));
-    vec3 ray=refract(vec3(0,0,-1),normal,1.0/1.51);
-    vec2 delta=(ray.xy/min(-0.3,ray.z))*rot;
-    vec2 bend=p-0.23*u_p.y*delta;
-    // Diffusion widens in two axes as the surface is sandblasted.
-    // Fine grain alone disappears at preview and distant wall sizes.
-    float scatter=u_p.z*u_p.z;
-    float frost=(0.012*u_p.z+0.078*scatter)*(0.74+0.68*abs(x));
-    vec3 c=splitRay(bend+frost*grain,0.021*u_p.y*delta);
-    vec2 span=frost*vec2(1.06,0.52);
-    vec2 crossSpan=vec2(-span.y,span.x);
-    vec3 soft=(lamp(bend+span)+lamp(bend-span)+lamp(bend+crossSpan)+lamp(bend-crossSpan))*0.25;
-    c=mix(c,soft,0.41*u_p.z+0.36*scatter);
-    float fresnel=0.034+0.88*pow(1.0-normal.z,3.0);
-    vec3 reflection=lamp(p*vec2(-1,1)+vec2(-0.45*x,0.14*x));
-    c=mix(c,reflection,fresnel);
-    float ridge=1.0-smoothstep(0.82-aa,1.0+aa,abs(x));
-    float bevel=bell((x+0.77)/(0.047+aa))*0.056/(0.056+aa);
-    float glint=bell((x-0.32-0.21*sin(4.0*q.y+t))/(0.14+aa));
-    float v=0.32+0.68*bell(4.5*(q.y-0.22*sin(3.0*q.x-t)));
-    c*=0.38+0.62*ridge;
-    c+=u_p.w*(0.18+1.8*reflection)*u_pal[3]*(bevel+0.42*glint)*v;
-    c+=0.025*gel(u_pal[1])*ridge;
-    c=mix(c,soft*0.79+u_pal[3]*0.073,0.72*scatter);
-    return glassLight(c*(0.79+grain*0.37*u_p.z),fn);
-  }
-`;
-
 export const SPECTRAL_FOLD = GLASS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);

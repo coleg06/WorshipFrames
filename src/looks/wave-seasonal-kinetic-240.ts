@@ -3,7 +3,7 @@
 
 import {
   ARCADE, BAUHAUS, BUBBLES, FIELD_WIND, HARVEST, LAMP_CURTAIN, MONOLITHS,
-  PAPER_WAVES, SPARK_DRIFT, STREAMERS,
+  SPARK_DRIFT, STREAMERS,
 } from './seasonal-studies.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS } from './wave-rebuild-nature-mountains.js';
@@ -12,12 +12,13 @@ import { STAGE_RAIN, WET_STAGE } from './rain-stage.js';
 import { CLOUD_BANK, CLOUD_SEA } from './landscapes.js';
 import { FIREFLIES } from './meadow.js';
 import { TIDELINE, BACKWASH } from './swash.js';
+import { PAPER_WAVES } from './presswork.js';
 import { stillLife } from './still-life.js';
 import { PALM_SHADOWS, PALM_SUN } from './palm.js';
 import { ADVENT_RING } from './candle.js';
-import { ATMOSPHERE } from './atmosphere.js';
+import { SHUTTERS } from './shutters.js';
 import type { LookManifest } from '../types.js';
-import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 function look(
   id: number, slug: string, name: string, family: LookManifest['family'],
@@ -70,10 +71,10 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
   look(233,'pendulum-light-curtain','Pendulum Light Curtain','form','columns',65,
     ['Sway span','Filament count','Curtain weight','Lamp tips'],['form','stage','modern'],{ source: LAMP_CURTAIN }),
 
-  look(234,'layered-paper-waves','Layered Paper Waves','material','horizon',70,
-    ['Fold height','Sheet spacing','Cut depth','Edge glow'],['material','gradient','modern'],{ source: PAPER_WAVES }),
+  stillLife(look(234,'layered-paper-waves','Layered Paper Waves','material','horizon',70,
+    ['Fold height','Sheet spacing','Cut depth','Edge glow'],['material','gradient','modern'],{ source: PAPER_WAVES }), 'deckle', 'paper'),
 
-  {
+  stillLife({
     id: 235, slug: 'kinetic-louvers', name: 'Kinetic Louvers',
     family: 'pane', composition: 'columns', defaultPaletteId: 67,
     version: 2, defaultFinishId: 0, channels: ['W'],
@@ -86,45 +87,8 @@ export const WAVE_SEASONAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freez
       param('mirror-width', 'Mirror width', 0, 1, 0.5, false),
       param('grazing-light', 'Grazing light', 0, 1, 0.5, false),
     ],
-    fragmentSource: ATMOSPHERE + glsl`
-      vec3 renderLook(vec2 uv, vec2 fn) {
-        vec2 p = airFrame(fn);
-        float t = u_theta*u_wind;
-        vec4 seed = u_seed/64.0;
-        float tilt = 0.07 + 0.55*u_p.x + 0.24*(seed.y-0.5);
-        vec2 q = mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*p;
-        float pitch = (0.36+0.15*seed.z)/(0.85+1.58*u_complexity);
-        float x = q.x/pitch+seed.w;
-        float blade = floor(x);
-        float side = fract(x)-0.5;
-        vec2 h = hash22(vec2(blade,u_seed.z));
-        // Foreshorten each slat as it turns on its own fixed pivot.
-        float yaw = 0.52+0.15*h.x + (0.16+0.48*u_p.y)*sin(t+0.78*blade+u_seed.x);
-        float width = (0.32+0.166*u_p.z)*cos(yaw);
-        float dist = width-abs(side);
-        float aa = min(0.09,0.85/(pitch*u_resolution.y));
-        float mask = smoothstep(-aa,aa,dist);
-        float rim = exp(-abs(dist)/max(aa,0.011));
-        vec3 cool = airTint(u_pal[1]);
-        vec3 amber = airTint(u_pal[3]);
-        vec3 plum = airTint(u_pal[2]);
-        float key = 0.43*sin(t+u_seed.y)+0.29*(seed.x-0.5);
-        float haze = airCloud(p*vec2(1.9,3.8)+u_seed.xy+airWind(t)*0.52);
-        float hot = exp(-4.5*pow(abs(p.x-0.44*p.y-key),2.0));
-        vec3 air = (cool*0.042+mix(plum,amber,hot)*hot*0.27)*exp2(3.7*haze);
-        // Each face mirrors the same broad source, shifted by twice its yaw.
-        float delta = 2.0*yaw-1.30+0.40*q.y+0.27*side+0.4*key;
-        float reflection = exp(-7.0*delta*delta);
-        float spec = exp(-119.0*delta*delta);
-        vec3 metal = cool*(0.016+0.053*reflection)+mix(plum,amber,h.y)*0.014;
-        metal += mix(plum,amber,0.69)*(0.11*reflection+0.15*spec)*(0.42+hot);
-        metal *= 0.59+0.41*smoothstep(0.0,0.28,dist);
-        vec3 col = u_pal[0]*0.65+mix(air,metal,mask);
-        col += amber*u_p.w*rim*(0.055+0.71*hot)*smoothstep(-0.5,0.45,side);
-        return airExpose(col,fn);
-      }
-    `,
-  },
+    fragmentSource: SHUTTERS,
+  }, 'sateen', 'metal'),
 
   look(236,'floating-monolith-rims','Floating Monolith Rims','form','field',63,
     ['Monolith height','Orbit span','Bevel depth','Rim intensity'],['form','minimal','architectural'],{ source: MONOLITHS }),

@@ -17,6 +17,21 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.17.0 and glass, paper and cloth
+
+This release revises 34 Looks and 20 presets. All 360 Looks keep their IDs,
+controls and default settings. Existing Frame Codes still select the same
+colours, finishes and framing.
+
+The folds in Liquid Silk Canopy carry their own weave and cast shadows
+across the fabric beneath them. In Anamorphic Prism Bloom, two lights
+move across opposite edges of the frame. Reflections follow a slower
+cycle so successive passes differ within a loop.
+
+Eleven new AI-assisted still materials bring the library to 189 materials
+used by 197 Looks. Scenes that share cloth or paper reuse the same file.
+WebGL generates the motion and lighting locally.
+
 ## Version 0.16.0 and projected light
 
 This release revises 33 gradient Looks and 20 presets. All 360 Looks

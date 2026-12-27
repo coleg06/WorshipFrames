@@ -79,7 +79,7 @@ try {
   assert.equal(findings.presetCount, 140);
   assert.equal(findings.presetChecks, 420);
   assert.equal(findings.framingChecks, 12);
-  assert.equal(findings.gradientContrast.length, 34);
+  assert.equal(findings.gradientContrast.length, 68);
   for (const sample of findings.gradientContrast) {
     assert.ok(sample.contrastRatio >= 4.5, 'Portrait gradient contrast ' + JSON.stringify(sample));
   }
@@ -92,7 +92,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 220);
+  assert.equal(findings.recolorChecks, 254);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1440);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -350,6 +350,10 @@ async function browserChecks(native1080) {
     [101, [193, 289, 393]], [106, [206, 483]], [156, [455]],
     [170, [165, 251]], [305, [388, 423, 458]], [309, [130, 136, 142]],
     [381, [178, 276, 296]],
+    // The brightest folds and glass edges pass the centre at these phases.
+    [121, [105]], [124, [458]], [128, [282]], [132, [70]], [140, [317]],
+    [235, [317]], [241, [105]], [244, [317]], [300, [388]], [316, [105]],
+    [319, [494]], [323, [0, 35, 282]], [328, [458]], [331, [105, 423]],
   ]) {
     const look = WF.getLookById(id);
     for (const design of [WF.createDefaultDesign(look), { ...WF.createDefaultDesign(look), paletteId: 12 }]) {
@@ -563,6 +567,7 @@ async function browserChecks(native1080) {
   const materials = WF.LOOKS.filter(l => l.material);
   for (const id of new Set([
     101,102,103,104,105,106,107,108,156,157,159,160,162,164,168,170,
+    121,122,123,124,125,127,128,129,130,131,132,133,137,140,171,175,
     193,220,257,263,265,301,302,303,304,305,306,307,308,309,310,311,312,321,325,326,333,
     ...WF.MOTION_STUDIES.map(l => l.id), ...materials.map(l => l.id),
   ])) {

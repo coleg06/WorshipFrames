@@ -28,12 +28,12 @@ function look(spec: StageLook, source: { fragment: string; lightSource?: string 
 }
 
 export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
-  look({
+  stillLife(look({
     id: 241, slug: 'dichroic-glass-fins', name: 'Dichroic Glass Fins', family: 'pane',
     composition: 'columns', defaultPaletteId: 58, tags: ['pane', 'glass', 'prism', 'modern'],
     params: [param('pitch','Fin spacing',0.12,0.38,0.23,true), param('rake','Fin tilt',-0.6,0.6,0.24,true),
       param('split','Edge separation',0.04,0.19,0.105,false), param('sweep','Light travel',0.18,0.85,0.55,false)],
-  }, { fragment: GLASS_FINS, lightSource: STUDIO_LIGHT }),
+  }, { fragment: GLASS_FINS }), 'causticfield', 'glass'),
   look({
     id: 242, slug: 'fresnel-lens-rings', name: 'Fresnel Lens Rings', family: 'pane',
     composition: 'field', defaultPaletteId: 60, tags: ['pane','optical','stage'],
@@ -46,12 +46,12 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
     params: [param('bay','Arch bay width',0.24,0.76,0.46,true), param('rise','Arch rise',0.14,0.55,0.32,true),
       param('flutes','Glass flutes',3,11,7,false,{integer:true}),param('lead','Glass seam width',0.006,0.022,0.012,false)],
   }, { fragment: REFRACT_ARCH, lightSource: STUDIO_LIGHT }),
-  look({
+  stillLife(look({
     id: 244, slug: 'crystal-facet-drift', name: 'Crystal Facet Drift', family: 'pane',
     composition: 'field', defaultPaletteId: 48, tags: ['pane','crystal','modern'],
     params: [param('facet','Crystal size',0.18,0.62,0.36,true),param('cut','Crystal cut',0.08,0.82,0.54,true),
       param('turn','Facet angle',-0.8,0.8,-0.23,false),param('polish','Edge polish',0.012,0.052,0.031,false)],
-  }, { fragment: CUT_CRYSTAL, lightSource: STUDIO_LIGHT }),
+  }, { fragment: CUT_CRYSTAL }), 'rutile', 'glass'),
   look({
     id: 245, slug: 'liquid-mercury-glass', name: 'Liquid Mercury Glass', family: 'material',
     composition: 'field', defaultPaletteId: 58, tags: ['material','glass','fluid'],

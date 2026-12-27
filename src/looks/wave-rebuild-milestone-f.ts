@@ -7,7 +7,8 @@ import { EMBER_GALAXY } from './galactic-disk.js';
 import { ORION, ORION_FIELD } from './orion.js';
 import { HIGH_WINDOWS, COUNTER_AIR } from './counterpoint.js';
 import { OPAL_LEADLIGHT } from './nacre.js';
-import { TRINITY, LOOM } from './metalwork.js';
+import { TRINITY } from './goldwork.js';
+import { LOOM } from './threadwork.js';
 import { stillLife } from './still-life.js';
 import { CHALICE } from './communion.js';
 import { BRAZIER, COMBUSTION } from './brazier.js';
@@ -38,10 +39,10 @@ export const WAVE_REBUILD_MILESTONE_F_LOOKS: readonly LookManifest[] = Object.fr
     ['Cross scale','Wind','Cloud depth','Backlight'],GOOD_FRIDAY,['good-friday','chiaroscuro'],STORM_LIGHT), 'timber', 'landscape', 5),
   stillLife(rebuilt(224,'pentecost-wind-flames','Pentecost Wind Flames','current','field',86,
     ['Current scale','Wind turbulence','Flame softness','Radiant air'],BRAZIER,['pentecost','fire','wind','brazier','dusk'],COMBUSTION), 'ironbowl', 'fire'),
-  rebuilt(251,'metatron-star-loom','Metatron Star Loom','pane','field',61,
-    ['Turn','Star size','Glass density','Wire glow'],LOOM,['stage','architectural','prism']),
-  rebuilt(253,'trinity-triquetra-rings','Trinity Triquetra Rings','current','field',83,
-    ['Weave reach','Band width','Surface depth','Edge light'],TRINITY,['sacred','silk','weave']),
+  stillLife(rebuilt(251,'metatron-star-loom','Metatron Star Loom','pane','field',61,
+    ['Turn','Star size','Glass density','Wire glow'],LOOM,['stage','architectural','prism']), 'orrery', 'glass'),
+  stillLife(rebuilt(253,'trinity-triquetra-rings','Trinity Triquetra Rings','current','field',83,
+    ['Light reach','Band width','Surface depth','Edge light'],TRINITY,['sacred','silk','weave','embroidery']), 'vestment'),
   stillLife(rebuilt(258,'ember-galaxy-swirl','Ember Galaxy Swirl','haze','field',83,
     ['Nebula scale','Dust turbulence','Cloud depth','Ember starlight'],EMBER_GALAXY,['cosmic','nebula','dust','spiral','stars']), 'spiral', 'celestial'),
   stillLife(rebuilt(272,'opal-leadlight-rings','Opal Leadlight Rings','material','field',71,
@@ -55,6 +56,6 @@ export const WAVE_REBUILD_MILESTONE_F_LOOKS: readonly LookManifest[] = Object.fr
     ['Counterpoint sway','Flute spacing','Glass body','Transmitted light'],HIGH_WINDOWS,['architectural','fluted-glass'],COUNTER_AIR), 'counterpoint', 'architecture'),
   stillLife(rebuilt(299,'nebula-prism-spiral','The Choir Beyond Orion','haze','field',91,
     ['Deep-field scale','Cloud turbulence','Emission depth','Starlight'],ORION,['cosmic','nebula','deep-field','stars'],ORION_FIELD), 'orion', 'celestial'),
-  rebuilt(300,'tricentennial-crown','Tricentennial Crown','current','field',83,
-    ['Fan spread','Silk breadth','Fold depth','Champagne edge'],CROWN,['signature','fan','silk','celebration']),
+  stillLife(rebuilt(300,'tricentennial-crown','Tricentennial Crown','current','field',83,
+    ['Fan spread','Silk breadth','Fold depth','Champagne edge'],CROWN,['signature','fan','silk','celebration']), 'couching', 'textile'),
 ]);

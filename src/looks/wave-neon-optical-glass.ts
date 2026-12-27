@@ -2,9 +2,10 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import { CAUSTIC_POOL, WATER_NORMALS } from './tides.js';
-import { STUDIO_LIGHT, REEDED, DICHROIC, ACRYLIC } from './glass.js';
-import { OPAL } from './silk.js';
-import { ANAMORPHIC } from './lens.js';
+import { STUDIO_LIGHT, DICHROIC, ACRYLIC } from './glass.js';
+import { REEDED } from './cover-glass.js';
+import { OPAL } from './watered-silk.js';
+import { ANAMORPHIC } from './cylinder-optics.js';
 import { COURTYARD_LIGHTS } from './courtyard-lights.js';
 import { stillLife } from './still-life.js';
 import { NAVE, NAVE_AIR } from './optics.js';
@@ -39,7 +40,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     tags: ['current', 'water', 'caustics', 'prism'],
     tier: 'supporter',
   },
-  {
+  stillLife({
     id: 314,
     slug: 'reeded-cathedral-glass',
     name: 'Reeded Cathedral Glass',
@@ -61,11 +62,11 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('frost', 'Glass frost', 0.0, 1.0, 0.32, false),
       param('sheen', 'Flute sheen', 0.05, 0.95, 0.56, false),
     ],
-    lightSource: STUDIO_LIGHT, fragmentSource: REEDED,
+    fragmentSource: REEDED,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['pane', 'stained-glass', 'glass', 'modern'],
+    tags: ['pane', 'stained-glass', 'glass', 'modern', 'ruby'],
     tier: 'supporter',
-  },
+  }, 'rondel', 'glass'),
   {
     id: 315,
     slug: 'dichroic-light-planes',
@@ -93,7 +94,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     tags: ['pane', 'prism', 'modern', 'bold'],
     tier: 'supporter',
   },
-  {
+  stillLife({
     id: 316,
     slug: 'anamorphic-prism-bloom',
     name: 'Anamorphic Prism Bloom',
@@ -119,7 +120,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['haze', 'stage', 'cinematic', 'gradient'],
     tier: 'supporter',
-  },
+  }, 'cylinder', 'optical'),
   {
     id: 317,
     slug: 'frosted-acrylic-lightbox',
@@ -174,7 +175,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     tags: ['haze', 'stained-glass', 'sacred', 'cathedral'],
     tier: 'supporter',
   }, 'flagstones', 'architecture'),
-  {
+  stillLife({
     id: 319,
     slug: 'opaline-silk-prism',
     name: 'Opaline Silk Prism',
@@ -200,7 +201,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['material', 'gradient', 'prism', 'worship'],
     tier: 'supporter',
-  },
+  }, 'taffeta', 'textile'),
   stillLife({
     id: 320,
     slug: 'optical-bokeh-curtain',
