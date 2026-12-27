@@ -1,205 +1,105 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Beam Networks — Worship Frames Engine
 import { glsl } from './shared.js';
-import { LENS } from './lens.js';
+import { SMALL_REFLECTORS } from './small-reflectors.js';
+import { DRIFTING_ROWS } from './drifting-rows.js';
 
-// Each depth layer wraps in a different integral number of rows. The
-// pattern is taller than the picture. A flake crossing a cell boundary
-// keeps its index, velocity, colour and focus until it is off screen.
-export const SEASONAL = LENS + glsl`
-  vec3 snowfall(vec2 p,float density,float softness,float breeze,bool foil){
-    vec3 c=vec3(0);
-    float t=TAU*drift();
-    for(int i=0;i<6;i++){
-      float k=float(i),z=k*0.2;
-      float pitch=(22.0-19.0*z)*(0.64+0.68*u_complexity);
-      float rows=ceil(pitch*1.22)+1.0;
-      vec2 q=p*pitch+u_seed.wy+11.24*k;
-      q.x+=breeze*(0.33+0.47*z)*sin(t+3.2*k+1.9*p.y);
-      q.y+=rows*drift()+0.5*sin(t+1.31*k)+hash12(vec2(floor(q.x),k));
-      vec2 cell=vec2(floor(q.x),mod(floor(q.y),rows));
-      vec2 h=hash22(cell+k*6.2);
-      vec2 v=fract(q)-0.5-(hash22(cell.yx+u_seed.wx)-0.5)*0.52;
-      float alive=smoothstep(0.97,1.01,h.y+density*(0.18+0.42*u_complexity));
-      float aa=0.59*pitch/u_resolution.y;
-      float size=0.025+0.023*h.x;
-      float blur=softness*(0.045*abs(k-2.0)+0.041*z);
-      float r=sqrt(size*size+blur*blur+aa*aa);
-      float intensity=spot(v/r)*size/r;
-      float turnAngle=TAU*h.y+t*(1.0+floor(h.x*2.0));
-      float sheen=0.73+0.25*sin(turnAngle);
-      vec3 color=mix(u_pal[3],vec3(peak3(u_pal[3])),0.57);
-      if(foil){
-        vec2 a=turn(turnAngle)*v;
-        float width=0.055+0.074*h.x;
-        float tilt=abs(sin(turnAngle+TAU*h.x));
-        float d=max(abs(a.y)-width,abs(a.x)-width*tilt*0.46);
-        intensity=1.0-smoothstep(-aa-blur,aa+blur,d);
-        sheen=(0.12+1.9*pow(tilt,7.0))*(0.48+0.52*step(0.0,a.x));
-        color=mix(gel(u_pal[2]),gel(u_pal[3]),h.x);
-      }
-      c+=color*intensity*alive*sheen*(1.0-smoothstep(0.16,0.23,length(v)));
-    }
-    return c;
+// Backstage. Tilt, roll and precession change the projected area of each
+// piece of foil as it tumbles. A shallow curl carries the reflection
+// across the metal instead of making the whole sheet flash at once.
+export const CONFETTI = SMALL_REFLECTORS + DRIFTING_ROWS + glsl`
+  float cover(float side,float distance,float width) {
+    // Integrate both edges of a projected strip. When seen edge-on
+    // its energy vanishes with its area, even inside the blur circle.
+    return smoothstep(-width,width,side-distance)-smoothstep(-width,width,-side-distance);
   }
-  vec3 seasonalLight(vec3 c,vec2 fn){
-    // Keep the centre of a veil or a snowstorm continuous. Grade the
-    // overlapping lamps by brightness, leaving headroom for tiny sparks.
-    c*=diffuseKey(fn)*(0.29+1.02*u_p.w);
-    float shoulder=0.202;
-    float x=luma709(c)/shoulder;
-    return c*(0.24+0.76*inversesqrt(1.0+x*x));
+  vec3 foilImage(Parcel a,vec2 p,float t,float span,float z,float size,vec2 pitch,float descent,vec3 gold,vec3 bulb,vec3 scene) {
+    float alive=smoothstep(0.911,1.079,a.grain.x+0.113+0.871*u_p.x);
+    if(alive<0.001)return scene;
+    float focal=z-0.559;
+    float coc=(0.041+0.301*u_p.y)*focal*focal*size;
+    float shutter=0.0091*descent;
+    float aa=filmPixel();
+    float optical=sqrt(0.461*aa*aa+shutter*shutter+coc*coc);
+    vec2 halfSize=vec2(0.025+0.016*a.grain.y,0.049+0.047*a.stream.x)*size;
+    float cap=min(pitch.x*0.259, pitch.y*0.379);
+    float blur=min(optical,0.411*cap);
+    float dist=length(a.local);
+    if(dist>=cap)return scene;
+    // The screen projection of two orthogonal vectors on the foil.
+    float arc=swingAt(6.19*a.stream.y,t,span);
+    float roll=a.blink+0.93*u_p.z*arc;
+    float twist=TAU*a.grain.y+0.613*sin(a.blink+0.71*arc);
+    float tilt=TAU*a.stream.x+0.63*arc+1.61*sin(a.blink-0.917);
+    vec3 u=vec3(cos(roll),0.0,sin(roll));
+    vec3 v=vec3(-u.z*sin(tilt),cos(tilt),u.x*sin(tilt));
+    mat2 azimuth=turn(twist+0.161*sin(roll+arc));
+    u.xy=azimuth*u.xy;
+    v.xy=azimuth*v.xy;
+    vec3 n=cross(u,v);
+    float visible=abs(n.z);
+    vec2 dx=vec2(v.y,-v.x)/max(0.001,length(v.xy));
+    vec2 dy=vec2(-u.y,u.x)/max(0.001,length(u.xy));
+    float width=abs(dot(dx,u.xy))*halfSize.x;
+    float height=abs(dot(dy,v.xy))*halfSize.y;
+    float along=dot(dy,a.local);
+    float film=cover(width,abs(dot(dx,a.local)),blur)*cover(height,abs(along),blur);
+    // A defocused sliver retains the anisotropy of the projected foil.
+    // Integrate its second moments with the circular point spread.
+    vec2 du=u.xy*halfSize.x, dv=v.xy*halfSize.y;
+    vec2 variance=(du*du+dv*dv)/3.0+0.277*blur*blur;
+    float covariance=(du.x*du.y+dv.x*dv.y)/3.0;
+    float det=max(1e-18,variance.x*variance.y-covariance*covariance);
+    vec2 q=variance.yx*a.local-covariance*a.local.yx;
+    float area=4.0*visible*halfSize.x*halfSize.y;
+    float image=exp(-0.5*dot(q,a.local)/det)*min(1.0,area/(TAU*sqrt(det)));
+    film=mix(image,film,smoothstep(0.071,0.347,visible)*smoothstep(0.909,2.91,halfSize.y/blur));
+    film*=(1.0-smoothstep(0.831*cap,cap,dist))*min(1.0,blur/optical);
+    float curl=0.47*(a.grain.y-0.51)*clamp(along/max(height,blur),-1.0,1.0);
+    vec3 normal=normalize(n+curl*v);
+    vec3 ray=normalize(vec3(p.x,p.y-0.5,1.953));
+    vec3 mirror=reflect(ray,normal);
+    float front=max(0.0,dot(mirror,vec3(0.491,-0.553,-0.671)));
+    float wing=max(0.0,dot(mirror,vec3(-0.874,0.103,-0.473)));
+    float reflection=0.047+1.017*front*front+0.873*pow(wing,3.0);
+    float spark=pow(front,33.0)+0.611*pow(wing,21.0);
+    float edge=smoothstep(0.611,1.0,abs(along)/max(height,blur));
+    vec3 foil=gold*(reflection+0.037*edge)*(0.19+0.753*a.stream.y);
+    foil+=bulb*(0.023*visible+3.279*spark);
+    vec3 reflected=mix(gel(u_pal[1]),vec3(1.0,0.137,0.061),0.67);
+    float rose=0.31+0.617*abs(mirror.y);
+    foil+=rose*(scene*0.417+0.041*reflected)*(1.0-0.73*front);
+    float energy=0.219+1.619*u_p.w;
+    return mix(scene,foil*energy,film*alive);
   }
-`;
-
-export const CONFETTI = glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    vec3 c=velvet(p,fn,0.93,0.86);
-    float rim=0.56+0.38*sin(3.7*p.x-1.91*p.y+0.58*sin(TAU*drift())+u_seed.y);
-    c+=bulbs(p,fn,1.2,u_p.y,0.21,0.16,0.26,true)*0.42;
-    c+=snowfall(p,u_p.x,u_p.y*0.68,1.42*u_p.z,true)*(0.12+1.02*rim);
-    return seasonalLight(c,fn);
+  vec3 ribbonCut(vec2 p,float layer,float t,float span,vec3 gold,vec3 bulb,vec3 scene) {
+    float z=(layer+0.53)/9.27;
+    float size=0.059+0.224*z*z;
+    vec2 pitch=vec2(1.21,1.281)*size*(1.419-0.381*u_p.x-0.193*u_complexity);
+    float descent=0.081+0.097*z;
+    Parcel a=parcelAt(p,pitch,layer,descent,0.19+0.781*u_p.z,t,span,false);
+    vec3 image=foilImage(a,p,t,span,z,size,pitch,descent,gold,bulb,scene);
+    if(a.weight>=1.0)return image;
+    Parcel b=parcelAt(p,pitch,layer,descent,0.19+0.781*u_p.z,t,span,true);
+    return mix(foilImage(b,p,t,span,z,size,pitch,descent,gold,bulb,scene),image,a.weight);
   }
-`;
-
-// Hanging sequins, velvet behind vertical strands, and sparks falling from
-// the canopy share the same camera but use different spatial distributions.
-const SHIMMER = glsl`
-  vec3 shimmer(vec2 fn,int mode) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 gold=gel(u_pal[3]),amber=gel(u_pal[2]);
-    float curtain=sin(p.x*14.4+u_seed.x+u_p.z*sin(t+p.y*3.4));
-    float ridges=pow(abs(curtain),3.0);
-    float edge=smoothstep(0.06,0.52,abs(fn.x-0.5));
-    float weight=mode==1 ? edge*0.8+0.2 : 0.17+0.83*pow(fn.y,1.6);
-    if(mode==2)weight=0.17+0.83*smoothstep(0.15,0.55,abs(fn.y-0.5)+0.15*edge);
-    vec3 c=velvet(p,fn,0.61,0.73);
-    c+=mix(gel(u_pal[1]),amber,0.26)*weight*ridges*(0.04+0.026*u_p.y);
-    for(int i=0;i<5;i++){
-      float k=float(i),z=0.25*k;
-      float pitch=(5.7+7.6*k)*(0.64+0.66*u_complexity);
-      vec2 q=p*pitch+u_seed.zy+5.7*k;
-      q.x+=u_p.z*0.3*sin(4.13*p.y+k+t);
-      if(mode==0)q.y+=p.x*p.x*0.34*pitch;
-      float lane=floor(q.x);
-      vec2 h=hash22(vec2(lane,k)+u_seed.zw);
-      q.y+=h.x*7.0;
-      if(mode!=0)q.y+=drift()*(2.0+2.0*k);
-      float phase=mod(floor(q.y),2.0+2.0*k);
-      float seed=hash12(vec2(lane,mode==0?floor(q.y):phase)+u_seed.xx);
-      float gate=smoothstep(0.99,1.07,h.y+u_p.x*(0.38+0.33*z));
-      vec2 v=fract(q)-0.5;
-      v.x+=0.26*(h.x-0.5);
-      float aa=pitch/u_resolution.y;
-      float radius=0.043+0.116*seed+0.052*u_p.y;
-      float gleam=0.5+0.5*sin(13.7*seed+t+3.7*h.x);
-      float brightness=0.16+1.43*pow(gleam,5.0);
-      float lamp=spot(v/(radius+aa))*radius/(radius+aa);
-      float wire=bell(v.x/(0.015+aa))*0.016/(0.017+aa);
-      if(mode==1)lamp=bell(v.x/(0.039+aa))*bell(v.y/0.31)*0.061/(0.062+aa);
-      if(mode==2)lamp*=0.26;
-      lamp*=1.0-smoothstep(0.34,0.50,abs(v.y));
-      vec3 tint=mix(amber,gold,0.36+0.64*seed);
-      c+=tint*gate*weight*(brightness*lamp+wire*0.038);
-    }
-    if(mode==1){
-      float fall=bell((p.x+0.11*sin(t)+0.26*p.y)*3.5);
-      c+=mix(gold,amber,0.32)*0.062*weight*fall;
-      c+=bulbs(p,fn,0.81,u_p.y,0.18,0.19,0.81,false)*weight*0.67;
-    }
-    if(mode==2){
-      c+=gold*stars(p+0.012*orbit(t),66.0,4.7,t,0.74*u_p.x,0.8,gold)*weight;
-      c+=bulbs(p,fn,1.1,u_p.y,0.35,0.21,0.92,false)*weight*1.18;
-    }
-    return seasonalLight(c,fn);
-  }
-`;
-export const CURTAIN = SHIMMER + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){return shimmer(fn,0);}
-`;
-export const TINSEL = SHIMMER + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){return shimmer(fn,1);}
-`;
-export const CHAMPAGNE = SHIMMER + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){return shimmer(fn,2);}
-`;
-
-// Sixfold dendrites. Repeated side branches meet a single central spine,
-// all drawn with the same screen-space filter width.
-export const GLINT = glsl`
-  float crystal(vec2 v,float r,float softness) {
-    float angle=atan(v.y,v.x+0.00001);
-    float a=angle-round(angle*3.0/PI)*PI/3.0;
-    vec2 q=length(v)*vec2(cos(a),abs(sin(a)))/r;
-    float d=length(q-vec2(min(q.x,1.0),0.0));
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      vec2 u=q-vec2(0.19+0.156*k,0);
-      vec2 branch=vec2(0.56,0.829);
-      float len=0.095+0.16*sin(k*0.91+0.33);
-      d=min(d,length(u-branch*clamp(dot(u,branch),0.0,max(0.045,len))));
-    }
-    float w=0.015+0.48/(r*u_resolution.y)+softness;
-    return bell(d/w)*0.023/w+0.16*bell(d/(0.076+softness));
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 key=gel(u_pal[2]),white=gel(u_pal[3]);
-    vec3 c=velvet(p,fn,0.61,1.0)+key*0.013;
-    float edge=0.50+0.41*sin(3.51*p.x+4.2*p.y+u_seed.x);
-    c+=bulbs(p,fn,0.74,u_p.y,0.17,0.11,0.62,true)*edge;
-    float format=mix(0.50,1.0,smoothstep(0.54,1.53,u_resolution.x/u_resolution.y));
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      vec2 h=hash22(vec2(k,u_seed.y));
-      float side=mod(k,2.0)*2.0-1.0;
-      vec2 center=vec2((0.27+0.22*h.x)*side,0.85*(h.y-0.5));
-      if(i==0)center=vec2(-0.38,0.298);
-      if(i==1)center=vec2(0.39,-0.31);
-      if(i==2)center=vec2(-0.44,-0.167);
-      if(i==3)center=vec2(0.30,0.35);
-      if(i==4)center=vec2(-0.26,-0.37);
-      vec2 v=p-center*vec2(u_resolution.x/u_resolution.y,1.0)+0.036*u_p.z*orbit(t+k);
-      float size=(i<=1?0.143+0.085*u_p.z:0.038+0.069*h.x)*format;
-      float crystalLight=crystal(turn(k+0.18*sin(t+h.y*TAU))*v,size,u_p.y*(i<=1?0.01:0.08));
-      float glow=0.73+0.38*cos(5.2*h.x+t);
-      c+=mix(key,white,0.50)*crystalLight*glow*0.74*smoothstep(k-1.0,k+1.0,1.0+u_p.x*7.0);
-    }
-    c+=snowfall(p,u_p.x*0.49,u_p.y,0.27,false)*0.43;
-    return seasonalLight(c,fn);
-  }
-`;
-export const WINTER = glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 blue=gel(u_pal[1]),ice=gel(u_pal[2]),silver=gel(u_pal[3]);
-    vec2 q=turn(0.47)*(p+0.019*orbit(t));
-    float fuzz=billow(q*6.2+u_seed.xy+orbit(t)*0.21);
-    // Crystals grow in uneven shelves that follow the fracture field.
-    float edge=0.14+0.86*smoothstep(-0.49,0.71,0.73*sin(2.4*q.x+4.1*q.y)+1.18*fuzz);
-    vec3 c=u_pal[0]+blue*(0.026+0.021*fuzz)+ice*0.023*edge;
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      vec2 grid=turn(k*1.62)*q*(2.6+k*1.46)*(0.74+0.51*u_complexity);
-      grid.x+=grid.y*0.58;
-      vec2 cell=floor(grid);
-      vec2 v=fract(grid);
-      float diagonal=v.x-v.y;
-      float seam=min(min(v.x,v.y),min(1.0-v.x,1.0-v.y));
-      float h=hash12(cell+u_seed.xy+step(0.0,diagonal));
-      float r=min(abs(diagonal),seam);
-      float beam=bell(2.2*(sin(5.1*h+t)+q.x+q.y*0.56));
-      float crack=bell(r/(0.012+0.038*u_p.y));
-      float highlight=exp(-r*5.1)*(0.025+0.15*beam);
-      vec3 tint=mix(blue,ice,smoothstep(0.22,0.83,h));
-      c+=tint*edge*u_p.x*(0.057*h+highlight);
-      c+=silver*crack*edge*(0.016+0.21*beam)*u_p.z;
+    float t=lightPhase(),span=boundedTravel(2.137,1.067);
+    float pan=swingAt(0.517*u_seed.x,t,span);
+    float lift=swingAt(0.217*u_seed.z,2.0*t,span);
+    vec3 gate=closeUp(fn,vec2(581.0,243.0),1.009);
+    vec3 plate=negativeAt(gate.xy,gate.z);
+    vec2 p=vec2(framePoint(fn).x,1.0-fn.y);
+    vec3 gold=mix(vec3(1.0,0.431,0.079),gel(u_pal[2]),0.109);
+    vec3 bulb=mix(vec3(1.0,0.811,0.467),gel(u_pal[3]),0.23);
+    float wash=bell(((fn.x-0.171)*u_resolution.x/u_resolution.y-0.263*pan+0.573*fn.y)/0.537);
+    float light=(0.529+0.917*wash+0.133*lift);
+    vec3 c=roomLight(plate,0.431)*light;
+    c+=gel(u_pal[1])*0.019*wash;
+    for(int i=0;i<9;i++){
+      c=ribbonCut(p,float(i),t,span,gold*light,bulb,c);
     }
-    c+=silver*(0.021+0.082*fuzz)*edge;
-    c+=snowfall(p,0.49*u_p.x,u_p.y,0.21,false)*0.72;
-    return seasonalLight(max(vec3(0),c),fn)*0.71;
+    vec3 hot=gel(c)*smoothstep(0.539,2.97,luma709(c));
+    return closeExposure(c,fn,0.983)+0.267*hot;
   }
 `;

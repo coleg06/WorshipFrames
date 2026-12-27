@@ -8,18 +8,19 @@ import {
 import { CROSS_HAZE, VELVET_SPOTS } from './cross-light.js';
 import { NAVE_SKY, RIB_VAULT } from './nave.js';
 import { stillLife } from './still-life.js';
-import { AURORA_PRISM, CUT_CRYSTAL, GLASS_FINS } from './stage-optics.js';
+import { AURORA_PRISM } from './prismatic-gradient.js';
+import { CUT_CRYSTAL, GLASS_FINS } from './stage-optics.js';
 import { STUDIO_LIGHT } from './glass.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 type StageLook = Pick<LookManifest, 'id' | 'slug' | 'name' | 'family' | 'composition' |
-  'defaultPaletteId' | 'params' | 'tags'>;
+  'defaultPaletteId' | 'params' | 'tags'> & { version?: number };
 
 function look(spec: StageLook, source: { fragment: string; lightSource?: string }): LookManifest {
   return {
-    ...spec, version: 2, channels: ['O'], nativeOsc: 1, nativeRate: 0, nativeWinding: 0,
+    ...spec, version: spec.version ?? 2, channels: ['O'], nativeOsc: 1, nativeRate: 0, nativeWinding: 0,
     breatheThreshold: 0, boilThreshold: 1, bitrateBoost: spec.family === 'haze' ? 1.2 : 1,
     defaultFinishId: 0, provenance: BEAM_SHADER_PROVENANCE, tier: 'supporter',
     fragmentSource: source.fragment, lightSource: source.lightSource,
@@ -114,11 +115,11 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
       param('travel','Fixture sweep',0.03,0.25,0.11,false),param('dust','Dust light',0.15,1.25,0.80,false)],
   }, { fragment: VELVET_SPOTS, lightSource: CROSS_HAZE }), 'diagonals', 'stage'),
   look({
-    id: 257, slug: 'aurora-prism-veil', name: 'Aurora Prism Veil', family: 'haze',
+    id: 257, version: 3, slug: 'aurora-prism-veil', name: 'Aurora Prism Veil', family: 'haze',
     composition: 'columns', defaultPaletteId: 53, tags: ['haze','aurora','gradient'],
     params: [param('fold','Veil fold',2.7,7.4,4.8,true),param('fall','Veil fall',0.09,0.43,0.26,true),
       param('twist','Skyward twist',0.1,1.1,0.62,false),param('silvery','Ray glint',0.15,1.2,0.88,false)],
-  }, { fragment: AURORA_PRISM, lightSource: STUDIO_LIGHT }),
+  }, { fragment: AURORA_PRISM }),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 258),
   look({
     id: 259, slug: 'silk-halo-pulse', name: 'Silk Halo Pulse', family: 'current',

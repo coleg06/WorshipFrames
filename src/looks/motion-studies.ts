@@ -149,7 +149,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
     fragmentSource: LAST_LIGHT,
   }, 'embersea', 'landscape'),
   {
-    ...motion, id: 381, slug: 'daylight-leak', name: 'Daylight Leak',
+    ...motion, version: 2, id: 381, slug: 'daylight-leak', name: 'Daylight Leak',
     family: 'haze', composition: 'field', defaultPaletteId: 125,
     tags: ['film', 'prism', 'light leak', 'gradient', 'soft'],
     params: [

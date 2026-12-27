@@ -64,20 +64,6 @@ export const LENS = STARS + glsl`
     return u_pal[0]+tint*(0.008+(0.013+0.058*side)*spread)*exp2(2.61*cloud)*value;
   }
 `;
-export const BOKEH_CURTAIN = LENS + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float flare=brush(p*vec2(12.0,0.74)+u_seed.xy+0.25*orbit(t));
-    vec3 c=velvet(p,fn,0.86,u_p.w);
-    c+=gel(u_pal[1])*u_p.w*0.031*exp2(2.4*flare);
-    float beam=fract(p.x*3.1+0.21*flare+0.031*sin(t))-0.5;
-    c+=mix(gel(u_pal[2]),gel(u_pal[1]),fn.x)*0.042*bell(beam*6.8)*fn.y;
-    c+=bulbs(p,fn,u_p.x,u_p.y,0.326,0.23,0.12*u_p.z,false)*0.87;
-    c+=stars(p+0.034*orbit(t),19.8,1.18,t,0.31,0.36,u_pal[3]);
-    return c;
-  }
-`;
 // The internal reflections lie on the line from the off-axis source to the
 // optical centre. A cylindrical element stretches the point horizontally.
 export const ANAMORPHIC = LENS + glsl`

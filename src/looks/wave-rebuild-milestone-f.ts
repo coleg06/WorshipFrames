@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
-import { FESTIVAL, JUBILEE, CROWN } from './celebration.js';
+import { FLYTOWER_SPARKS } from './spark-curtain.js';
+import { CROWN } from './celebration.js';
+import { LAKESIDE } from './night-harbour.js';
 import { EMBER_GALAXY } from './galactic-disk.js';
 import { ORION, ORION_FIELD } from './orion.js';
 import { HIGH_WINDOWS, COUNTER_AIR } from './counterpoint.js';
@@ -44,10 +46,10 @@ export const WAVE_REBUILD_MILESTONE_F_LOOKS: readonly LookManifest[] = Object.fr
     ['Nebula scale','Dust turbulence','Cloud depth','Ember starlight'],EMBER_GALAXY,['cosmic','nebula','dust','spiral','stars']), 'spiral', 'celestial'),
   stillLife(rebuilt(272,'opal-leadlight-rings','Opal Leadlight Rings','material','field',71,
     ['Glass scale','Refraction','Opal softness','Pearl light'],OPAL_LEADLIGHT,['glass','opalescent','caustic']), 'nacre', 'architecture'),
-  rebuilt(279,'festival-spark-curtain','Festival Spark Curtain','haze','columns',85,
-    ['Curtain light','Bokeh depth','Magenta haze','Gold bloom'],FESTIVAL,['celebration','bokeh','anamorphic']),
-  rebuilt(280,'jubilee-crown-burst','Jubilee Crown Burst','haze','field',61,
-    ['Burst radius','Spark trails','Atmosphere','Spark light'],JUBILEE,['celebration','stage','fireworks']),
+  stillLife(rebuilt(279,'festival-spark-curtain','Festival Spark Curtain','haze','columns',85,
+    ['Curtain fullness','Bokeh depth','Magenta haze','Gold bloom'],FLYTOWER_SPARKS,['celebration','bokeh','stage','sparks']), 'spillway', 'stage'),
+  stillLife(rebuilt(280,'jubilee-crown-burst','Jubilee Crown Burst','haze','field',61,
+    ['Burst radius','Spark trails','Atmosphere','Spark light'],LAKESIDE,['celebration','stage','fireworks','lake']), 'seefeld', 'landscape'),
   // These two historic slugs are intentionally retained from the live registry.
   stillLife(rebuilt(282,'chromatic-arc-cathedral','Clerestory in Counterpoint','pane','columns',77,
     ['Counterpoint sway','Flute spacing','Glass body','Transmitted light'],HIGH_WINDOWS,['architectural','fluted-glass'],COUNTER_AIR), 'counterpoint', 'architecture'),

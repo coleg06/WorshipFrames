@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
+import { LANTERN_LIGHT } from './spectral-light.js';
 import { RADIANCE } from './radiance.js';
 
 // The pigment is transported in material coordinates. Offset vortices roll
@@ -82,32 +83,63 @@ export const MARBLING = RADIANCE + glsl`
   }
 `;
 
-// Violet and rose light through an almost completely defocused cloud bank.
-export const CLOUD_GRADIENT = RADIANCE + glsl`
+// A veil of high cirrus around an opening in a bank of violet cloud.
+// Tilt the lit face upwards and let the shadow of the near bank
+// drift slowly over it. Cloud softness sets the penumbra width.
+export const CLOUD_GRADIENT = LANTERN_LIGHT + glsl`
+  float velvetAir(vec2 p){
+    float a=brush(p);
+    vec2 q=2.039*turn(0.931)*p+0.39*a;
+    float b=brush(q);
+    float c=brush(turn(-0.639)*q*2.041+0.53*b);
+    return 0.71*a+0.39*b+0.179*u_complexity*c;
+  }
   vec3 renderLook(vec2 uv,vec2 fn){
-    float t=TAU*drift();
-    vec2 p=turn(0.59)*(framePoint(fn)/u_p.x);
-    vec2 m=orbit(t+u_seed.y)*u_p.y;
-    vec2 n=orbit(t+u_seed.x)*u_p.y;
-    p+=0.42*m+0.051*reach()*orbit(t);
-    float height=brush(1.43*p+u_seed.xy+m);
-    float fold=brush(2.98*p+u_seed.wz+height*0.38-n);
-    vec2 v=p+vec2(height,fold)*u_p.z*(0.59+0.79*u_complexity);
-    float arc=0.51*sin(1.95*v.x+0.47+n.x);
-    float depth=0.18+0.084*height;
-    float q=v.y-0.49*arc;
-    float rose=bell((q+0.39)/(0.29+depth))*bell((v.x-0.19)*1.4);
-    float blue=bell((q-0.39)/0.35)*bell((v.x+0.24)*1.74);
-    float light=bell((q+0.58)/(0.14+0.064*fold))*bell((v.x-0.45+n.y)*3.16);
-    float air=spot((v+vec2(0.41,0.74)+0.25*m)*vec2(1.42,2.87));
-    vec3 iris=gel(u_pal[1]),pink=gel(u_pal[2]);
-    vec3 c=iris*(0.032+0.46*blue+0.31*air)+pink*(0.021+0.33*rose);
-    c+=gel(u_pal[3])*light*0.38;
-    c+=dye(iris,pink,0.59)*0.37*spot((v-vec2(0.65,0.57))*vec2(2.4,3.31));
-    c*=u_p.w*exp2(0.48*height-0.52*fold);
-    c*=diffuseKey(fn);
-    float knee=0.17+0.042*air;
-    float y=luma709(c)/knee;
-    return u_pal[0]+c/sqrt(1.0+y*y);
+    float t=lightPhase(),span=boundedTravel(1.417,1.051);
+    vec2 m=lampOrbit(u_seed.y+0.671,t,span);
+    vec2 n=lampOrbit(u_seed.x+1.39,2.0*t,span);
+    float soft=u_p.x,flow=u_p.y,rise=u_p.z;
+    float aspect=u_resolution.x/u_resolution.y;
+    float scale=0.739+0.951*smoothstep(0.49,1.87,aspect);
+    vec2 p=turn(0.37+0.091*m.y)*((fn-0.5)*vec2(scale,1.0));
+    vec2 wind=flow*(m+0.39*n);
+    // Light grazes the crest of a bank travelling obliquely.
+    // A second billow between it and the camera catches the spill.
+    vec2 air=p*vec2(2.219,1.913)+u_seed.zx+wind;
+    float crest=velvetAir(air);
+    float curl=velvetAir(1.127*air.yx+u_seed.yw+0.479*crest-1.251*wind);
+    vec2 gust=vec2(crest,curl);
+    float fine=velvetAir(2.097*air+1.41*gust+0.617*wind);
+    vec2 r=p+rise*(0.47*gust+0.119*fine);
+    float height=r.y-0.167+0.183*cos(3.97*r.x-0.437*m.x)-0.31*wind.y;
+    float back=height+rise*(0.331*curl+0.103*fine);
+    float fold=brush(4.173*air+2.71*gust+0.871*fine+0.591*wind);
+    float trail=brush(6.713*air+4.31*gust+0.717*fold+1.319*wind);
+    float silk=0.791*fold+0.419*trail;
+    back+=rise*0.113*silk*u_complexity;
+    float farCloud=smoothstep(-0.271*soft,0.349*soft,back);
+    float silver=grazing(back,0.087*soft,0.173*soft);
+    vec2 v=turn(-0.519)*p;
+    float lace=velvetAir(v*vec2(3.137,3.713)+u_seed.wz+0.637*gust-1.41*wind);
+    float rim=v.y+0.173+0.19*v.x+rise*(0.439*lace+0.513*curl)-0.39*wind.x;
+    float veil=1.0-smoothstep(-0.283*soft,0.167*soft,rim);
+    float spill=grazing(rim,0.31*soft,0.093*soft);
+    float key=spot((p-vec2(0.351+0.519*wind.x,0.339+0.131*n.y))*vec2(2.219,1.617));
+    float cool=spot((v-vec2(-0.531,-0.137)+0.439*wind)*vec2(1.89,2.31));
+    float density=exp2(1.371*crest+0.911*fine+0.473*silk*u_complexity);
+    vec3 iris=gel(u_pal[1]),rose=gel(u_pal[2]),amber=gel(u_pal[3]);
+    vec3 plum=dispersed(u_pal[1],0.829);
+    vec3 sky=mix(iris,plum,smoothstep(-0.331,0.419,r.x+0.41*r.y));
+    vec3 c=sky*(0.021+0.091*farCloud)*density;
+    c+=rose*(0.037+0.193*farCloud)*key*exp2(1.41*curl);
+    c+=iris*(0.049+0.29*spill)*cool*exp2(1.791*lace);
+    vec3 hot=dye(rose,amber,0.159*key)*silver*key*density*0.491;
+    hot+=dye(rose,amber,0.337)*penumbra(back-0.039*fine,0.037*soft)*key*0.261*exp2(1.69*silk);
+    hot+=mix(iris,plum,0.73)*silver*cool*density*0.219;
+    vec3 shadow=mix(plum,iris,0.17)*(0.017+0.219*cool)*exp2(1.471*lace);
+    c=mix(c,shadow,0.691*veil);
+    hot*=1.0-0.81*veil;
+    hot+=mix(plum,rose,0.191)*spill*exp2(1.47*curl)*(0.021+0.271*cool);
+    return lanternExposure(c*u_p.w,hot*u_p.w,fn,1.071);
   }
 `;

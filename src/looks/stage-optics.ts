@@ -73,34 +73,3 @@ export const CUT_CRYSTAL = GLASS + LIGHT_RESPONSE + glsl`
     return exposeLight(c,fn);
   }
 `;
-
-export const AURORA_PRISM = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 q=turn(0.34)*p;
-    vec3 blue=gel(u_pal[1]),violet=gel(u_pal[2]),ice=gel(u_pal[3]);
-    vec3 c=u_pal[0]+blue*0.02+0.081*lamp(p+0.49*orbit(t));
-    for(int i=0;i<3;i++){
-      float k=float(i);
-      float x=q.x+0.24*k;
-      float phase=t+1.86*k+u_seed.w;
-      float wind=brush(vec2(3.6*x+0.34*sin(phase),3.72*k)+u_seed.xy);
-      float bend=x+0.14*u_p.z*sin(3.7*q.y+phase)+0.073*wind;
-      float axis=sin(u_p.x*bend+0.83*sin(phase));
-      float y=q.y-0.21*axis+0.19*k-0.28+0.023*wind;
-      float r=brush(vec2(37.32*bend,3.54*k+0.41*cos(phase)));
-      float rays=max(0.05,0.62+0.39*r+0.27*u_complexity*brush(vec2(bend*96.0,2.31*k)));
-      float skirt=exp(-abs(y)/u_p.y);
-      float wave=smoothstep(-0.044,0.11,y);
-      float thread=bell((y-0.019)*36.5)+0.56*bell((y+0.003)*210.7);
-      float bright=0.53+0.38*sin(7.15*bend+phase)+0.08*r;
-      vec3 tint=mix(blue,violet,0.5+0.46*cos(4.73*bend+phase));
-      vec3 refraction=splitRay(vec2(bend,q.y-0.11*axis),vec2(0.031,0.091));
-      c+=(tint*0.28+refraction*0.63)*rays*skirt*(0.06+1.64*wave*bright);
-      c+=mix(tint,ice,0.48)*thread*rays*0.51*u_p.w*bright;
-    }
-    c*=diffuseKey(fn);
-    return exposeLight(c,fn);
-  }
-`;

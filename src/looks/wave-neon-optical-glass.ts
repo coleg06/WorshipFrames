@@ -4,7 +4,8 @@
 import { CAUSTIC_POOL, WATER_NORMALS } from './tides.js';
 import { STUDIO_LIGHT, REEDED, DICHROIC, ACRYLIC } from './glass.js';
 import { OPAL } from './silk.js';
-import { ANAMORPHIC, BOKEH_CURTAIN } from './lens.js';
+import { ANAMORPHIC } from './lens.js';
+import { COURTYARD_LIGHTS } from './courtyard-lights.js';
 import { stillLife } from './still-life.js';
 import { NAVE, NAVE_AIR } from './optics.js';
 import type { LookManifest } from '../types.js';
@@ -200,7 +201,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     tags: ['material', 'gradient', 'prism', 'worship'],
     tier: 'supporter',
   },
-  {
+  stillLife({
     id: 320,
     slug: 'optical-bokeh-curtain',
     name: 'Optical Bokeh Curtain',
@@ -222,9 +223,9 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
       param('fringe', 'Rim warmth', 0.0, 1.0, 0.68, false),
       param('wash', 'Stage haze', 0.2, 1.0, 0.62, false),
     ],
-    fragmentSource: BOKEH_CURTAIN,
+    fragmentSource: COURTYARD_LIGHTS,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['haze', 'bokeh', 'worship', 'modern'],
+    tags: ['haze', 'bokeh', 'worship', 'modern', 'fairy-lights', 'courtyard'],
     tier: 'supporter',
-  },
+  }, 'noctilucent', 'optical'),
 ]);

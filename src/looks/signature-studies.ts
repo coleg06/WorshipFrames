@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { GLASS } from './glass.js';
 import { LENS } from './lens.js';
 import { TRACERY } from './tracery.js';
 import { LIGHT_RESPONSE, RADIANCE } from './radiance.js';
@@ -29,34 +28,6 @@ export const VELVET_AURORA = RADIANCE + LIGHT_RESPONSE + glsl`
   }
 `;
 
-export const PRISM_BLOOM = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc+0.91;
-    vec3 left=gel(u_pal[1]),right=gel(u_pal[2]),hot=gel(u_pal[3]);
-    vec3 c=mix(left,right,fn.x)*(0.021+0.026*fn.y);
-    float grain=billow(2.43*p+u_seed.yz+0.31*orbit(t));
-    for(int i=0;i<2;i++){
-      float k=float(i);
-      vec2 q=mix(fn,1.0-fn,k);
-      float angle=u_p.y+u_p.w*0.76*sin(t+2.73*k+u_seed.x);
-      q=turn(angle)*vec2(q.x,1.0-q.y);
-      float d=q.y-0.26*u_p.x-0.73*u_p.w*cos(t+3.49*k);
-      float radius=0.047+0.066*u_p.x;
-      float strip=bell(d/radius);
-      vec2 ray=vec2(q.x*0.79,d*1.36)+0.137*orbit(t);
-      vec3 light=splitRay(ray,vec2(0.0,u_p.z));
-      vec3 rim=mix(left,right,k);
-      c+=rim*(0.27*strip+0.083*bell((d+u_p.z)*4.96));
-      c+=mix(right,left,k)*0.23*bell((d-u_p.z)*12.64);
-      c+=light*(0.082+0.47*strip);
-      c+=hot*bell((d+0.43*u_p.z)*31.47)*bell(q.x*2.86)*0.31;
-    }
-    c*=exp2(0.94*grain);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 export const SATIN = RADIANCE + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -75,32 +46,6 @@ export const SATIN = RADIANCE + LIGHT_RESPONSE + glsl`
     float crest=bell(sin(PI*(z-0.59))/(0.53*PI*width));
     vec3 c=tint*(0.026+0.103*v+0.19*fold)*(0.63+0.61*key);
     c+=light*crest*(0.029+0.17*key)*exp2(0.79*back);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const HALO_MESH = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=turn(u_p.w)*(p-0.83*u_p.z*orbit(t));
-    vec2 st=q*vec2(2.21,2.91)+u_seed.zy;
-    float fold=brush(st+0.57*orbit(t+u_seed.y));
-    float r=length(q)+0.076*fold+0.046*sin(3.11*q.x+t);
-    float d=r-u_p.x;
-    float halo=bell(d*6.31);
-    float pitch=(21.61+41.91*u_complexity)*u_p.y;
-    vec2 v=q+vec2(0.041,-0.057)*fold+vec2(0.01,0.091)*sin(6.71*r-t);
-    vec2 f=fract(v*pitch)-0.5;
-    float aa=opticalPixel()*pitch;
-    float size=0.093+0.103*halo;
-    float mesh=spot(f/(size+0.43*aa))*size/(size+0.43*aa);
-    mesh=mix(mesh,PI*size*size,smoothstep(0.36,0.87,aa));
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 tint=mix(a,b,smoothstep(-0.41,0.53,q.x+0.31*cos(t)));
-    vec3 c=tint*(0.024+0.103*halo)*exp2(1.41*fold);
-    c+=tint*mesh*(0.116+0.63*halo);
-    c+=key*mesh*0.27*bell((d+0.081)*17.76);
     return u_pal[0]+exposeLight(c,fn);
   }
 `;

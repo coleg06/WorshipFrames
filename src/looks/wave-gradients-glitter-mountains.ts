@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
+import { LINEAR_DRIFT, LIQUID_MESH, RADIAL_HALO, AURORA_SILK } from './soft-light.js';
+import { CHRISTMAS_GOLD } from './gold-sand.js';
 import { CANDLELIGHT_VEIL } from './vigil-veil.js';
-import { LENS } from './lens.js';
-import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
+import { CHAMPAGNE_SPARKLE } from './effervescence.js';
+import { CONIC_PRISM, HORIZON_BAND, VELVET_VIGNETTE, CHROMATIC_WAVE } from './projected-gradients.js';
+import { stillLife } from './still-life.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -65,220 +68,6 @@ const COLOR_AND_MOTION = glsl`
   }
 `;
 
-const LINEAR_DRIFT = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 v=turn(radians(u_p.x))*p;
-    float cloud=brush(v*vec2(2.21,1.43)+u_seed.yz+0.32*orbit(t));
-    float d=(v.x+0.41*u_p.z*sin(t)+0.071*cloud+u_complexity*0.071*cos(t+3.1*v.y))/u_p.y;
-    float slope=smoothstep(-0.39,0.58,d);
-    vec3 cold=gel(u_pal[1]),rose=gel(u_pal[2]),light=gel(u_pal[3]);
-    vec3 c=dye(cold,rose,slope)*(0.031+0.29*bell(1.73*d));
-    c+=light*bell((d-0.49)*2.89)*u_p.w*0.64;
-    c+=cold*bell((d+0.71)*4.9)*(0.16+0.076*cloud);
-    c*=diffuseKey(fn);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-const LIQUID_MESH = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=fn-0.5;
-    vec2 st=p*(2.03+u_complexity)+u_seed.xy;
-    float dyeCloud=brush(st+0.21*orbit(t));
-    vec2 warp=vec2(dyeCloud,brush(st+21.6-0.24*orbit(t)));
-    vec2 q=p+warp*(0.029+0.091*u_p.z);
-    float shape=1.0/u_p.y;
-    vec3 c=gel(u_pal[1])*0.017;
-    for(int i=0;i<6;i++){
-      float k=float(i);
-      float a=k*1.0472+0.63;
-      vec2 center=0.46*vec2(cos(a),sin(a));
-      center+=u_p.x*orbit(t+1.57*k);
-      vec2 v=turn(0.66*k+0.21*sin(t))*(q-center);
-      float lobe=spot(v*vec2(1.06,1.94)*shape);
-      vec3 lamp=gel(u_pal[1+i%3]);
-      float gain=1.0+sign(center.x)*u_p.w*0.61;
-      c+=lamp*gain*pow(max(lobe,0.0),0.67+0.82*u_p.z)*(0.24+0.42*u_p.z);
-    }
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-const RADIAL_HALO = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn)-vec2(0,u_p.x-0.5);
-    vec2 q=p-0.062*orbit(t);
-    float mist=brush(p*1.94+u_seed.xy+0.37*orbit(t));
-    float r=length(q)/(u_p.y*(1.0+0.138*u_p.w*sin(t)));
-    float ring=r+0.049*mist*u_complexity;
-    float key=bell((q.x+0.28*sin(t+u_seed.x))*2.71);
-    vec3 blue=gel(u_pal[1]),gelB=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    float pool=exp(-pow(max(0.0,ring),u_p.z));
-    // One pass of light through a thick lens. A broad pool, a soft inner
-    // reflection and a narrow caustic move together as the radius varies.
-    float direction=dot(q/max(0.0001,length(q)),vec2(cos(t+u_seed.x),sin(t+u_seed.x)));
-    float arc=pow(clamp(0.5+0.5*direction,0.0,1.0),3.0);
-    vec3 c=blue*(0.005+0.022*pool+0.043*bell((ring-0.82)*3.08));
-    c+=gelB*(0.016*pool+0.21*bell((ring-0.88)*5.36));
-    c+=lamp*key*bell((ring-0.94)*13.45)*(0.015+0.085*u_p.w);
-    c+=blue*(0.058+0.044*mist)*bell((ring-1.24)*3.94);
-    float seam=ring-0.918-0.036*direction;
-    float caustic=bell(seam/(0.017+0.013*arc))*arc;
-    vec3 light=mix(gelB,lamp,0.74*arc)*(0.26*caustic+0.082*arc*bell(seam*10.4));
-    return u_pal[0]+0.83*exposeLight(c*diffuseKey(fn),fn)+light;
-  }
-`;
-
-const AURORA_SILK = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 q=turn(radians(u_p.x))*p;
-    float haze=brush(q*vec2(1.49,2.73)+u_seed.zx+0.35*orbit(t));
-    vec3 north=gel(u_pal[1]),teal=gel(u_pal[2]),light=gel(u_pal[3]);
-    vec3 c=north*(0.021+0.048*exp2(1.94*haze));
-    for(int i=0;i<6;i++){
-      float k=float(i);
-      float z=(k+0.5)/u_p.y;
-      float visible=clamp(u_p.y-k,0.0,1.0);
-      float x=q.x+z*0.48;
-      float y=q.y-0.67*(z-0.5)+0.27*sin(x*3.6+t+1.92*z);
-      y+=0.087*cos(6.7*x-2.0*t+1.47*k)+0.091*haze;
-      float ramp=bell((x+0.16+0.49*sin(t+1.76*k))*1.94);
-      float arc=bell(y/(u_p.z*(1.0+0.79*ramp)));
-      float sheen=bell(y*3.86/u_p.z);
-      float fold=0.68+0.24*cos(4.3*x+2.0*t+0.92*k);
-      vec3 dye=mix(north,teal,z*0.89);
-      c+=visible*fold*u_p.w*(dye*(0.051+0.37*ramp)*arc+light*0.26*ramp*sheen*u_complexity);
-    }
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-const CONIC_PRISM = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    float spread=radians(u_p.x);
-    float softness=u_p.z;
-    vec2 v=p-vec2(u_p.y,0.186+0.064*sin(t));
-    float radius=length(v);
-    float aa=opticalPixel();
-    float sweep=0.33*sin(t)+0.048*u_seed.w;
-    vec3 shade=gel(u_pal[1]),hue=gel(u_pal[2]),light=gel(u_pal[3]);
-    vec3 c=shade*(0.006+0.049*spot((v-vec2(0.54,0.15))*vec2(1.64,2.7)));
-    // A rotating bevel disperses one source into a fan of shafts. The
-    // offset between the spectral edges grows away from the virtual slit.
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      float pivot=0.34+0.142*sin(2.87*k+t);
-      float angle=sweep+spread*(k-1.62)*0.253+0.08*sin(2.11*k+t);
-      vec2 q=turn(angle)*v;
-      float facet=sin(1.23*k+t);
-      float warped=q.y+0.49*q.x*q.x*(pivot-0.13)+0.082*facet;
-      warped+=0.144*sin(1.3+2.9*k+1.92*q.x+0.63*sin(t));
-      float width=0.027+(0.018+softness)*(0.23+0.88*radius);
-      float dist=warped/width;
-      float grazing=smoothstep(0.023,0.57,abs(q.x));
-      float transmission=0.53+0.47*sin(3.42*k+1.23*sin(t)+2.55*q.x);
-      float outer=0.76+0.21*sin(k*1.13-t);
-      float energy=(0.074+1.33*transmission*transmission)*(0.17+1.20*grazing)*outer;
-      float side=mod(k,2.0)*2.0-1.0;
-      float front=0.16+0.84*smoothstep(-0.26,0.46,q.x*side);
-      float broad=bell(dist*0.78);
-      float cut=side*dist+0.35;
-      float edgeWidth=0.004+0.12*softness*softness+aa/width;
-      float beam=0.79*smoothstep(-edgeWidth,edgeWidth,cut)+0.11;
-      float throat=bell(dist*2.64+side*0.47);
-      vec3 tint=mix(shade,hue,0.5+0.5*cos(1.23*k-t));
-      vec3 rim=mix(light,hue,0.33+0.28*cos(t+3.75*k));
-      vec3 tintA=tint*vec3(0.29,1.52,1.46)+vec3(0.0,0.096,0.31)*hue.b;
-      vec3 tintB=rim*vec3(1.58,1.15,0.47)+vec3(0.21,0.046,0.0)*hue.r;
-      vec3 ray=mix(tintA,tintB,smoothstep(-0.72,0.83,dist+q.x*0.28));
-      float micro=brush(vec2(dist*5.61,k+0.29*sin(t)+q.x*0.71));
-      float key=energy*front*(0.93+micro*0.29*u_complexity);
-      c+=key*(ray*beam*broad+0.22*tint*throat);
-      float separation=0.031+0.057*radius;
-      vec3 split=tintA*bell((cut+separation)/(edgeWidth+0.052))
-                +tintB*bell((cut-separation)/(edgeWidth+0.094));
-      c+=u_p.w*key*(1.27*split+mix(light,vec3(1.0),0.31)*bell(cut/edgeWidth)*4.76);
-      float caustic=bell((cut+(0.44*sin(k)+0.36)*q.x*q.x+0.19)/(0.007+aa/width));
-      c+=key*u_p.w*(0.28*tint*bell((dist-0.97*side)*6.2)+tintA*caustic*1.27);
-    }
-    float flare=spot(v*vec2(5.01,8.76));
-    c+=hue*0.079*flare+light*0.116*spot(v*4.98)*u_p.w;
-    // Neutral and pastel palettes put much more energy into the same
-    // illuminated area. Meter the fan before adding its specular streaks.
-    float pale=smoothstep(0.19,0.68,luma709(hue));
-    c*=1.0-0.67*pale;
-    float gleam=0.27*(1.0-pale)*smoothstep(0.39,0.97,luma709(c));
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn)+gleam*c;
-  }
-`;
-
-const HORIZON_BAND = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    float n=brush(p*vec2(1.53,3.77)+0.33*orbit(t)+u_seed.zy);
-    float y=fn.y-u_p.x+0.082*n*u_complexity;
-    float along=p.x+0.54*sin(t+0.27);
-    float h=y/u_p.y;
-    float atmosphere=exp(-abs(y)*u_p.w);
-    float pool=bell(along*1.62);
-    float flare=bell(h*3.21)*bell(along*1.13);
-    vec3 dusk=gel(u_pal[1]),red=gel(u_pal[2]),amber=gel(u_pal[3]);
-    vec3 c=dusk*(0.031+0.26*atmosphere)*exp2(1.37*n);
-    c+=red*bell(h)*(0.112+0.31*pool);
-    c+=amber*u_p.z*(0.47*flare+0.34*bell(h*19.4)*pool);
-    c*=0.61+0.31*smoothstep(-0.031,0.048,y);
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-const VELVET_VIGNETTE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=fn-0.5;
-    vec2 q=p*u_p.y+0.084*orbit(t);
-    float cloud=brush(q*(2.31+u_complexity)+u_seed.wy);
-    float r=length(p)+0.086*cloud;
-    vec3 cold=gel(u_pal[1]),berry=gel(u_pal[2]),tip=gel(u_pal[3]);
-    vec3 c=cold*(0.016+0.058*exp2(2.37*cloud));
-    float left=spot((q+vec2(0.43,0.37))*vec2(2.41,2.85));
-    float right=spot((q-vec2(0.47,0.28))*vec2(3.7,2.62));
-    c+=mix(berry,tip,u_p.w)*(0.81+u_p.z*0.71)*right*0.47;
-    c+=berry*(0.91-u_p.z*0.73)*left*0.42;
-    c*=1.0-u_p.x*(1.0-smoothstep(0.04,0.56,r));
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-const CHROMATIC_WAVE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 q=turn(radians(u_p.z))*p;
-    float curve=sin(2.71*q.x+t)+0.46*sin(4.92*q.x-t+u_seed.x);
-    float height=q.y+u_p.y*curve+0.031*brush(q*1.78+u_seed.zw);
-    float spread=1.42+0.43*sin(q.x*2.16-t);
-    float phase=TAU*height*u_p.x/spread+t;
-    float shade=sin(phase+0.57*sin(2.31*q.x+t+1.44*height));
-    float rim=bell((shade-0.617)*(2.0+2.71*u_complexity));
-    float flare=0.48+0.46*sin(2.37*q.x-1.89*height+t);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),c=gel(u_pal[3]);
-    vec3 film=mix(a,b,0.5+0.47*shade)*(0.024+0.071*(1.0+shade));
-    film+=c*rim*u_p.w*(0.039+0.31*flare);
-    film+=b*bell((phase-t)*0.17)*0.19;
-    film+=a*bell((phase-t-5.7)*0.27)*0.21;
-    return u_pal[0]+exposeLight(film*diffuseKey(fn),fn);
-  }
-`;
-
 const PARTICLE_FIELD = glsl`
   // Padded cells contain their entire footprint. Reindexing the repeating rows
   // makes the translating field continuous both at cell edges and at the cut.
@@ -314,47 +103,6 @@ const PARTICLE_FIELD = glsl`
     float breath = 1.0 - 0.34*twinkle*(0.5 + 0.5*cos(a));
     float glint = footprint * (0.60 + 0.40*cos(a + 1.7*q.x));
     return fade * breath * mix(0.55, 1.0, resolve) * vec2(footprint, glint);
-  }
-`;
-
-const CHRISTMAS_GOLD = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn);
-    vec2 m=orbit(t);
-    float soft=u_p.y;
-    float air=brush(p*vec2(3.31,2.78)+0.38*m+u_seed.yx);
-    vec3 amber=gel(u_pal[1]),gold=gel(u_pal[2]),key=gel(u_pal[3]);
-    key=mix(key,vec3(peak3(key)),0.49);
-    vec3 c=u_pal[0]+amber*(0.009+0.028*exp2(2.24*air));
-    for(int i=0;i<5;i++){
-      float k=float(i),z=0.25*k;
-      vec2 q=p+0.027*(k+1.0)*orbit(t+1.43*k);
-      float pitch=(7.9+9.4*k)*(0.67+0.67*u_complexity);
-      float x=q.x-0.69+0.29*k;
-      float y=q.y-0.34+0.39*x*x-0.061*k;
-      float curtain=bell(y*8.36)+0.29*bell((x+0.38)*5.42);
-      vec2 lattice=q*pitch+u_seed.zy+5.3*k;
-      vec2 h=hash22(floor(lattice)+u_seed.xz);
-      vec2 v=fract(lattice)-0.5-0.42*(h-0.5);
-      float size=u_p.z*(0.21+0.17*h.x)*(1.0-0.71*z);
-      float aa=pitch/u_resolution.y;
-      float r=sqrt(size*size+aa*aa);
-      float lens=pupil(v/r,fn-0.5,0.19+0.44*soft);
-      float pulse=0.86+0.72*sin((k+1.0)*t+17.4*h.y);
-      float bright=smoothstep(0.98,1.13,h.y+u_p.x*0.71);
-      float glint=spot(v/(r*1.89))*0.19;
-      float gate=1.0-smoothstep(0.181,0.27,length(v));
-      vec3 tint=mix(gold,key,h.x);
-      c+=tint*(lens+glint)*gate*size/r*bright*pulse*(0.034+2.6*curtain)*u_p.w;
-      c+=gold*curtain*u_p.w*(0.019+0.012*air);
-    }
-    vec3 fire=stars(p+0.049*m,37.81,12.74,t,u_p.x*0.46,1.89,key);
-    vec2 q=p-vec2(-0.38,0.23)-0.071*m;
-    fire+=key*starburst(q,0.162,0.19)*(0.62+0.41*sin(2.0*t))*u_p.w;
-    fire+=key*starburst(p-vec2(0.49,0.381)+0.11*m,0.117,-0.27)*u_p.w;
-    c*=diffuseKey(fn);
-    return exposeLight(c,fn)+fire*0.85;
   }
 `;
 
@@ -431,45 +179,6 @@ const SHIMMER_CURTAIN = COLOR_AND_MOTION + PARTICLE_FIELD + glsl`
     float drape = (0.42 + 0.58*frame.y) * (ribbon + 0.38*u_complexity*sheer);
     return wavePalette(0.09 + 0.55*drape + 0.39*lights.x*folds,
                        0.065 + u_p.w*(0.68*drape + 0.58*lights.x*(0.28 + 0.72*folds)), 0.18, frame);
-  }
-`;
-
-const CHAMPAGNE_SPARKLE = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    float age=u_phase*u_osc;
-    float air=stream(p*vec2(3.42,2.39)+u_seed.xy,vec2(-0.41,2.03),age+0.21);
-    vec3 honey=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=gel(u_pal[1])*(0.011+0.029*exp2(2.13*air));
-    float streamers=bell(5.32*(p.x-0.51-0.17*sin(2.74*p.y+t)))+
-                    bell(3.18*(p.x+0.71-0.12*sin(3.18*p.y-t)));
-    c+=honey*streamers*(0.031+0.071*exp2(1.41*air));
-    vec3 pin=vec3(0);
-    for(int i=0;i<7;i++){
-      float k=float(i),z=k/6.0;
-      float pitch=32.53*exp(-2.72*z);
-      vec2 q=p*pitch+u_seed.xw+5.72*k;
-      q.x+=u_p.y*0.53*sin(3.91*p.y+1.61*k+t);
-      float riseCount=4.0+floor(3.0*hash12(vec2(floor(q.x),k)));
-      q.y+=hash12(vec2(k,floor(q.x)))-age*riseCount;
-      vec2 h=hash22(vec2(floor(q.x),mod(floor(q.y),riseCount))+u_seed.yw);
-      vec2 v=fract(q)-0.5-(h-0.5)*0.43;
-      float r=0.041+0.121*h.x*u_p.z;
-      float aa=0.71*pitch/u_resolution.y;
-      float radius=sqrt(r*r+aa*aa);
-      float light=0.72+0.26*sin(3.0*t+17.91*h.x);
-      float shell=bell((length(v)-radius)/(aa+0.23*radius))*0.37;
-      float reflection=spot((v-vec2(-0.41,0.46)*radius)/(aa+0.41*radius));
-      float body=pupil(v/radius,fn-0.5,0.14+0.27*z);
-      float sparkle=(shell+1.71*reflection)*u_p.w+body*(0.14+0.43*z);
-      float selection=smoothstep(0.89,1.13,h.y+u_p.x*(0.29+0.46*u_complexity));
-      float fade=1.0-smoothstep(0.176,0.27,length(v));
-      c+=key*selection*light*sparkle*fade*r/radius*(0.12+1.03*streamers);
-      pin+=key*selection*light*reflection*fade*r/radius*u_p.w*streamers;
-    }
-    c*=diffuseKey(fn);
-    return u_pal[0]+exposeLight(c,fn)+pin*(0.16+0.76*smoothstep(0.242,0.46,abs(p.y)));
   }
 `;
 
@@ -713,7 +422,7 @@ const OSCILLATING_LOOK = {
 export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = Object.freeze([
   {
     ...OSCILLATING_LOOK,
-    id: 101, version: 2, slug: 'linear-drift-gradient', name: 'Linear Drift Gradient',
+    id: 101, version: 3, slug: 'linear-drift-gradient', name: 'Linear Drift Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 48,
     params: [
       param('angle', 'Angle', -180, 180, 38, true, { unit: '°' }),
@@ -726,7 +435,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 102, version: 2, slug: 'liquid-mesh-gradient', name: 'Liquid Mesh Gradient',
+    id: 102, version: 3, slug: 'liquid-mesh-gradient', name: 'Liquid Mesh Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 46,
     params: [
       param('drift-radius', 'Drift Radius', 0, 0.24, 0.135, true),
@@ -739,7 +448,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 103, version: 3, slug: 'radial-halo-gradient', name: 'Radial Halo Gradient',
+    id: 103, version: 4, slug: 'radial-halo-gradient', name: 'Radial Halo Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 43,
     params: [
       param('center-height', 'Center Height', 0.12, 0.88, 0.62, true),
@@ -752,7 +461,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 104, version: 2, slug: 'aurora-silk-gradient', name: 'Aurora Silk Gradient',
+    id: 104, version: 3, slug: 'aurora-silk-gradient', name: 'Aurora Silk Gradient',
     family: 'current', composition: 'field', defaultPaletteId: 47,
     params: [
       param('tilt-angle', 'Tilt Angle', -65, 65, 20, true, { unit: '°' }),
@@ -765,7 +474,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 105, version: 2, slug: 'conic-prism-gradient', name: 'Conic Prism Gradient',
+    id: 105, version: 3, slug: 'conic-prism-gradient', name: 'Conic Prism Gradient',
     family: 'pane', composition: 'field', defaultPaletteId: 38,
     params: [
       param('sweep-spread', 'Sweep Spread', 34, 224, 128, true, { unit: '°' }),
@@ -778,7 +487,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 106, version: 2, slug: 'horizon-band-gradient', name: 'Horizon Band Gradient',
+    id: 106, version: 3, slug: 'horizon-band-gradient', name: 'Horizon Band Gradient',
     family: 'haze', composition: 'horizon', defaultPaletteId: 42,
     params: [
       param('horizon-height', 'Horizon Height', 0.14, 0.74, 0.24, true),
@@ -791,7 +500,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 107, version: 3, slug: 'velvet-vignette-gradient', name: 'Velvet Vignette Gradient',
+    id: 107, version: 4, slug: 'velvet-vignette-gradient', name: 'Velvet Vignette Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 39,
     params: [
       param('vignette-depth', 'Vignette Depth', 0.10, 1, 0.75, true),
@@ -804,7 +513,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 108, version: 2, slug: 'chromatic-wave-gradient', name: 'Chromatic Wave Gradient',
+    id: 108, version: 3, slug: 'chromatic-wave-gradient', name: 'Chromatic Wave Gradient',
     family: 'current', composition: 'field', defaultPaletteId: 48,
     params: [
       param('band-count', 'Band Count', 1, 8, 4, true, { integer: true }),
@@ -815,7 +524,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
     fragmentSource: CHROMATIC_WAVE,
     tags: ['gradient', 'waves', 'chromatic', 'celebration'],
   },
-  {
+  stillLife({
     ...OSCILLATING_LOOK,
     id: 109, version: 2, slug: 'christmas-gold-glitter', name: 'Christmas Gold Glitter',
     family: 'material', composition: 'field', defaultPaletteId: 44,
@@ -826,8 +535,8 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
       param('warm-glow', 'Warm Glow', 0.15, 1, 0.80, false),
     ],
     fragmentSource: CHRISTMAS_GOLD,
-    tags: ['christmas', 'glitter', 'bokeh', 'gold'],
-  },
+    tags: ['christmas', 'glitter', 'bokeh', 'gold', 'macro'],
+  }, 'aurifer', 'still-life'),
   {
     ...OSCILLATING_LOOK,
     id: 110, slug: 'snowfall-lantern-bokeh', name: 'Snowfall Lantern Bokeh',
@@ -867,7 +576,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
     fragmentSource: SHIMMER_CURTAIN,
     tags: ['christmas', 'glitter', 'curtain', 'stage'],
   },
-  {
+  stillLife({
     ...OSCILLATING_LOOK,
     id: 113, version: 2, slug: 'champagne-sparkle-drift', name: 'Champagne Sparkle Drift',
     family: 'current', composition: 'field', defaultPaletteId: 13,
@@ -878,8 +587,8 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
       param('shimmer', 'Shimmer', 0, 1, 0.62, false),
     ],
     fragmentSource: CHAMPAGNE_SPARKLE,
-    tags: ['champagne', 'bokeh', 'celebration', 'gold'],
-  },
+    tags: ['champagne', 'bokeh', 'celebration', 'gold', 'bubbles'],
+  }, 'pearling', 'macro'),
   {
     ...OSCILLATING_LOOK,
     id: 114, slug: 'frosted-crystal-glint', name: 'Frosted Crystal Glint',
@@ -906,7 +615,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
     fragmentSource: GILDED_CONFETTI,
     tags: ['christmas', 'easter', 'celebration', 'foil'],
   },
-  {
+  stillLife({
     ...OSCILLATING_LOOK,
     id: 116, version: 3, slug: 'candlelight-sparkle-veil', name: 'Candlelight Sparkle Veil',
     family: 'haze', composition: 'field', defaultPaletteId: 18,
@@ -917,8 +626,8 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
       param('warmth', 'Warmth', 0, 1, 0.69, false),
     ],
     fragmentSource: CANDLELIGHT_VEIL,
-    tags: ['christmas-eve', 'candlelight', 'haze', 'bokeh'],
-  },
+    tags: ['christmas-eve', 'candlelight', 'haze', 'bokeh', 'veil', 'organza', 'wax'],
+  }, 'veilflame', 'still-life'),
   {
     ...OSCILLATING_LOOK,
     id: 117, slug: 'misty-mountain-ridges', name: 'Misty Mountain Ridges',

@@ -74,21 +74,27 @@ try {
   if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
   const findings = response.result.value;
   console.log(JSON.stringify(findings, null, 2));
-  assert.equal(findings.lookCount, 352); assert.equal(findings.finishCount, 10);
+  assert.equal(findings.lookCount, 360); assert.equal(findings.finishCount, 10);
   assert.equal(findings.paletteCount, 128); assert.equal(findings.paletteRoundTrips, 128);
   assert.equal(findings.presetCount, 140);
   assert.equal(findings.presetChecks, 420);
   assert.equal(findings.framingChecks, 12);
-  assert.equal(findings.lookFinishChecks, 3520);
+  assert.equal(findings.gradientContrast.length, 34);
+  for (const sample of findings.gradientContrast) {
+    assert.ok(sample.contrastRatio >= 4.5, 'Portrait gradient contrast ' + JSON.stringify(sample));
+  }
+  assert.equal(findings.bulbContrast.length, 3);
+  for (const value of findings.bulbContrast) assert.ok(value >= 4.5, 'Portrait bokeh contrast ' + value);
+  assert.equal(findings.lookFinishChecks, 3600);
   assert.deepEqual(findings.shaderFailures, []); assert.deepEqual(findings.freezeFailures, []); assert.deepEqual(findings.anchorFailures, []);
   assert.equal(findings.seedChecks, findings.curatedLookCount);
   assert.deepEqual(findings.seedFailures, []);
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 178);
+  assert.equal(findings.recolorChecks, 220);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
-  assert.equal(findings.speedClosureChecks, 1408);
+  assert.equal(findings.speedClosureChecks, 1440);
   assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
   assert.equal(findings.seamMax, 0); assert.equal(findings.fileOpenCancel.error, 'AbortError'); assert.equal(findings.fileOpenCancel.lateStreamAborted, true);
@@ -325,6 +331,36 @@ async function browserChecks(native1080) {
       findings.framingChecks++;
     }
   }
+  // A portrait crop puts the two strings of lights on top of the
+  // title. At full size the moving pupils overlap near the loop cut.
+  const bulbs = WF.createDefaultDesign(WF.getLookById(320));
+  bulbs.lookParams = [255, 131, 197, 221];
+  renderer.resize(198, 352);
+  renderer.setScene({ design: bulbs, loopSeconds: 20, fps, outputWidth: 1080, outputHeight: 1920 });
+  findings.bulbContrast = [111, 302, 530].map(frame => {
+    renderer.render(frame);
+    return renderer.measureContrast(bulbs.grade.lyricZone).contrastRatio;
+  });
+  // A tall frame spreads a point reflection across a larger part of
+  // the lyric zone. Silver also carries more luminance than the default
+  // gels. Exercise phases where glints, lit petals and haze meet.
+  renderer.resize(126, 224);
+  findings.gradientContrast = [];
+  for (const [id, frames] of [
+    [101, [193, 289, 393]], [106, [206, 483]], [156, [455]],
+    [170, [165, 251]], [305, [388, 423, 458]], [309, [130, 136, 142]],
+    [381, [178, 276, 296]],
+  ]) {
+    const look = WF.getLookById(id);
+    for (const design of [WF.createDefaultDesign(look), { ...WF.createDefaultDesign(look), paletteId: 12 }]) {
+      renderer.setScene({ design, loopSeconds: 20, fps, outputWidth: 1080, outputHeight: 1920 });
+      for (const frame of frames) {
+        renderer.render(frame);
+        const { contrastRatio } = renderer.measureContrast('center');
+        findings.gradientContrast.push({ id, palette: design.paletteId, frame, contrastRatio });
+      }
+    }
+  }
   renderer.resize(160, 90);
   // The silhouettes stay put as the light moves on cut paper and
   // relief. Reuse the height texture until an edit or reallocation,
@@ -525,8 +561,11 @@ async function browserChecks(native1080) {
   // pixels after grading, not only the saved palette or editor swatches.
   findings.recolorChecks = 0;
   const materials = WF.LOOKS.filter(l => l.material);
-  for (const id of new Set([193,220,301,302,303,305,306,307,308,309,310,312,325,326,333,
-    ...WF.MOTION_STUDIES.map(l => l.id), ...materials.map(l => l.id)])) {
+  for (const id of new Set([
+    101,102,103,104,105,106,107,108,156,157,159,160,162,164,168,170,
+    193,220,257,263,265,301,302,303,304,305,306,307,308,309,310,311,312,321,325,326,333,
+    ...WF.MOTION_STUDIES.map(l => l.id), ...materials.map(l => l.id),
+  ])) {
     const look = WF.getLookById(id);
     const design = WF.createDefaultDesign(look);
     const draw = d => {

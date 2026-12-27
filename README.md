@@ -17,6 +17,33 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.16.0 and projected light
+
+This release revises 33 gradient Looks and 20 presets. All 360 Looks
+retain their original IDs and controls. Existing Frame Codes and preset
+designs still select the same colours, framing and finishes.
+
+Glass and silk have separate layers for soft light and focused reflections.
+A narrow reflection stays small in portrait crops. On wide screens, the
+outer panes of Cathedral Glass Glow cast light across a fixed plaster wall.
+The light on the lilies in Easter Dawn Glow moves independently of the mist.
+Three locally bundled, AI-assisted still materials bring the total to
+178 materials shared by 179 Looks. The engine animates the light in WebGL.
+
+## Version 0.15.0 and the church year
+
+Eight new Looks pair the existing Sunday presets with their subjects.
+Bethlehem Night, Empty Tomb, Cross and Silence, At the Table, Word and
+Light, Quiet Ashes, Garden Prayer and Wilderness Word now have dedicated
+scenes. A saved Frame Code continues to select its original Look.
+
+Twelve celebration Looks keep their IDs and controls. Foil tumbles in
+stage light, bubbles refract a lit glass, and fireworks reflect in water
+below a fixed shoreline. Short loops can pass two trains of particles
+through focus without having to accelerate a whole row across the screen.
+Each of the 176 photographic Looks uses a locally bundled AI-assisted
+still material. Motion and lighting run in WebGL. No video is streamed.
+
 ## Version 0.14.0 and materials under moving light
 
 This release revises 47 Looks, 29 presets and the Anamorphic Streak
@@ -214,9 +241,9 @@ and export of textured designs.
 
 ## Catalog
 
-`LOOKS`, `PALETTES`, and `FINISHES` contain 352 Looks, 128 Palettes, and 10
+`LOOKS`, `PALETTES`, and `FINISHES` contain 360 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 274 Looks selected for the Studio.
+categories. `CURATED_LOOKS` contains the 282 Looks selected for the Studio.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.

@@ -17,6 +17,7 @@
 
 import type { LookFamily, LookManifest } from '../types.js';
 import { MOTION_STUDIES } from './motion-studies.js';
+import { SEASONAL_SCENES } from './seasonal-scenes.js';
 import { CURRENT_LOOKS } from './current.js';
 import { FORM_LOOKS } from './form.js';
 import { HAZE_LOOKS } from './haze.js';
@@ -128,6 +129,7 @@ const NEW_SHOWCASE_LOOKS: readonly LookManifest[] = [
   ...WAVE_NEON_FLUID_SILK,
   ...WAVE_NEON_MODERN_STAGE,
   ...MOTION_STUDIES,
+  ...SEASONAL_SCENES,
 ].map((look): LookManifest => Object.freeze({ ...look, featured: true, archived: false }));
 
 /** All shipping Looks, ordered by immutable ID (1..12 are the P0 collection). */
@@ -204,7 +206,7 @@ export {
   WAVE_MILESTONE_300_LOOKS,
   WAVE_BLURRY_MESH_GRADIENTS, WAVE_NEON_OPTICAL_GLASS,
   WAVE_NEON_FLUID_SILK, WAVE_NEON_MODERN_STAGE,
-  MOTION_STUDIES,
+  MOTION_STUDIES, SEASONAL_SCENES,
   WAVE_REBUILD_STAINED_GLASS_LOOKS, WAVE_REBUILD_CHRISTMAS_LOOKS,
   WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS, WAVE_REBUILD_MILESTONE_F_LOOKS,
 };

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { ROW_TRAVEL } from './row-travel.js';
 import { glsl } from './shared.js';
 
 // A flake crosses a whole number of rows over the clip. At the last
@@ -10,13 +11,7 @@ export const FALLING_SNOW = glsl`
   vec2 snowGate(vec2 fn) {
     return vec2((fn.x-0.5)*u_resolution.x/u_resolution.y+0.889,1.0-fn.y);
   }
-  float advance(float travel,float count,float offset) {
-    // At least one row, even on slow two-second loops. The derivative
-    // of the correction can never take more than 29% of the descent.
-    float ripple=sin(0.5*u_theta)*cos(TAU*offset+0.5*u_theta);
-    float limit=0.29*count;
-    return count*u_phase+limit*tanh((travel-count)/limit)*2.0*ripple/TAU;
-  }
+` + ROW_TRAVEL + glsl`
   float flake(vec2 p,float k,float z,float driftX,float softness,float aa,float clock,vec2 optics) {
     float plane=abs(1.79*z-0.73);
     float focus=softness*(0.009+0.0089*z*z)*plane*plane;

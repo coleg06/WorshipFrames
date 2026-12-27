@@ -71,7 +71,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['billow', 'Organic billow', 0.06, 0.52, 0.26],
       ['glow', 'Color depth', 0.55, 1.45, 1.05],
     ],
-    CLOUD_GRADIENT, 2,
+    CLOUD_GRADIENT, 3,
   ),
   fluidLook(
     322,

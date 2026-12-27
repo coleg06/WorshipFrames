@@ -2,8 +2,8 @@
 // Copyright 2026 Beam Networks
 
 import {
-  CHEVRON_GLASS, CHEVRON_HALL, CLOCKWORK, HALO_MESH,
-  PRISM_BLOOM, PRISM_SPOKES, RING_BRAID, SATIN, TRI_WAVE, VELVET_AURORA,
+  CHEVRON_GLASS, CHEVRON_HALL, CLOCKWORK,
+  PRISM_SPOKES, RING_BRAID, SATIN, TRI_WAVE, VELVET_AURORA,
 } from './signature-studies.js';
 import { COLONNADE_AIR, LIGHT_PILLARS } from './fluted.js';
 import { BASILICA, BASILICA_AIR } from './basilica.js';
@@ -12,20 +12,20 @@ import { LANTERN_DRIFT } from './khom.js';
 import { CATHEDRAL_DAWN, VALE } from './vespers.js';
 import { LAKE_WEATHER, MOONLIT_LOCH } from './lakes.js';
 import { stillLife } from './still-life.js';
-import { STUDIO_LIGHT } from './glass.js';
+import { HALO_MESH, PRISM_BLOOM } from './prismatic-gradient.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import { WAVE_REBUILD_CHRISTMAS_LOOKS } from './wave-rebuild-christmas.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 type SignatureLook = Pick<LookManifest, 'id' | 'slug' | 'name' | 'family' | 'composition' |
-  'defaultPaletteId' | 'params' | 'tags'>;
+  'defaultPaletteId' | 'params' | 'tags'> & { version?: number };
 
 function look(
   spec: SignatureLook, source: Pick<LookManifest, 'fragmentSource' | 'lightSource' | 'lightProfileRows'>,
 ): LookManifest {
   return {
-    ...spec, version: 2, channels: ['O'], nativeOsc: 1, nativeRate: 0, nativeWinding: 0,
+    ...spec, version: spec.version ?? 2, channels: ['O'], nativeOsc: 1, nativeRate: 0, nativeWinding: 0,
     breatheThreshold: 0, boilThreshold: 1, bitrateBoost: spec.tags.includes('gradient') ? 1.2 : 1,
     defaultFinishId: 0, provenance: BEAM_SHADER_PROVENANCE, tier: 'supporter',
     ...source,
@@ -56,7 +56,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
   }, { fragmentSource: VELVET_AURORA }),
   look({
-    id: 263, slug: 'prism-corner-bloom', name: 'Prism Corner Bloom',
+    id: 263, version: 3, slug: 'prism-corner-bloom', name: 'Prism Corner Bloom',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
     tags: ['haze', 'gradient', 'modern'],
     params: [
@@ -65,7 +65,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('split', 'Refraction width', 0.038, 0.15, 0.086, false),
       param('breath', 'Bloom motion', 0.04, 0.27, 0.17, false),
     ],
-  }, { fragmentSource: PRISM_BLOOM, lightSource: STUDIO_LIGHT }),
+  }, { fragmentSource: PRISM_BLOOM }),
   look({
     id: 264, slug: 'liquid-satin-bands', name: 'Liquid Satin Bands',
     family: 'current', composition: 'horizon', defaultPaletteId: 72,
@@ -78,7 +78,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
   }, { fragmentSource: SATIN }),
   look({
-    id: 265, slug: 'halo-mesh-field', name: 'Halo Mesh Field',
+    id: 265, version: 3, slug: 'halo-mesh-field', name: 'Halo Mesh Field',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
     tags: ['haze', 'gradient', 'worship'],
     params: [
