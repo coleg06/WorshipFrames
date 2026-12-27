@@ -5,7 +5,7 @@ import type { ManifestLookup } from '../code/index.js';
 import { assertOutputLimits, computeLoopMetrics, seedToVec4 } from '../loop/index.js';
 import { assertOverlay } from '../overlays.js';
 import { overlaySource } from '../glsl/overlays.js';
-import { gradeFragment, FULLSCREEN_VERTEX, lookFragment, finishFragment, BLOOM_THRESHOLD_FRAGMENT, BLOOM_HORIZONTAL_FRAGMENT, BLOOM_DOWNSAMPLE_FRAGMENT, BLOOM_UPSAMPLE_FRAGMENT, GRADE_FRAGMENT, COPY_FRAGMENT, SEAM_DIFFERENCE_FRAGMENT, CONTRAST_FRAGMENT } from '../glsl/stdlib.js';
+import { gradeFragment, FULLSCREEN_VERTEX, lookFragment, finishFragment, BLOOM_THRESHOLD_FRAGMENT, BLOOM_HORIZONTAL_FRAGMENT, BLOOM_ROWS_FRAGMENT, BLOOM_DOWNSAMPLE_FRAGMENT, BLOOM_UPSAMPLE_FRAGMENT, GRADE_FRAGMENT, COPY_FRAGMENT, SEAM_DIFFERENCE_FRAGMENT, CONTRAST_FRAGMENT } from '../glsl/stdlib.js';
 import { NONE_SOURCE } from '../finishes/none.js';
 
 export interface RendererOptions {
@@ -24,8 +24,11 @@ const MAX_CACHED_LOOKS = 16;
 const MAX_MATERIALS = 2;
 interface MaterialTexture { name: string; texture: WebGLTexture }
 
-interface Target { texture: WebGLTexture; fbo: WebGLFramebuffer; width: number; height: number }
-interface Program { sceneRevision?: number; gl: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null> }
+interface Target {
+  texture: WebGLTexture; fbo: WebGLFramebuffer; width: number; height: number;
+  staticLightRevision?: number;
+}
+interface Program { staticLight?: boolean; sceneRevision?: number; gl: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null> }
 /** Normalized output coordinates, with (0,0) at the lower-left like GLSL. */
 export interface LoupeState { enabled: boolean; normX: number; normY: number }
 /** The full render pipeline with a caller-supplied catalog for small embeds. */
@@ -204,7 +207,13 @@ export class PreviewRenderer {
     }
     const lookKey = `look:${look.id}`;
     if (look.lightSource && !this.programs.has(`light:${look.id}`)) {
-      this.program(`light:${look.id}`, lookFragment(look.lightSource, true));
+      const light = this.program(`light:${look.id}`, lookFragment(look.lightSource, true));
+      // Terrain and cut-paper profiles are independent of the frame.
+      // Inspect the linked program, so animated designs, custom lights
+      // and the RGBA8 dither retain their per-frame passes. A strip
+      // profile can also depend on the aspect of a separate target.
+      light.staticLight = !look.lightProfileRows
+        && !this.loc(light, 'u_phase') && !this.loc(light, 'u_theta') && !this.loc(light, 'u_frameIndex');
     }
     const finishKey = `finish:${finish.id}`;
     if (!this.programs.has(lookKey)) this.program(lookKey, lookFragment(look.fragmentSource));
@@ -350,7 +359,7 @@ export class PreviewRenderer {
     return this.target(key, Math.ceil(source.width / 2), Math.ceil(source.height / 2));
   }
   private horizontalBloom(highlights: Target): Target {
-    // Keep vertical resolution and widen the horizontal kernel in stages.
+    // Widen the horizontal kernel in stages.
     // Each level integrates the gaps between the next level's taps.
     const extent = Math.min(highlights.width, highlights.height);
     const levels = Math.max(2, Math.ceil(Math.log(Math.max(1, extent * 0.15)) / Math.log(3)));
@@ -359,10 +368,34 @@ export class PreviewRenderer {
       const width = i === 0 ? highlights.width : Math.ceil(glow.width / 2);
       const next = this.target(`spread:${i}`, width, highlights.height);
       const step = 0.57 / 3 ** (levels - 1 - i);
-      this.draw('spread', next, glow, p => this.gl.uniform1f(this.loc(p, 'u_spread'), step));
+      this.draw('spread', next, glow, p => this.gl.uniform2f(this.loc(p, 'u_spread'), step, 0));
       glow = next;
     }
-    return glow;
+    // The cylindrical lens has a small vertical spread too. Without
+    // it a lamp edge projects a hard horizontal ledge across the frame.
+    // Apply that profile to the narrowest target, retaining a sharp
+    // source underneath. Bound tap spacing to avoid doubled streaks.
+    const spread = Math.max(0.71, 0.0057 * extent);
+    // At UHD, reduce the vertical sample count before the blur to
+    // retain the same apparent softness without a long chain of passes.
+    const reductions = Math.max(0, Math.ceil(Math.log2(spread / 4.27)));
+    for (let i = 0; i < reductions; i++) {
+      this.program('rows', BLOOM_ROWS_FRAGMENT);
+      const next = this.target(`rows:${i}`, glow.width, Math.ceil(glow.height / 2));
+      this.draw('rows', next, glow);
+      glow = next;
+    }
+    const profile = this.target('streak', glow.width, glow.height);
+    const footprint = spread * glow.height / highlights.height;
+    const passes = Math.ceil((footprint / 1.43) ** 2);
+    const radius = footprint / Math.sqrt(passes);
+    let source = glow;
+    for (let i = 0; i < passes; i++) {
+      const dest = source === glow ? profile : glow;
+      this.draw('spread', dest, source, p => this.gl.uniform2f(this.loc(p, 'u_spread'), 0, radius));
+      source = dest;
+    }
+    return source;
   }
   private bloom(source: Target): Target {
     // Extract the four source highlights before averaging. Keep the entire
@@ -395,7 +428,13 @@ export class PreviewRenderer {
       const light = manifest.lightProfileRows
         ? this.target('light', width, manifest.lightProfileRows)
         : this.halfTarget('light', look);
-      this.draw(`light:${manifest.id}`, light);
+      if (light.staticLightRevision !== this.sceneRevision) {
+        const lightKey = `light:${manifest.id}`;
+        this.draw(lightKey, light);
+        // Reallocating the target on resize or context recovery drops
+        // its revision. Any edit, including a new seed, advances ours.
+        light.staticLightRevision = this.programs.get(lightKey)?.staticLight ? this.sceneRevision : undefined;
+      }
       this.draw(key, look, undefined, p => this.bindTexture(p, 'u_lightField', light, 0));
     } else {
       this.draw(key, look);

@@ -3,7 +3,7 @@ import { glsl } from './shared.js';
 import { STILL_LIFE } from './still-life.js';
 import { LIGHT_MOTION } from './light-motion.js';
 import { houseAir, STAGE_OPTICS } from './house-lights.js';
-import { FOLLOWSPOT_FLAKES } from './snow-layer.js';
+import { FALLING_SNOW } from './snow-layer.js';
 
 const CLEARING = glsl`
   vec3 snowCamera(vec2 fn) {
@@ -16,7 +16,7 @@ const CLEARING = glsl`
 `;
 export const WINTER_AIR = houseAir(CLEARING, '(snowCamera(fn).xy-vec2(836,470.5))*vec2(1,-1)/941.0');
 
-export const FOLLOWSPOT_SNOW = STILL_LIFE + LIGHT_MOTION + STAGE_OPTICS + CLEARING + FOLLOWSPOT_FLAKES + glsl`
+export const FOLLOWSPOT_SNOW = STILL_LIFE + LIGHT_MOTION + STAGE_OPTICS + CLEARING + FALLING_SNOW + glsl`
   // A single lantern offstage right follows a mark across a snowy
   // clearing. Throw the same cone through eleven layers of air and
   // onto the snow underfoot. Flakes cannot fall below the ground.
@@ -71,8 +71,9 @@ export const FOLLOWSPOT_SNOW = STILL_LIFE + LIGHT_MOTION + STAGE_OPTICS + CLEARI
     float plume=0.871+0.39*air.z+0.41*air.x;
     c+=moon*shine*(0.071+0.129*mist)*plume;
     c+=moon*(0.033+0.47*base.b)*pool*key*powder*powder;
-    vec2 field=p/941.0;
+    vec2 field=snowGate(fn);
     float clock=u_phase*max(1.0,u_osc);
+    vec2 optics=vec2(0.197+0.279*u_p.x,0.133+6.41*u_p.y);
     float brightness=0.0;
     float scatter=0.0;
     for(int i=0;i<11;i++){
@@ -82,7 +83,7 @@ export const FOLLOWSPOT_SNOW = STILL_LIFE + LIGHT_MOTION + STAGE_OPTICS + CLEARI
       vec3 position=eye*(depth/eye.z);
       float proximity=1.0-smoothstep(239.0,ground,position.y);
       float clear=1.0-forest*smoothstep(831.0,1271.0,depth);
-      float flux=flake(field,k,z,1.671*u_p.z,0.13+8.71*u_p.w,px/941.0,clock);
+      float flux=flake(field,k,z,1.671*u_p.z,0.13+8.71*u_p.w,filmPixel(),clock,optics);
       float ice=flux*(0.319+0.731*z)*proximity*clear;
       vec3 fromLamp=position-source;
       float along=dot(axis,fromLamp);
@@ -92,10 +93,11 @@ export const FOLLOWSPOT_SNOW = STILL_LIFE + LIGHT_MOTION + STAGE_OPTICS + CLEARI
       brightness+=ice;
       scatter+=ice*(lit*key+0.131*shine);
     }
-    c+=keyLight*3.17*scatter+moon*0.173*brightness;
+    c+=keyLight*1.421*scatter+moon*0.173*brightness;
     c+=gold*brightness*tree*0.371*warmth;
     float y=luma709(c);
     float knee=0.259+0.421*pool+0.497*light+0.163*tree;
+    knee+=0.317*scatter/(0.531+scatter);
     return c*inversesqrt(1.0+(y/knee)*(y/knee));
   }
 `;

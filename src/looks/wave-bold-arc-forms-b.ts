@@ -4,7 +4,8 @@
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import { stillLife } from './still-life.js';
 import { ARCADE } from './arcade.js';
-import { RIGGING } from './rigging.js';
+import { HOUSE_AIR } from './house-lights.js';
+import { ROADHOUSE } from './roadhouse.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -147,54 +148,6 @@ const LATTICE = MATERIAL + glsl`
     c+=gel(u_pal[3])*core(d-0.049*u_p.y,0.00142)*0.44*key;
     c+=tint*bell(r*4.92)*key*0.17;
     return finishStage(c,fn);
-  }
-`;
-
-const TRUSS = MATERIAL + RIGGING + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=moment();
-    // A dolly move just below the rig. Its plane recedes to the right.
-    vec2 q=turn(-0.42-0.025*sin(t))*(p+vec2(0.062,0.028)*orbit(t));
-    float depth=exp2(clamp(q.x*0.264,-0.65,0.72));
-    q=vec2(q.x*sqrt(depth),q.y*depth);
-    float pitch=1.97/sizeScale();
-    float lane=floor(q.y/pitch);
-    float y=q.y-(lane+0.5)*pitch;
-    float h=0.066;
-    float aa=pxSize()*depth;
-    float x=q.x+0.097*lane;
-    float focus=0.38+0.62*bell((q.x-0.68*sin(t+lane))*1.68);
-    float haze=billow(p*3.5+u_seed.xz+0.41*orbit(t));
-    float smoke=exp2(1.87*haze);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]);
-    vec3 c=ground(p)*0.36;
-    float spill=exp(-abs(abs(y)-h)*9.31)*(1.0-smoothstep(0.36*pitch,0.5*pitch,abs(y)));
-    vec3 glow=mix(a,b,smoothstep(-0.045,0.045,y));
-    c+=glow*spill*smoke*(0.027+0.095*focus);
-    c=rig(c,vec2(x,y),h,u_p.y*0.011,1.0,aa,a,b,focus);
-    vec3 glints=vec3(0);
-    for(int i=0;i<2;i++){
-      float side=i==0?-1.0:1.0;
-      float reachY=side*y-h-0.045;
-      float spacing=0.298;
-      float tilt=side*(0.42*sin(t+lane*1.1)+0.21);
-      float loc=x/spacing+0.5*float(i);
-      float base=floor(loc+0.5);
-      vec3 lamp=i==0?a:b;
-      float fade=1.0-smoothstep(0.26*pitch,0.49*pitch,abs(y));
-      float level=0.57+0.44*sin(t+base*1.61+lane);
-      vec2 v=vec2((loc-base)*spacing,reachY);
-      // Let the shaft cross into the next bay without clipping it there.
-      float off=floor(loc-tilt*reachY/spacing+0.5);
-      float power=0.57+0.44*sin(t+off*1.61+lane);
-      vec2 beam=vec2((loc-off)*spacing,reachY);
-      float aperture=1.0-smoothstep(0.34,0.5,abs(beam.x-tilt*beam.y)/spacing);
-      c+=lamp*shaft(beam,tilt,0.134,3.87)*power*smoke*fade*aperture*0.96;
-      c=fixture(c,v,aa,lamp,u_pal[3],level*fade*(1.0-smoothstep(0.36,0.50,abs(loc-base))));
-      glints+=lensCore(v,aa,lamp,level)*fade*0.86;
-    }
-    return finishStage(c*1.4,fn)+glints;
   }
 `;
 
@@ -351,7 +304,14 @@ export const WAVE_BOLD_ARC_B_LOOKS: readonly LookManifest[] = Object.freeze([
   stageLook(132, 'prism-shard-cascade', 'Prism Shard Cascade', SHARDS, 66, 3.6, ['facets', 'prism']),
   stageLook(133, 'kinetic-arc-cascade', 'Kinetic Arc Cascade', CASCADE, 63, 3.2, ['arc', 'fan']),
   stageLook(134, 'diamond-lattice-pulse', 'Diamond Lattice Pulse', LATTICE, 65, 2.9, ['lattice', 'diamond']),
-  stageLook(135, 'dual-hue-stage-trusses', 'Dual-Hue Stage Trusses', TRUSS, 62, 2.8, ['truss', 'architectural']),
+  stillLife({
+    ...stageLook(135, 'dual-hue-stage-trusses', 'Dual-Hue Stage Trusses', ROADHOUSE, 62, 2.8, ['truss', 'architectural']),
+    lightSource: HOUSE_AIR,
+    params: [
+      param('scale', 'Lens zoom', 2.8 * 0.8, 2.8 * 1.25, 2.8, true),
+      param('weight', 'Iris width', 0.85, 1.03, 1, true),
+    ],
+  }, 'roadhouse', 'concert'),
   stageLook(136, 'interlocking-bauhaus-curves', 'Interlocking Bauhaus Curves', BAUHAUS, 72, 3.0, ['curve', 'tile']),
   stageLook(137, 'chromatic-ribbon-vortex', 'Chromatic Ribbon Vortex', VORTEX, 68, 3.9, ['ribbon', 'spiral']),
   stillLife(stageLook(138, 'vaulted-stained-arcs', 'Vaulted Stained Arcs', ARCADE, 69, 3.4, ['vault', 'stained-glass']), 'arcade', 'glass'),

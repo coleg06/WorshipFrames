@@ -51,21 +51,6 @@ export const SEASONAL = LENS + glsl`
   }
 `;
 
-export const SNOW = glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 c=velvet(p,fn,0.76,0.84);
-    vec2 q=p*vec2(2,4)+u_seed.yz;
-    float wind=stream(q,vec2(0.87,-0.61),drift());
-    float bank=bell((p.y+0.48+0.08*wind)*4.3);
-    c+=gel(u_pal[1])*0.041*exp2(2.4*wind);
-    c+=mix(gel(u_pal[2]),u_pal[3],0.34)*bank*0.14;
-    c+=snowfall(p,1.32*u_p.x,u_p.y,1.6*u_p.z,false)*1.5;
-    c+=stars(p+0.034*orbit(t),14.6,4.1,t,0.29,0.68,u_pal[3]);
-    return seasonalLight(c,fn);
-  }
-`;
 export const CONFETTI = glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);

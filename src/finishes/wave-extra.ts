@@ -13,8 +13,10 @@ const ANAMORPHIC_STREAK_SOURCE = glsl`
     streak.b=texture(u_bloomTex,fragNorm+split).b;
     streak*=mix(vec3(0.79,0.94,1.19),vec3(1.26,0.81,0.56),u_fp.z);
     float peak=max(streak.r,max(streak.g,streak.b));
-    float light=1.0/(1.0+2.17*peak+1.95*luma709(base));
-    return base+u_fp.x*6.14*streak*light;
+    // Extended sources produce veiling light. Let isolated points
+    // throw a cleaner, stronger flare than a whole panel or a wall.
+    float light=1.0/(1.0+3.87*peak+1.95*luma709(base));
+    return base+u_fp.x*5.73*streak*light;
   }
 `;
 
@@ -82,7 +84,7 @@ const LINEN_WEAVE_SOURCE = glsl`
 /** Additional optical finishes. IDs 6..9 are immutable. */
 export const WAVE_EXTRA_FINISHES: readonly FinishManifest[] = Object.freeze([
   {
-    id: 6, slug: 'anamorphic-streak', name: 'Anamorphic Streak', version: 2,
+    id: 6, slug: 'anamorphic-streak', name: 'Anamorphic Streak', version: 3,
     usesBloom: true, bloomShape: 'horizontal',
     params: [
       param('strength', 'Streak strength', 0, 0.3, 0.12, true),

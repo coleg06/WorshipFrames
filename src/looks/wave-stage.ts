@@ -1,133 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { ADOBE } from './daylight.js';
 import { CONVECTION, HEARTH } from './hearth.js';
 import { GARDEN, QUARRIES } from './quarries.js';
-import { GLASS, STUDIO_LIGHT } from './glass.js';
-import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
+import { PRESSED, TERRACE } from './bricks.js';
+import { FOLDED_RIBBON } from './selvedge.js';
 import { HOUSE_AIR, SANCTUARY } from './house-lights.js';
 import { DUSK_SKY, SONORA } from './sonora.js';
 import { HEMLOCK, VAPOUR } from './hemlock.js';
 import { RUBY_VIGIL } from './votive.js';
 import { SNOW_FIELD, SNOW_AIR } from './bluehour.js';
-import { STARS } from './cosmos.js';
+import { WALNUT, WOODLAND } from './joinery.js';
 import { LAKE_WEATHER, REED_BANK } from './lakes.js';
 import { stillLife } from './still-life.js';
 import type { LookManifest } from '../types.js';
-import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
-
-// 19 - Ribbon Fold. Analytic satin normals and a grazing, directional rim.
-const RIBBON_FOLD_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=orbit(t)*reach();
-    float seed=sin(u_seed.z);
-    vec2 q=turn(0.47+0.081*seed)*(p+0.061*m);
-    float shape=0.31*sin(q.x*1.98+0.83*m.x)+0.108*sin(5.08*q.x-0.53*m.y);
-    vec3 base=gel(u_pal[1]),weft=gel(u_pal[2]),white=gel(u_pal[3]);
-    vec3 c=base*0.026;
-    float aa=1.0/u_resolution.y;
-    for(int i=0;i<5;i++){
-      float k=float(i);
-      float y=q.y-0.61*u_p.x*(k-2.0)-shape;
-      y+=0.13*u_p.z*sin(2.51*q.x+0.89*k+t);
-      float d=y/(u_p.x*0.36);
-      float curve=d+0.71*sin(1.78*q.x+t+1.23*k);
-      float lobe=sin(4.26*q.x+1.74*k+u_p.w+0.46*m.x);
-      float arc=bell((curve+0.42*lobe)*2.15);
-      float shimmer=bell((d-0.91)/(0.043+aa))*0.68;
-      float thread=brush(vec2(q.x*3.1,y*(164.0+241.0*u_complexity))+u_seed.xw);
-      float edge=1.0-smoothstep(0.84,1.01+aa,abs(d));
-      vec3 silk=mix(base,weft,0.43+0.43*lobe)*(0.071+0.43*arc);
-      silk+=white*u_p.y*(0.46*pow(arc,4.0)+shimmer)*(0.47+0.42*lobe);
-      silk*=1.0+0.153*thread;
-      c*=1.0-0.83*bell((d+1.02)*2.73);
-      c=mix(c,silk,edge);
-    }
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-// 21 - Glass Block. Individual pillow lenses meet softly at opaque mortar.
-const GLASS_BLOCK_SOURCE = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_osc*u_theta;
-    vec2 q=p/u_p.x+0.5;
-    vec2 h=hash22(floor(q)+u_seed.wy);
-    vec2 v=fract(q)-0.5;
-    float px=0.9/u_resolution.y/u_p.x;
-    vec2 corner=abs(v)-0.407;
-    float dist=length(max(corner,0.0))+min(max(corner.x,corner.y),0.0)-0.071;
-    float ripple=brush(3.7*v+12.41*h);
-    vec2 n=vec2(v.x*abs(v.x),v.y*abs(v.y))*3.1;
-    n+=vec2(ripple,brush(v*4.97+ripple))*0.19;
-    vec2 lens=(n+v*exp(-abs(dist)*16.0))*u_p.y;
-    vec3 transmitted=splitRay(p+0.31*lens,0.029*lens);
-    vec3 reflection=lamp(p*vec2(-1,1)-0.43*lens+0.086*ripple);
-    float shine=bell((dist+0.036)/(0.014+px))*0.023/(0.023+px);
-    float caustic=bell((v.x+v.y-0.39*sin(t+h.y*5.2)+0.072*ripple)*6.1);
-    vec3 c=transmitted+0.021*gel(u_pal[1]);
-    c=mix(c,reflection+gel(u_pal[2])*0.19,0.72*exp(-abs(dist)*14.0));
-    c+=gel(u_pal[3])*u_p.z*(shine*(0.46+0.42*sin(6.1*v.x+t))+0.23*caustic);
-    c*=1.0+0.23*ripple*(0.58+u_complexity);
-    c*=0.063+0.937*(1.0-smoothstep(-px,px,dist));
-    return exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-// 22 - Warm Louvers. Angled timber shadows, softly lit through frosted gaps.
-const STAINED_VEIL_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=orbit(u_theta*max(u_wind,u_osc))*reach();
-    vec2 q=turn(u_p.z)*(p+0.04*m);
-    float h=0.83+0.27*fn.y;
-    float x=q.y/u_p.x/h+0.21*sin(t)+u_seed.y;
-    float rib=fract(x);
-    float air=stream(p*vec2(4.42,3.91)+u_seed.xw,vec2(-0.97,0.46),drift()+0.19);
-    float width=0.34+0.12*cos(t);
-    float lit=smoothstep(0.002,0.061,rib)*(1.0-smoothstep(width-0.042,width,rib));
-    float key=bell((q.x-0.26*m.x)*1.39);
-    float sheen=bell((rib-width-0.014)*23.18);
-    vec3 amber=gel(u_pal[2]),timber=gel(u_pal[1]),warm=gel(u_pal[3]);
-    float wood=brush(vec2(q.x*5.31,x*21.9)+u_seed.zy);
-    vec3 c=timber*(0.051+0.074*key)*exp2(0.77*wood);
-    c+=amber*(0.041+0.094*key)*exp2(air*2.37);
-    c+=warm*(lit+0.39*sheen)*key*u_p.y*0.71*exp2(0.96*air);
-    c+=stars(p+0.051*m,24.81,14.9,t,0.43*u_complexity,1.4,warm)*(0.23+lit);
-    return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-  }
-`;
-
-// 23 - Warm Plaster Sweep. Stationary trowel relief under wrapped raking light.
-const PARCHMENT_LIGHT_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
-  float grain(vec2 q){
-    float trough=billow(q);
-    vec2 u=turn(-0.69)*(q+0.53*trough);
-    float score=brush(u*vec2(9.72,43.7));
-    return 0.6*trough+0.16*score+0.26*brush(q*19.1);
-  }
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 q=p*1.75/u_p.z+u_seed.yz;
-    vec2 axis=vec2(0.44*cos(t),0.58*sin(t));
-    float height=grain(q);
-    float delta=height-grain(q+axis*0.041);
-    float rake=exp2((1.21*height+2.11*delta)*u_p.y);
-    float x=p.x+0.54*p.y+0.37*sin(t);
-    float beam=bell(x*1.73/u_p.x);
-    float slit=bell((x-0.293)*9.6);
-    float post=1.0-0.79*bell((x+0.21)*13.1);
-    vec3 clay=mix(gel(u_pal[1]),gel(u_pal[2]),0.49+0.36*height);
-    vec3 c=clay*(0.045+0.26*beam*post);
-    c+=gel(u_pal[3])*(0.16*slit+0.106*beam)*post;
-    return u_pal[0]+exposeLight(c*rake*diffuseKey(fn),fn);
-  }
-`;
+import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stillLife({
@@ -280,7 +168,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['baptism', 'water', 'lake', 'contemplative', 'twilight'],
   }, 'reedbank', 'landscape'),
-  {
+  stillLife({
     id: 19,
     slug: 'ribbon-fold',
     name: 'Ribbon Fold',
@@ -294,7 +182,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     breatheThreshold: 0.23,
     boilThreshold: 1.5,
     bitrateBoost: 1.15,
-    defaultPaletteId: 20,
+    defaultPaletteId: 115,
     defaultFinishId: 0,
     params: [
       param('foldPitch', 'Fold scale', 0.35, 1.2, 0.7, true),
@@ -302,10 +190,10 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('foldDepth', 'Fold depth', 0.5, 2.0, 1.2, false),
       param('lightAngle', 'Light angle', 0.15, 1.4, 0.6, false, { unit: 'rad' }),
     ],
-    fragmentSource: RIBBON_FOLD_SOURCE,
+    fragmentSource: FOLDED_RIBBON,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['satin', 'drapery', 'warm', 'quiet'],
-  },
+    tags: ['satin', 'drapery', 'warm', 'quiet', 'ribbon', 'silk'],
+  }, 'charmeuse', 'textile'),
   stillLife({
     id: 20,
     slug: 'cathedral-glass',
@@ -331,7 +219,7 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'architectural', 'antique', 'warm'],
   }, 'quarries', 'architecture'),
-  {
+  stillLife({
     id: 21,
     slug: 'glass-block',
     name: 'Glass Block',
@@ -352,11 +240,11 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('lensDepth', 'Lens depth', 0.2, 1.0, 0.65, true),
       param('bevelLight', 'Bevel light', 0.1, 0.8, 0.4, false),
     ],
-    lightSource: STUDIO_LIGHT, fragmentSource: GLASS_BLOCK_SOURCE,
+    lightSource: TERRACE, fragmentSource: PRESSED,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['glass', 'mid-century', 'architecture', 'columns'],
-  },
-  {
+    tags: ['glass', 'mid-century', 'architecture', 'columns', 'pressed', 'garden', 'window'],
+  }, 'vitro', 'architecture'),
+  stillLife({
     id: 22,
     slug: 'stained-veil',
     name: 'Warm Louvers',
@@ -377,11 +265,11 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('shaftLight', 'Shaft light', 0.3, 1.1, 0.8, true),
       param('angle', 'Louver angle', 0.3, 0.9, 0.55, false, { unit: 'rad' }),
     ],
-    fragmentSource: STAINED_VEIL_SOURCE,
+    lightSource: WOODLAND, fragmentSource: WALNUT,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['timber', 'frosted', 'architecture', 'warm'],
-  },
-  {
+    tags: ['timber', 'frosted', 'architecture', 'warm', 'blinds', 'wood', 'sunlight'],
+  }, 'quartersawn', 'texture'),
+  stillLife({
     id: 23,
     slug: 'parchment-light',
     name: 'Warm Plaster Sweep',
@@ -402,10 +290,10 @@ export const WAVE_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
       param('trowelDepth', 'Trowel depth', 0.2, 1.0, 0.65, true),
       param('plasterScale', 'Plaster scale', 0.3, 0.8, 0.5, false),
     ],
-    fragmentSource: PARCHMENT_LIGHT_SOURCE,
+    fragmentSource: ADOBE,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['plaster', 'handmade', 'sunlight', 'sermon'],
-  },
+    tags: ['clay', 'adobe', 'plaster', 'handmade', 'sunlight', 'sermon'],
+  }, 'spatula', 'texture'),
   stillLife({
     id: 24,
     slug: 'ember-ash',

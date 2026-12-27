@@ -22,3 +22,16 @@ export const LIGHT_MOTION = glsl`
     return sin(start)+2.0*travel*sin(halfPhase)*cos(start+halfPhase);
   }
 `;
+
+export const BOUNDED_LIGHT = LIGHT_MOTION + glsl`
+  // Keep a little travel in reserve when winding stays at the same
+  // integer. A hard stop makes a whole range of speed settings identical.
+  float boundedTravel(float cadence,float limit) {
+    float turns=max(1.0,max(u_wind,u_osc));
+    float distance=cadence*u_loopSec*u_speed/(20.0*turns);
+    float reserve=0.231*limit;
+    float knee=limit-reserve;
+    float extra=max(0.0,distance-knee);
+    return min(distance,knee)+reserve*extra/(reserve+extra);
+  }
+`;

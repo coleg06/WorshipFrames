@@ -17,6 +17,29 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.14.0 and materials under moving light
+
+This release revises 47 Looks, 29 presets and the Anamorphic Streak
+finish. It keeps all 352 Look IDs and 140 named presets. There are 156
+photographic Looks using 155 locally bundled, AI-assisted still materials.
+Silk and Ribbon Fold share a weave. One simulates a sheet under tension
+and the other turns individual strips of cloth.
+
+A stage light has a position, an aperture and a target. Its shaft ends at
+the set and the same lamp illuminates the deck. Glass louvers turn about
+their own pivots and reflect the room through a moving bevel. In the film
+study the light moves across stationary grain. The selected palette
+supplies the dyes. The renderer computes the motion at playback and export.
+
+The streak filter preserves highlights across odd as well as even render
+sizes. Cut paper and relief reuse their static height fields between frames.
+Animated lighting fields are redrawn whenever their timing inputs change.
+
+Twenty-two Looks start with a new palette. Copper Stage Flare starts with
+less lyric shading. Existing WF1 links still carry their stored palettes,
+parameters and grades. They render with the revised artwork. Keep the
+original export or matching engine build for an exact historical render.
+
 ## Version 0.13.0 and night skies
 
 This release revises 41 Looks. The Photographic collection now includes

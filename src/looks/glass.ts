@@ -206,37 +206,3 @@ export const ACRYLIC = GLASS + glsl`
     return u_pal[0]+glassLight(color*frost,fn);
   }
 `;
-
-export const LOUVERS = GLASS + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=u_theta*u_osc;
-    vec2 q=turn(-0.236+0.064*sin(u_seed.y))*p;
-    float count=u_p.x*0.74;
-    float blade=floor(q.x*count+0.5),x=q.x*count-blade;
-    float phase=blade*(0.38+0.49*u_complexity)+u_seed.x;
-    float angle=0.24+u_p.y*1.19*sin(phase+t+0.21*cos(1.21*phase-t)+0.21*q.y);
-    float halfWidth=0.482*cos(angle);
-    float aa=min(0.16,0.62*count*opticalPixel());
-    float face=1.0-smoothstep(halfWidth-aa,halfWidth+aa,abs(x));
-    float z=x/max(0.06,halfWidth);
-    float r=0.057+0.29*sin(angle);
-    vec2 ray=vec2(r-0.034*z,0.39*r)*u_p.z;
-    vec3 backdrop=lamp(p);
-    vec3 body=splitRay(p+ray,ray*0.099);
-    vec3 reflection=lamp(vec2(p.x-0.39*sin(2.0*angle),0.17-0.66*p.y));
-    reflection+=gel(u_pal[2])*0.14*bell((p.y+0.13*p.x-0.30*sin(phase+t))*8.9);
-    float incidence=0.11+0.58*pow(abs(sin(angle)),3.0);
-    float shade=smoothstep(-0.9,1.0,z);
-    vec3 c=mix(body,reflection,incidence)*(0.58+0.49*shade);
-    float shine=bell((angle-0.72+0.16*q.y)*8.1);
-    float edge=bell((x+halfWidth-0.017)/(0.015+aa));
-    float glint=bell((q.y+0.49*cos(angle+phase))*4.86);
-    vec3 tint=mix(gel(u_pal[1]),gel(u_pal[2]),0.5+0.5*sin(phase));
-    c+=tint*(0.013+0.11*shine*shade);
-    c+=u_pal[3]*u_p.w*0.17*shine*glint;
-    c=mix(backdrop*0.36,c,face);
-    c+=mix(tint,u_pal[3],0.63)*u_p.w*edge*(0.086+0.39*glint)*0.028/(0.028+aa);
-    return u_pal[0]+glassLight(c,fn);
-  }
-`;

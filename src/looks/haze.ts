@@ -1,49 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 import type { LookManifest } from '../types.js';
-import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
-import { RADIANCE } from './radiance.js';
+import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
+import { MIST_BANKS, VESPERS } from './campanile.js';
 import { DAYBREAK_WATER, MORNING_AIR } from './morning-tide.js';
 import { WATCH_LIGHT } from './watchlight.js';
 import { stillLife } from './still-life.js';
-
-const VESPER_VEIL_SOURCE = RADIANCE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec2 m=orbit(t)*reach();
-    float n=stream(p*vec2(1.96,5.31)+u_seed.wz,vec2(1.74,0.29),drift()+0.19);
-    float height=p.y-u_p.x;
-    float veil=height+0.074*n+u_p.z*(0.097*sin(2.31*p.x+t)+0.034*cos(4.93*p.x-2.0*t));
-    vec3 night=gel(u_pal[1]),rose=gel(u_pal[2]),light=gel(u_pal[3]);
-    float under=bell((veil+0.043)*4.37/u_p.y);
-    float blue=bell((veil-0.23)*3.91);
-    float glow=bell((p.x-0.493-0.251*m.x)*2.41);
-    vec3 c=u_pal[0]+night*(0.017+0.22*blue)*exp2(1.73*n);
-    c+=rose*under*(0.018+0.265*u_p.w);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      float x=p.x+0.25*k+0.132*m.x;
-      float y=veil-0.082*k+0.118*sin(x*(2.21+0.21*k)+1.91*k+t);
-      float fold=y-0.036*n;
-      float rim=exp(-abs(fold)*(26.0+22.0*k)/u_p.y);
-      float d=bell(y/((0.027+0.019*k)*u_p.y));
-      float pool=bell((x-0.14+0.64*sin(t+1.61*k))*2.82);
-      float body=bell((fold-0.071-0.027*k)*7.13/u_p.y)*smoothstep(-0.003,0.04*u_p.y,fold);
-      c*=1.0-0.49*body;
-      c+=mix(rose,light,0.08+0.46*pool)*d*(0.071+0.27*pool)*u_p.w;
-      c+=mix(rose,light,0.48+0.48*pool)*rim*(0.035+0.38*pool)*u_p.w;
-    }
-    c+=light*(0.163*under+0.41*bell(veil*22.4/u_p.y))*glow*u_p.w;
-    c*=diffuseKey(fn);
-    // A tall frame crops away the dark edges and leaves the warm
-    // horizon in the lyric area. Meter the sky and lamp as well as the veil.
-    float crop=1.0-smoothstep(0.58,1.56,u_resolution.x/u_resolution.y);
-    float key=luma709(0.32*night+0.20*rose+0.48*light)+0.056*crop;
-    vec3 sky=balanceGel(c,vec3(max(luma709(rose),key)),fn);
-    return sky*(1.0-0.118*crop*smoothstep(0.055,0.204,luma709(sky)));
-  }
-`;
 
 export const HAZE_LOOKS: readonly LookManifest[] = [
   stillLife({
@@ -72,7 +34,7 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['warm', 'christmas', 'quiet', 'light-pools', 'lyric-friendly', 'lantern', 'brass'],
   }, 'watchlight'),
-  {
+  stillLife({
     id: 2,
     slug: 'vesper-veil',
     name: 'Vesper Veil',
@@ -94,10 +56,10 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
       param('undulation', 'Undulation', 0, 1, 0.6, false),
       param('glow', 'Sky glow', 0, 1, 0.5, false),
     ],
-    fragmentSource: VESPER_VEIL_SOURCE,
+    fragmentSource: VESPERS, lightSource: MIST_BANKS,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['evening', 'horizon', 'ultrawide', 'dusk'],
-  },
+    tags: ['evening', 'horizon', 'ultrawide', 'dusk', 'chapel', 'mist', 'prayer', 'vespers'],
+  }, 'vesperbank', 'landscape'),
   stillLife({
     id: 3,
     slug: 'dawn-line',

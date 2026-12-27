@@ -220,20 +220,24 @@ describe('Frame Code and canonical recipes',()=>{
     await expect(exportStillPng({ scene, output: inputs.output, frameIndex: 1.5 })).rejects.toThrow(/frame index/);
   });
 
-  it('documents photographic sources on current renders without relabeling older artwork', async () => {
-    const look = LOOKS.find(l => l.id === 221)!;
-    const design = createDefaultDesign(look);
-    const finish = FINISHES.find(f => f.id === design.finishId)!;
-    const palette = getPaletteById(look.defaultPaletteId)!;
-    const recipe = buildRecipeV1({ design, output, look, finish, palette });
-    expect(await buildRightsReceiptText(recipe, 'current.mp4')).toContain('AI-assisted');
-    const previous = { ...recipe, design: { ...recipe.design, look: { ...recipe.design.look, version: look.version - 1 } } };
-    expect(await buildRightsReceiptText(previous, 'previous.mp4')).toContain('AI-assisted');
-    const original = { ...recipe, design: { ...recipe.design, look: { ...recipe.design.look, version: 2 } } };
-    expect(await buildRightsReceiptText(original, 'original.mp4')).not.toContain('AI-assisted');
-    const other = { ...previous, design: { ...previous.design, look: { ...previous.design.look, slug: 'unrelated' } } };
-    expect(await buildRightsReceiptText(other, 'other.mp4')).not.toContain('AI-assisted');
-  });
+  it.each([[74, 3], [110, 4], [221, 3], [298, 3], [329, 5]])(
+    'keeps source disclosures for Look %i through every relight', async (id, first) => {
+      const look = getLookById(id)!;
+      const design = createDefaultDesign(look);
+      const finish = FINISHES.find(f => f.id === design.finishId)!;
+      const palette = getPaletteById(look.defaultPaletteId)!;
+      const recipe = buildRecipeV1({ design, output, look, finish, palette });
+      const receipt = (version: number, slug = look.slug) => buildRightsReceiptText({
+        ...recipe, design: { ...recipe.design, look: { ...recipe.design.look, version, slug } },
+      }, 'render.mp4');
+      for (let version = first; version <= look.version; version++) {
+        expect(await receipt(version)).toContain('AI-assisted');
+      }
+      expect(await receipt(first - 1)).not.toContain('AI-assisted');
+      expect(await receipt(look.version + 1)).not.toContain('AI-assisted');
+      expect(await receipt(first, 'unrelated')).not.toContain('AI-assisted');
+    },
+  );
   it('hashes exactly the downloaded recipe bytes and states persistent output rights',async()=>{const recipe=buildRecipeV1({design:design(),output,look,finish,palette,createdAt:'2026-12-10T23:41:07Z'}),json=canonicalRecipeJson(recipe);const text=await buildRightsReceiptText(recipe,'test.mp4',json);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json))),b=>b.toString(16).padStart(2,'0')).join('');for(const expected of ['WORSHIP FRAMES RIGHTS RECEIPT','Apache-2.0','CC0-1.0','worshipframes-output-grant-1.0','locally in your browser. Nothing was uploaded.','No credit required.','Worship Frames Output Grant v1.0','non-exclusive, no-charge, royalty-free, irrevocable license','sublicense, and distribute your rendered output','Future revisions never narrow rights already granted.',`sha256:${digest}`,'600 frames','test.recipe.json'])expect(text).toContain(expected);});
   it('strips Unicode line breaks, bidi controls, and ASCII controls from receipt fields', async () => {
     const controls = '\u0000\u000a\u000d\u001f\u007f\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
@@ -490,7 +494,7 @@ describe('accelerated MP4 exports', () => {
 
 describe('catalog and portable complexity', () => {
   it('ships stable complete IDs, visually curated showcase looks, and advisory catalog tiers without rendering gates', () => {
-    expect(ENGINE_VERSION).toBe('0.13.0');
+    expect(ENGINE_VERSION).toBe('0.14.0');
     expect(LOOKS.map(l => l.id)).toEqual([
       ...Array.from({ length: 336 }, (_, i) => i + 1),
       ...Array.from({ length: 16 }, (_, i) => i + 371),
@@ -525,31 +529,34 @@ describe('catalog and portable complexity', () => {
   it('pins Look, Finish and preset revisions and the existing Arena controls', () => {
     const v1 = new Set([371,372,373,374,377,378,379,381,384,385,386]);
     const v3 = new Set([
-      1,6,7,10,13,14,15,16,17,18,20,24,25,32,35,36,37,39,40,41,42,43,
-      44,45,46,48,49,51,60,69,70,71,72,73,74,75,76,77,78,79,81,82,83,84,
-      103,107,112,114,115,116,126,138,152,153,154,155,191,192,194,195,196,197,198,212,213,214,
-      222,225,231,238,239,240,251,253,254,256,261,271,273,275,276,277,278,279,280,289,290,291,
-      293,294,295,296,297,298,300,301,302,303,305,306,307,308,309,310,312,313,315,317,320,322,
-      324,332,333,335,
+      1,2,4,5,8,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,
+      30,31,32,34,35,36,37,39,40,41,42,43,44,45,46,48,49,51,53,54,55,59,
+      60,62,68,69,70,71,72,73,75,76,77,78,79,81,82,83,84,87,91,92,95,97,
+      100,103,107,112,114,115,116,126,135,138,152,153,154,155,173,183,191,192,194,195,196,198,
+      201,202,204,207,208,212,213,214,217,218,220,222,225,231,238,239,240,251,253,254,256,261,
+      271,273,275,276,277,278,279,280,289,290,291,293,294,295,296,297,300,301,302,303,305,306,
+      307,308,309,310,312,313,315,317,320,322,324,330,332,333,335,
     ]);
     const v4 = new Set([
-      3,12,33,38,50,111,120,141,142,143,144,145,146,147,148,149,150,151,187,193,200,211,
-      221,224,226,237,258,272,282,292,299,318,327,329,334,336,
+      3,6,7,10,12,33,38,50,74,111,120,141,142,143,144,145,146,147,148,149,150,151,
+      187,193,197,200,211,221,224,226,237,258,272,282,292,298,299,318,327,334,336,
     ]);
-    const v5 = new Set([110,117,118,119,186,188,189,190,199,215,223,326]);
+    const v5 = new Set([117,118,119,186,188,189,190,199,215,223,326,329]);
+    const v6 = new Set([110,325]);
     for (const { id, version } of LOOKS) {
       expect(version, String(id)).toBe(
-        id === 325 ? 6 : v5.has(id) ? 5 : v4.has(id) ? 4 : v3.has(id) ? 3 : v1.has(id) ? 1 : 2,
+        v6.has(id) ? 6 : v5.has(id) ? 5 : v4.has(id) ? 4 : v3.has(id) ? 3 : v1.has(id) ? 1 : 2,
       );
     }
-    expect(FINISHES.map(f => f.version)).toEqual([1,1,1,2,1,1,2,2,1,1]);
+    expect(FINISHES.map(f => f.version)).toEqual([1,1,1,2,1,1,3,2,1,1]);
     expect(getLookById(329)!.params.map(p => p.key)).toEqual(['sweep','beamWidth','hazeDensity','washGlow']);
     const third = [
-      1,3,13,14,15,16,17,18,24,25,32,34,35,36,38,45,103,111,126,141,142,144,
-      148,151,200,224,238,261,273,276,301,302,303,305,307,308,309,310,313,322,332,
+      1,2,3,4,5,7,8,10,13,15,16,17,18,19,23,24,25,26,27,28,29,30,
+      31,35,36,38,45,103,111,126,141,142,144,148,151,173,197,200,201,207,217,224,238,261,
+      273,276,301,302,303,305,307,308,309,310,313,322,332,
     ];
-    const fourth = [12,33,117,118,119,186,188,189,190,211,215,221,223,292,327,329];
-    const fifth = [318];
+    const fourth = [14,32,33,34,117,118,119,186,188,189,190,211,215,221,223,292,327];
+    const fifth = [12,318,329];
     for (const p of CURATED_PRESETS.slice(0, 116)) {
       expect(p.revision, p.recipeId).toBe(
         fifth.includes(p.lookId) ? 5 : fourth.includes(p.lookId) ? 4 : third.includes(p.lookId) ? 3 : 2,
@@ -560,14 +567,23 @@ describe('catalog and portable complexity', () => {
   it('preserves WF1 bytes for all 3,360 legacy combinations and all 116 original Sunday designs', () => {
     // Snapshots of the 0.6.4 package. Round trips alone would miss a change to both encoder and decoder.
     const fingerprint = (values: string[]) => createHash('sha256').update(values.join('\n')).digest('hex');
+    // Since 0.14 new designs start with the lighting palette selected
+    // for each revised scene. Existing WF1 codes store their palette.
+    const oldPalette = new Map([
+      [19,20], [26,25], [27,28], [31,30], [53,37], [54,26], [55,36], [59,43],
+      [68,45], [87,27], [91,28], [95,37], [100,45], [173,60], [183,49], [201,58],
+      [202,48], [204,58], [208,48], [217,58], [218,48], [220,34],
+    ]);
     const designs = LOOKS.slice(0, 336).flatMap(look => FINISHES.map(finish =>
       encodeFrameCode({
-        ...createDefaultDesign(look), finishId: finish.id, finishParams: finish.params.map(p => p.defaultQuant),
+        ...createDefaultDesign(look), paletteId: oldPalette.get(look.id) ?? look.defaultPaletteId,
+        finishId: finish.id, finishParams: finish.params.map(p => p.defaultQuant),
       }, look, finish)));
     expect(fingerprint(designs)).toBe('785f23efe224214844dea1bcbb23685b809bdfdde011bd205612419de2dc5b44');
-    // Two lyric grades and one lens finish changed in 0.11. Old links
-    // retain their precise settings, even after opening the revised preset.
+    // Two lyric grades and a lens finish changed in 0.11. Copper Stage
+    // Flare gained a lighter grade in 0.14. Keep the old links exact.
     const earlier = new Map([
+      ['copper-stage-flare', 'WF1-300C-KET0-WS6G-0KR1-05W0-42C0-G208-1G00-0000-20R1-J2ZC-A'],
       ['living-water-at-night', 'WF1-380B-SET0-WS6G-0NR4-GYG7-MVG1-05C0-42C0-G208-1G00-0000-20R1-E3D6-Y'],
       ['the-tide-at-prayer', 'WF1-300E-XET0-WS6G-0NR1-0500-42C0-G208-1G00-0000-20R1-A2AP-T'],
       ['songs-in-the-night', 'WF1-300B-ZET0-WS6G-CX81-05C0-42CB-G208-1100-0000-20R1-JRJG-6'],
@@ -582,7 +598,9 @@ describe('catalog and portable complexity', () => {
     }
     const presets = CURATED_PRESETS.slice(0, 116);
     const current = presets.map(p => encodeFrameCode(p.design, getLookById(p.lookId)!, FINISHES[p.finishId]!));
-    expect(fingerprint(presets.map((p, i) => p.recipeId + '=' + current[i])))
+    const previous = presets.map((p, i) => p.recipeId + '=' +
+      (p.recipeId === 'copper-stage-flare' ? earlier.get(p.recipeId) : current[i]));
+    expect(fingerprint(previous))
       .toBe('932b9e9f8bb26b08a4d484d703f0b497a2fcfe5e348d7f7c21b9ecf834ba5ab3');
     const recipes = presets.map((p, i) => p.recipeId + '=' + (earlier.get(p.recipeId) ?? current[i]));
     expect(fingerprint(recipes)).toBe('485bbbde47033d6e0ce794d16bfd92dcd09f4ee1337e48693b5e8a08cfb1fe8a');
@@ -618,7 +636,9 @@ describe('catalog and portable complexity', () => {
       expect(old.design.lookId).toBe(current.lookId);
       expect(old.design.lookParams).toEqual(createDefaultDesign(motion).lookParams);
       expect(encodeFrameCode(old.design, motion, FINISHES[old.design.finishId]!)).toBe(code);
-      expect(current.revision, id).toBe([375, 376, 380, 382, 383].includes(current.lookId) ? 3 : 2);
+      expect(current.revision, id).toBe(
+        current.lookId === 383 ? 4 : [375, 376, 380, 382].includes(current.lookId) ? 3 : 2,
+      );
       expect(current.design.lookParams, id).not.toEqual(old.design.lookParams);
     }
     expect(palettes).toEqual(new Set(LIGHTING_PALETTES.map(p => p.id)));
@@ -669,7 +689,7 @@ describe('catalog and portable complexity', () => {
     for (const palette of LIGHTING_PALETTES) {
       expect(evaluatePaletteWarnings(palette.stops), palette.name).toEqual([]);
     }
-    expect(studies.slice(0, 8).map(p => p.revision)).toEqual([2, 2, 1, 1, 2, 1, 2, 2]);
+    expect(studies.slice(0, 8).map(p => p.revision)).toEqual([2, 2, 1, 2, 2, 1, 2, 2]);
     expect(studies.every(p => p.design.grade.cameraSafe)).toBe(true);
     for (const p of CURATED_PRESETS) {
       expect(getLookById(p.lookId)?.archived).toBe(false);

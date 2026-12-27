@@ -7,32 +7,40 @@ import { registerMaterial } from '../src/materials/index.js';
 
 describe('photographic materials', () => {
   const scenes = LOOKS.filter(l => l.material);
-  it('registers one material per photographic Look', () => {
+  it('pins photographic Looks and the silk material shared by the two cloth studies', () => {
     expect(scenes.map(l => l.id)).toEqual([
-      1,3,12,13,14,15,16,17,18,20,24,25,32,33,35,36,37,38,39,40,41,42,
-      43,44,45,46,48,49,50,51,60,69,70,71,72,73,74,75,76,77,78,79,81,82,
-      83,84,110,111,117,118,119,120,126,138,141,142,143,144,145,146,147,148,149,150,151,152,
-      153,154,155,186,187,188,189,190,191,192,193,194,195,199,200,211,212,213,214,215,221,222,
-      223,224,225,226,231,237,238,239,240,254,256,258,261,271,272,273,275,276,277,282,289,290,
-      291,292,293,294,295,296,297,298,299,318,324,325,326,327,336,375,376,380,382,383,
+      1,2,3,4,8,10,12,13,14,15,16,17,18,19,20,21,22,23,24,25,27,28,
+      29,30,31,32,33,35,36,37,38,39,40,41,42,43,44,45,46,48,49,50,51,60,
+      69,70,71,72,73,74,75,76,77,78,79,81,82,83,84,87,92,97,110,111,117,118,
+      119,120,126,135,138,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,173,186,
+      187,188,189,190,191,192,193,194,195,197,199,200,201,202,204,211,212,213,214,215,217,220,
+      221,222,223,224,225,226,231,237,238,239,240,254,256,258,261,271,272,273,275,276,277,282,
+      289,290,291,292,293,294,295,296,297,298,299,318,324,325,326,327,329,330,336,375,376,380,
+      382,383,
     ]);
-    expect(new Set(scenes.map(l => l.material)).size).toBe(scenes.length);
+    // Both shaders sample the same length of charmeuse for its weave.
+    // One models tension across a sheet, the other cuts separate ribbons.
+    expect(scenes.filter(l => l.material === 'charmeuse').map(l => l.id)).toEqual([4, 19]);
+    expect(new Set(scenes.map(l => l.material)).size).toBe(scenes.length - 1);
     expect(prepareMaterial(undefined)).toBeUndefined();
   });
 
   // Test each first load separately. Decoding unrelated JPEGs on a busy
   // runner should not use up the deadline for the last scene.
-  it.each(scenes)('loads $material on demand for $name', async look => {
-    const key = look.material!;
-    expect(look.tags).toContain('photographic');
-    expect(look.provenance.notes).toContain('AI-assisted');
-    expect(JSON.parse(JSON.stringify(look)).material).toBe(key);
+  const sources = [...new Set(scenes.map(look => look.material!))];
+  it.each(sources)('loads %s once on demand for all of its Looks', async key => {
+    const users = scenes.filter(look => look.material === key);
     expect(() => readMaterial(key)).toThrow(/Prepare/);
     const promise = prepareMaterial(key);
     expect(promise).toBeInstanceOf(Promise);
-    expect(prepareMaterial(key)).toBe(promise);
+    for (const look of users) {
+      expect(look.tags).toContain('photographic');
+      expect(look.provenance.notes).toContain('AI-assisted');
+      expect(JSON.parse(JSON.stringify(look)).material).toBe(key);
+      expect(prepareMaterial(look.material)).toBe(promise);
+    }
     await promise;
-    expect(prepareMaterial(key)).toBeUndefined();
+    for (const look of users) expect(prepareMaterial(look.material)).toBeUndefined();
     const { width, height, data } = readMaterial(key);
     // Cameras and light shafts use native material coordinates. Include
     // the square pool window and other individually framed exceptions.
@@ -40,6 +48,7 @@ describe('photographic materials', () => {
       rosace: [1254, 1254], solace: [1536, 1024], limestone: [1681, 935],
       heliograph: [1254, 1254], regolith: [1254, 1254], spiral: [1254, 1254], totality: [1254, 1254],
       orfray: [1672, 1424], pavement: [1672, 1424],
+      vestry: [2048, 1684], garnet: [1672, 1901],
     };
     expect([width, height], key).toEqual(sizes[key] ?? [1672, 941]);
     expect(data.length).toEqual(4 * width * height);

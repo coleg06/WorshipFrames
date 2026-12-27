@@ -5,6 +5,7 @@ import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 import { stillLife } from './still-life.js';
+import { FIRST_SNOW } from './first-snow.js';
 import { WINTER_LANTERN } from './flurry.js';
 import { ORNAMENT } from './ornament.js';
 import { DESERT_COMPASS, DESERT_AIR } from './wilderness.js';
@@ -31,7 +32,7 @@ function opticalLook(
 
 export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze([
   stillLife(opticalLook(110,'snowfall-lantern-bokeh','Snowfall Lantern Bokeh','haze','field',82,
-    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],{ source: WINTER_LANTERN },['christmas','winter','snow','cinema','bokeh']), 'lampglass', 'still-life', 5),
+    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],{ source: WINTER_LANTERN },['christmas','winter','snow','cinema','bokeh']), 'lampglass', 'still-life', 6),
   stillLife({ ...opticalLook(111,'star-of-bethlehem-burst','Star of Bethlehem Burst','form','field',84,
     ['Diffraction detail','Halo softness','Beacon height','Beacon glow'],{ source: HILLTOWN },['christmas','advent','epiphany','diffraction','beacon','bethlehem','night']),
     lightSource: HILLTOWN_AIR }, 'hilltown', 'landscape'),
@@ -43,8 +44,8 @@ export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze
     ['Foil density','Defocus depth','Tumbling spread','Gold glow'],scene.CONFETTI,['christmas','easter','celebration','foil','bokeh']),
   opticalLook(196,'golden-tinsel-cascade','Golden Tinsel Cascade','material','columns',82,
     ['Tinsel density','Ribbon softness','Cascade curl','Amber glow'],scene.TINSEL,['christmas','festive','tinsel','metallic','cascade']),
-  opticalLook(197,'velvet-snow-flurry','Velvet Snow Flurry','material','field',80,
-    ['Flurry density','Snow defocus','Velvet drift','Winter glow'],scene.SNOW,['christmas','winter','velvet','snow','flurry']),
+  stillLife(opticalLook(197,'velvet-snow-flurry','Velvet Snow Flurry','material','field',80,
+    ['Flurry density','Snow defocus','Velvet drift','Winter glow'],{ source: FIRST_SNOW },['christmas','winter','velvet','snow','flurry','chapel']), 'vestry', 'landscape'),
   opticalLook(198,'champagne-sparkle-curtain','Champagne Sparkle Curtain','current','columns',64,
     ['Sparkle fullness','Champagne defocus','Curtain falloff','Celebration glow'],scene.CHAMPAGNE,['christmas','new-years-eve','champagne','sparkle','curtain']),
   stillLife(opticalLook(199,'festive-ornament-bokeh','Festive Ornament Bokeh','material','field',73,

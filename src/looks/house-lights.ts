@@ -41,36 +41,38 @@ export const HOUSE_AIR = houseAir('', 'framePoint(fn)');
 // A pinhole camera looks across an empty timber stage. The distance
 // between the camera ray and a real fixture axis gives the illuminated
 // chord of air. Integrate only up to the backcloth or floor intersection.
-export const STAGE_OPTICS = glsl`
-  struct Shaft {
-    float path;
-    float spread;
-    float attenuation;
-  };
-  Shaft section(vec3 eye,vec3 source,vec3 direction,float slope,float stop) {
-    float cosAngle=dot(eye,direction);
-    float sinSq=max(0.001,1.0-cosAngle*cosAngle);
-    float via=dot(source,eye);
-    float along=(via*cosAngle-dot(source,direction))/sinSq;
-    float depth=via+along*cosAngle;
-    vec3 gap=depth*eye-(source+direction*along);
-    float radius=12.37+max(along,0.0)*slope;
-    float distance=length(gap)/radius;
-    float chord=radius*sqrt(max(0.014,1.0-distance*distance)/sinSq);
-    float extent=smoothstep(-chord,chord,stop-depth);
-    float feather=smoothstep(-4.7,37.0,along)*(1.0-smoothstep(0.337,1.167,distance));
-    float falloff=1.0/(1.0+0.0017*max(0.0,along));
-    float cone=0.69*feather+0.31*bell(distance/1.213)*smoothstep(0.0,18.0,along);
-    return Shaft(cone*extent,distance,falloff);
-  }
-  float litFloor(vec3 delta,vec3 axis,float slope) {
-    float along=dot(delta,axis);
-    float radius=12.37+max(along,0.0)*slope;
-    float edge=length(delta-axis*along)/radius;
-    float incidence=clamp(axis.y,0.0,1.0);
-    return (1.0-smoothstep(0.469,1.233,edge))*incidence;
-  }
+export function stageOptics(radius: 12.37 | 18.97): string {
+  return `struct Shaft {
+  float path;
+  float spread;
+  float attenuation;
+};
+Shaft section(vec3 eye,vec3 source,vec3 direction,float slope,float stop) {
+  float cosAngle=dot(eye,direction);
+  float sinSq=max(0.001,1.0-cosAngle*cosAngle);
+  float via=dot(source,eye);
+  float along=(via*cosAngle-dot(source,direction))/sinSq;
+  float depth=via+along*cosAngle;
+  vec3 gap=depth*eye-(source+direction*along);
+  float radius=${radius}+max(along,0.0)*slope;
+  float distance=length(gap)/radius;
+  float chord=radius*sqrt(max(0.014,1.0-distance*distance)/sinSq);
+  float extent=smoothstep(-chord,chord,stop-depth);
+  float feather=smoothstep(-4.7,37.0,along)*(1.0-smoothstep(0.337,1.167,distance));
+  float falloff=1.0/(1.0+0.0017*max(0.0,along));
+  float cone=0.69*feather+0.31*bell(distance/1.213)*smoothstep(0.0,18.0,along);
+  return Shaft(cone*extent,distance,falloff);
+}
+float litFloor(vec3 delta,vec3 axis,float slope) {
+  float along=dot(delta,axis);
+  float radius=${radius}+max(along,0.0)*slope;
+  float edge=length(delta-axis*along)/radius;
+  float incidence=clamp(axis.y,0.0,1.0);
+  return (1.0-smoothstep(0.469,1.233,edge))*incidence;
+}
 `;
+}
+export const STAGE_OPTICS = stageOptics(12.37);
 
 export const SANCTUARY = STILL_LIFE + FINE_DUST + STAGE_OPTICS + glsl`
   vec2 fresnelLamp(int i) {

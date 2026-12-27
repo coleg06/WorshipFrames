@@ -126,6 +126,6 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
     ['christmas','festive','snow','winter','forest','spotlight'], [
       ['pitch','Crystal spacing',1.7,4.4,2.9], ['flake','Crystal size',0.06,0.19,0.13],
       ['drift','Crosswind',0.03,0.28,0.16], ['bokeh','Defocus',0.06,0.23,0.14],
-    ], { fragmentSource: FOLLOWSPOT_SNOW, lightSource: WINTER_AIR }), 'pageant', 'stage'),
+    ], { fragmentSource: FOLLOWSPOT_SNOW, lightSource: WINTER_AIR }), 'pageant', 'stage', 4),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 299 || look.id === 300),
 ]);

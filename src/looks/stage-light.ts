@@ -5,40 +5,6 @@ import { FILIGREE } from './metalwork.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
 import { glsl } from './shared.js';
 
-// A refracting film gate. Sample the same moving light at three positions
-// along each warped ray, including the chromatic fringe along its bevel.
-export const EDGE_LEAK = GLASS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    float t=TAU*drift();
-    vec2 p=framePoint(fn);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),hot=gel(u_pal[3]);
-    float grain=grainField(p,245.1);
-    float dyeCloud=billow(vec2(1.91,2.71)*p+u_seed.xy+0.24*orbit(t));
-    vec3 c=lamp(p)*0.074+a*0.019*exp2(dyeCloud*2.1);
-    for(int i=0;i<2;i++){
-      float k=float(i);
-      float x=mix(fn.x,1.0-fn.x,k);
-      float d=x+0.114*p.y+u_p.y*0.063*sin(t+2.84*p.y+3.11*k+u_seed.y);
-      float inset=0.012+u_p.x*(0.13+0.093*cos(t+u_seed.x+2.13*k));
-      float z=d-inset;
-      float blur=0.026+0.163*u_p.w;
-      vec2 ray=vec2(d-0.73+k+u_p.y*0.47*sin(z*11.4),p.y);
-      vec3 smear=splitRay(ray,vec2(0.081,0.023)*u_p.z);
-      float tint=0.49+0.46*sin(t+11.8*z+3.41*k);
-      vec3 rim=mix(a,b,tint);
-      float area=0.84*bell(z/blur)+0.34*bell((z-0.104)*8.28);
-      float shine=bell((p.y+0.41*cos(t+k*1.94))*3.47);
-      float fringe=bell((z-0.013-0.024*u_p.z)*131.2);
-      c+=rim*(area*0.31+0.36*bell(z*42.27));
-      c+=mix(a,b,k)*fringe*(0.057+0.76*shine);
-      c+=area*smear*(0.44+1.18*shine);
-      c+=hot*bell(z*105.24)*shine*u_p.w;
-    }
-    c*=exp2(0.39*dyeCloud+0.12*grain);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
 export const CINEMATIC_HALOS = LENS + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=framePoint(fn);
@@ -68,40 +34,6 @@ export const CINEMATIC_HALOS = LENS + LIGHT_RESPONSE + glsl`
     c+=bulbs(p,fn,0.68+0.56*u_p.x,0.41,0.39,0.27,0.61,false)*0.36;
     c+=stars(p+0.043*orbit(t),19.41,7.52,t,0.17+0.48*u_complexity,0.48,lamp);
     return u_pal[0]+exposeLight(c,fn)+lamp*starburst(source,0.142,0.0)*0.61;
-  }
-`;
-
-export const HAZE_BEAMS = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 gelA=gel(u_pal[1]),gelB=gel(u_pal[2]),hot=gel(u_pal[3]);
-    float haze=stream(p*vec2(2.64,3.66)+u_seed.xz,vec2(1.37,0.28),drift()+0.23);
-    float smoke=brush(17.1*p+u_seed.yx+0.71*orbit(t)+haze);
-    float textureAmount=exp2((1.4*haze+0.44*smoke)*(0.39+1.37*u_p.z));
-    vec3 c=gelA*(0.019+0.046*bell(p.y*2.77))*textureAmount;
-    float height=0.47-p.y;
-    vec3 sparks=vec3(0);
-    for(int i=0;i<8;i++){
-      float k=float(i);
-      float side=2.0*mod(k,2.0)-1.0;
-      float z=floor(k*0.5);
-      float spread=0.077+0.68*u_p.y;
-      float angle=0.11+0.63*u_p.x+0.42*cos(t+0.84*side+0.21*z+u_seed.w);
-      float x=side*p.x-(0.26+0.091*z);
-      float beam=x+height*(angle-0.46*z*spread);
-      float w=0.011+0.081*max(0.0,height);
-      float light=bell(beam/w)+0.31*bell(beam/(w*2.81));
-      float focus=smoothstep(-0.009,0.037,height)*exp(-1.71*height);
-      float gain=smoothstep(z-1.0,z,0.84+2.32*u_complexity);
-      float strength=(0.27+1.42*u_p.w)*gain;
-      vec3 tint=mix(gelA,gelB,0.5+side*0.46*cos(t+0.18*z));
-      float lens=spot(vec2(x,height)*18.31);
-      c+=tint*strength*(0.72*lens+light*focus*0.41*textureAmount);
-      sparks+=hot*spot(vec2(x,height)*86.0)*strength;
-    }
-    c+=stars(p+0.062*orbit(t),24.1,1.19,t,0.29+u_complexity*0.31,0.46,hot);
-    return u_pal[0]+exposeLight(c,fn)+sparks*1.36;
   }
 `;
 
@@ -163,39 +95,6 @@ export const LASER_GRID = FILIGREE + LIGHT_RESPONSE + glsl`
     float node=v*h*pulse*valid;
     c+=core*node*0.72;
     return exposeLight(c,fn)+core*node*0.287;
-  }
-`;
-
-export const DIAMOND_TUNNEL = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p-vec2(0.071*cos(t+u_seed.z),0.038*sin(t));
-    float zStep=mix(0.421,0.211,u_p.x);
-    float fog=stream(q*vec2(2.91,3.42)+u_seed.xy,vec2(1.16,0.41),drift()+0.137);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    vec3 c=a*(0.011+0.023*exp2(1.58*fog));
-    for(int i=0;i<19;i++){
-      float k=float(i);
-      float z=(k-3.0+fract(0.23-drift()))*zStep;
-      float scale=0.71*exp2(-z);
-      float theta=0.41*sin(t+u_seed.w)-z*u_p.y*0.87;
-      vec2 v=turn(theta)*q;
-      float d=(abs(v.x)+abs(v.y)-scale)*0.7071;
-      float fade=smoothstep(-0.39,0.18,z)*(1.0-smoothstep(1.27,3.01,z));
-      float facet=0.003+u_p.z*0.019*scale;
-      float line=wire(d,facet*0.26,aa);
-      float rail=wire(d-1.31*facet,0.13*facet,aa);
-      float edge=bell((d-0.52*facet)/facet);
-      float glow=exp(-abs(d)*33.6);
-      float sweep=bell((v.x+0.44*sin(2.76*z-t))/scale*7.47);
-      float bright=0.63+0.33*sin(3.32*z-t+u_seed.z);
-      vec3 gelTint=mix(a,b,smoothstep(-0.51,0.51,v.x/scale-0.36*sin(t-z)));
-      c+=fade*exp(-0.54*u_p.w*z)*(gelTint*(0.16*glow+0.19*edge+0.74*line+0.38*rail)*bright
-          +lamp*(0.094+0.96*sweep)*line);
-    }
-    c+=stars(p+0.073*orbit(t),21.7,2.3,t,0.18+0.58*u_complexity,0.91,lamp);
-    return u_pal[0]+exposeLight(c*exp2(0.71*fog),fn);
   }
 `;
 

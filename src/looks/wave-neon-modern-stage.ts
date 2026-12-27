@@ -2,9 +2,10 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 
 import { stillLife } from './still-life.js';
-import { LOUVERS, STUDIO_LIGHT } from './glass.js';
+import { LOUVERS } from './louver-set.js';
 import { CONTOURS } from './contours.js';
 import { VELVET, RIBBONS } from './silk.js';
+import { HOUSE_AIR } from './house-lights.js';
 import { ARENA_HAZE } from './concert.js';
 import { LED_CURTAINS, PRISM_CORRIDOR } from './stage-depth.js';
 import { DAWN, DAWN_BANKS } from './clouds.js';
@@ -65,7 +66,7 @@ function neonLook(
 }
 
 export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
-  neonLook(
+  stillLife(neonLook(
     329,
     'arena-haze-sweep',
     'Arena Haze Sweep',
@@ -83,10 +84,10 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['hazeDensity', 'Haze thickness', 0.0, 1.0, 0.68, true],
       ['washGlow', 'Ambient wash', 0.15, 1.0, 0.62, false],
     ],
-    ARENA_HAZE, 4,
-  ),
+    ARENA_HAZE, 4, HOUSE_AIR,
+  ), 'tiered', 'stage'),
 
-  neonLook(
+  stillLife(neonLook(
     330,
     'kinetic-glass-louvers',
     'Kinetic Glass Louvers',
@@ -104,8 +105,8 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['refraction', 'Glass refraction', 0.1, 1.0, 0.74, false],
       ['edgeSheen', 'Bevel specular', 0.05, 1.0, 0.76, false],
     ],
-    LOUVERS, 2, STUDIO_LIGHT,
-  ),
+    LOUVERS, 2,
+  ), 'stillroom', 'stage'),
 
   neonLook(
     331,

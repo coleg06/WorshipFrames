@@ -141,7 +141,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Snow light', 0.42, 1.25, 0.95, false),
     ],
     source: SNOW_DRIFT_SOURCE, tags: ['snow', 'winter', 'drift', 'particles'],
-  }), 'larch', 'landscape'),
+  }), 'larch', 'landscape', 4),
   stillLife(natureLook({
     id: 75, slug: 'wind-carved-dunes', name: 'Wind-Carved Dunes', family: 'material',
     composition: 'horizon', defaultPaletteId: 44, winding: 1, rate: 0.105,

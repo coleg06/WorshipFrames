@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
+import { TABLE_LINEN, HIGH_ARCH, OLIVE_AIR, WINDOW_SHADE } from './daylight.js';
+import { stillLife } from './still-life.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 import { RADIANCE } from './radiance.js';
@@ -12,64 +14,6 @@ const MATTE = RADIANCE + glsl`
     float excess=max(0.0,y-0.112);
     float span=0.077+0.51*smoothstep(0.26,0.5,abs(fn.y-0.5));
     return c*(1.0-excess*excess/((span+excess)*max(y,0.0001)));
-  }
-`;
-
-// A swaying olive branch used as a gobo. Each leaf joins the curved stem
-// at a seeded distance and twists by a different amount as the wind passes.
-const OLIVE = MATTE + glsl`
-  float olive(vec2 p,float t,float blur,float seed){
-    float flex=0.182+0.086*sin(t+seed);
-    float stem=p.x-0.19*p.y+flex*p.y*p.y;
-    float mask=(1.0-smoothstep(0.62,0.71,p.y))*bell(stem/(0.006+blur))*0.76;
-    for(int i=0;i<13;i++){
-      float k=float(i);
-      float side=i%2==0?-1.0:1.0;
-      float y=k*0.061-0.12;
-      float r=hash12(vec2(seed,k));
-      vec2 v=p-vec2(0.19*y-flex*y*y,y);
-      v=turn(side*(0.39+0.75*r+0.162*sin(t+2.95*r+1.65*y)))*v;
-      float size=0.18+0.16*r-0.136*y;
-      float a=v.y/size;
-      float width=(0.023+0.029*r)*(0.87+0.12*sin(2.0*t+4.3*k));
-      float edge=abs(v.x-0.024*side*a*(1.0-a))-width*(1.0-abs(2.0*a-1.0)*abs(2.0*a-1.0));
-      mask=max(mask,1.0-smoothstep(-blur,blur,max(edge,abs(v.y-size*0.5)-0.5*size)));
-    }
-    return mask;
-  }
-`;
-
-const LINEN_SOURCE = OLIVE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=u_osc*u_theta;
-    float aspect=u_resolution.x/u_resolution.y;
-    vec2 m=orbit(t)*u_p.x;
-    vec2 q=turn(-0.38)*(p-0.117*m);
-    float pool=spot(q*vec2(0.82,0.94)/u_p.w);
-    float jamb=abs(q.x-0.23+0.08*sin(t));
-    float light=0.16+0.84*smoothstep(0.002,0.078,min(jamb,abs(q.y-0.175)));
-    float shadow=olive(turn(0.69)*(p+vec2(0.51*aspect,0.17)-0.063*m),t,0.032,u_seed.w);
-    shadow=max(shadow,olive(turn(-0.46)*(p-vec2(0.43*aspect,-0.51)+0.042*m),t,0.016,u_seed.z));
-    vec2 st=p*vec2(5.4,4.3)*(0.64+0.72*u_complexity)+u_seed.xy;
-    float fold=brush(st+0.34*brush(1.6*st));
-    float crinkle=brush(st*vec2(1.91,12.3)+fold)*0.18;
-    // Two interwoven thread directions at a fixed pitch in output space.
-    float safe=u_cameraSafe;
-    float pitch=max(u_p.y*min(u_outputRes.x,u_outputRes.y)/wfDensity(),mix(8.0,12.0,safe));
-    float resolve=smoothstep(2.8,6.0,pitch/u_pxScale);
-    vec2 weave=fn*u_outputRes/pitch+0.26*fold;
-    vec2 warp=cos(TAU*weave+0.32*brush(weave*0.77));
-    float crossWeave=sin(PI*weave.x)*sin(PI*weave.y);
-    float threads=mix(warp.x,warp.y,0.5+0.5*crossWeave)+0.26*min(warp.x,warp.y);
-    float fleck=brush(st*54.0);
-    float tooth=(0.19*threads*resolve+0.15*fleck)*(1.0-0.44*safe);
-    vec3 base=mix(gel(u_pal[1]),gel(u_pal[2]),0.42+0.24*fold);
-    vec3 c=base*(0.066+0.13*pool);
-    c+=(0.15*gel(u_pal[2])+0.24*u_pal[3])*light*(0.34+0.71*pool);
-    c*=1.0-0.74*shadow;
-    c*=exp2(0.87*fold+crinkle+tooth*u_p.z);
-    return matte(u_pal[0]+balanceGel(c,base,fn)*diffuseKey(fn),fn);
   }
 `;
 
@@ -127,41 +71,8 @@ const RISO_SOURCE = MATTE + glsl`
   }
 `;
 
-// Limewashed plaster with a moving arch of afternoon light. Relief is a
-// finite difference of the same height field that breaks up the paint.
-const PLASTER_SOURCE = OLIVE + glsl`
-  float plaster(vec2 p){
-    return billow(p)*0.65+0.31*brush(p*9.4)+0.16*brush(p*32.6);
-  }
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    float t=TAU*drift();
-    vec2 p=framePoint(fn);
-    vec2 m=orbit(t);
-    float aspect=u_resolution.x/u_resolution.y;
-    vec2 q=p-vec2(0.196*aspect+0.25*m.x,0.09+0.044*m.y);
-    q.x-=q.y*(0.78-0.61*u_p.x);
-    float arch=length(vec2(q.x,max(0.0,q.y)))-0.67*u_p.z;
-    float softness=0.014+0.026*smoothstep(-0.22,0.47,q.x);
-    float shadow=olive(turn(-0.56)*(p-vec2(0.43*aspect,-0.44)-0.063*m),t,0.029,u_seed.z);
-    float light=1.0-smoothstep(-softness,softness,arch);
-    light*=smoothstep(0.006,0.049,min(abs(q.x-0.115),abs(q.y+0.09)));
-    light*=1.0-0.87*shadow;
-    vec2 st=p*(3.67+2.36*u_complexity)+u_seed.zw;
-    float h=plaster(st);
-    float relief=h-plaster(st+vec2(0.018,0.007+0.013*u_p.x));
-    float tooth=brush(st*66.0);
-    vec3 body=gel(u_pal[1]),wall=gel(u_pal[2]),cream=gel(u_pal[3]);
-    vec3 paint=mix(body,wall,clamp(0.54+0.58*h*u_p.y,0.0,1.0));
-    vec3 c=paint*(0.061+0.13*bell(1.6*arch));
-    c+=mix(wall,cream,0.68)*light*(0.352+0.21*u_p.x);
-    c*=exp2(h*0.83*u_p.y+(1.72*relief+0.27*tooth)*u_p.w*(1.0-0.36*u_cameraSafe));
-    c*=diffuseKey(fn)+0.39*smoothstep(0.24,0.50,abs(p.y));
-    return matte(u_pal[0]+balanceGel(c,paint,fn),fn);
-  }
-`;
-
 export const MATERIAL_LOOKS: readonly LookManifest[] = [
-  {
+  stillLife({
     id: 8,
     slug: 'linen',
     name: 'Linen',
@@ -183,10 +94,10 @@ export const MATERIAL_LOOKS: readonly LookManifest[] = [
       param('weaveStrength', 'Weave strength', 0, 1, 0.8, false),
       param('lightSize', 'Light size', 0.35, 0.9, 0.52, false),
     ],
-    fragmentSource: LINEN_SOURCE,
+    lightSource: OLIVE_AIR, fragmentSource: TABLE_LINEN,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['texture', 'quiet', 'handmade', 'any'],
-  },
+    tags: ['olive', 'shadow', 'fabric', 'texture', 'quiet', 'handmade', 'any'],
+  }, 'batiste', 'textile'),
   {
     id: 9,
     slug: 'riso',
@@ -213,7 +124,7 @@ export const MATERIAL_LOOKS: readonly LookManifest[] = [
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['print', 'handmade', 'two-ink', 'youth'],
   },
-  {
+  stillLife({
     id: 10,
     slug: 'plaster',
     name: 'Plaster',
@@ -235,8 +146,8 @@ export const MATERIAL_LOOKS: readonly LookManifest[] = [
       param('lightWidth', 'Light width', 0.3, 0.9, 0.46, false),
       param('relief', 'Relief', 0, 1, 0.6, false),
     ],
-    fragmentSource: PLASTER_SOURCE,
+    lightSource: WINDOW_SHADE, fragmentSource: HIGH_ARCH,
     provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['quiet', 'prayer', 'communion', 'sermon', 'lent'],
-  },
+    tags: ['plaster', 'arched', 'window', 'shadow', 'quiet', 'prayer', 'communion', 'sermon', 'lent'],
+  }, 'intonaco', 'architecture'),
 ];

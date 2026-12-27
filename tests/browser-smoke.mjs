@@ -20,7 +20,13 @@ async function bundle(entry, globalName) {
 let host = await bundle('src/public.ts', 'WF');
 let engine = await bundle('src/index.ts', 'WF');
 let worker = await bundle('src/export/export-worker.ts');
-const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+// Only the file targets below need renderers. Skip the startup tab,
+// background services and large caches when running the whole library.
+const chrome = spawn(process.env.CHROME_BIN ?? 'google-chrome', [
+  '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader',
+  '--enable-unsafe-swiftshader', '--remote-debugging-pipe', '--no-first-run',
+  '--disable-background-networking', '--enable-low-end-device-mode', '--no-startup-window',
+], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
 chrome.stderr.resume();
 const { cdp, openPage, stop } = browserPipe(chrome, message => {
   if (message.method === 'Runtime.bindingCalled' && message.params.name === 'reportSmoke') {
@@ -80,7 +86,7 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 153);
+  assert.equal(findings.recolorChecks, 178);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
   assert.equal(findings.speedClosureChecks, 1408);
   assert.deepEqual(findings.speedClosureFailures, []);
@@ -120,7 +126,7 @@ function opticsChecks() {
   canvas.width = width;
   canvas.height = height;
   const lamp = {
-    ...WF.getLookById(2), id: 900,
+    ...WF.getLookById(59), id: 900,
     fragmentSource: `vec3 renderLook(vec2 uv, vec2 fn) {
       float d = length((fn-0.5)*u_resolution);
       return u_pal[0]+u_pal[3]*(1.0-smoothstep(2.5,3.5,d));
@@ -210,6 +216,62 @@ function opticsChecks() {
   const replay = draw(glass, 6, 637);
   if (!reference.every((v, i) => v === replay[i])) throw new Error('Light-field seek changed pixels');
   renderer.dispose(true);
+
+  // Single-row red, green and blue bars on either side of the centre
+  // must carry equal energy through vertical reduction. A 1502p frame
+  // produces 751 rows, where a bilinear sample can miss the middle one.
+  // Repeat with vertical wires to cover the other axis, including
+  // the packed fallback's decode and interpolation of horizontal taps.
+  const streak = WF.createDefaultDesign(lamp);
+  streak.finishId = 6;
+  streak.finishParams = WF.getFinishById(6).params.map(p => p.defaultQuant);
+  for (const floating of [true, false]) {
+    const target = document.createElement('canvas');
+    const lens = new WF.WorshipFramesRenderer(target, {
+      lookup: { ...WF.DEFAULT_LOOKUP, looks: [lamp] },
+    });
+    const g = lens.gl;
+    if (!floating || !g.getExtension('EXT_color_buffer_float')) lens.supportsFloatFbo = false;
+    const fp = lens.supportsFloatFbo;
+    try {
+      lens.setScene({ design: streak, loopSeconds: 20, fps: WF.RATIONAL_FPS_MAP['30'],
+        outputWidth: 1536, outputHeight: 1502 });
+      const source = lens.target('bars', 768, 751);
+      for (const rows of [true, false]) {
+        g.bindFramebuffer(g.FRAMEBUFFER, source.fbo);
+        g.clearColor(0, 0, 0, 1);
+        g.clear(g.COLOR_BUFFER_BIT);
+        g.enable(g.SCISSOR_TEST);
+        for (let i = 0; i < 3; i++) {
+          if (rows) g.scissor(0, 374 + i, source.width, 1);
+          else g.scissor(383 + i, 0, 1, source.height);
+          g.clearColor(i === 0 ? 0.5 : 0, i === 1 ? 0.5 : 0, i === 2 ? 0.5 : 0, 1);
+          g.clear(g.COLOR_BUFFER_BIT);
+        }
+        g.disable(g.SCISSOR_TEST);
+        const beam = lens.horizontalBloom(source);
+        g.bindFramebuffer(g.FRAMEBUFFER, beam.fbo);
+        const size = rows ? beam.height : beam.width;
+        const data = fp ? new Float32Array(4 * size) : new Uint8Array(4 * size);
+        g.readPixels(rows ? Math.floor(beam.width / 2) : 0, rows ? 0 : Math.floor(beam.height / 2),
+          rows ? 1 : size, rows ? size : 1, g.RGBA, fp ? g.FLOAT : g.UNSIGNED_BYTE, data);
+        const flux = [0, 1, 2].map(channel => {
+          let sum = 0;
+          for (let i = channel; i < data.length; i += 4) {
+            const squared = (data[i] / 255) ** 2;
+            sum += fp ? data[i] : squared / (1 - squared);
+          }
+          return sum * (rows ? source.height : source.width) / size;
+        });
+        const expected = fp ? 0.5 : 1 / 3;
+        if (g.getError() !== g.NO_ERROR || !flux.every(v => Math.abs(1 - v / expected) < (fp ? 0.025 : 0.11))) {
+          throw new Error('Light energy ' + JSON.stringify({ fp, rows, flux }));
+        }
+      }
+    } finally {
+      lens.dispose(true);
+    }
+  }
 }
 
 async function browserChecks(native1080) {
@@ -264,6 +326,159 @@ async function browserChecks(native1080) {
     }
   }
   renderer.resize(160, 90);
+  // The silhouettes stay put as the light moves on cut paper and
+  // relief. Reuse the height texture until an edit or reallocation,
+  // and never freeze an animated profile such as moving fabric.
+  for (const id of [27, 91, 92]) {
+    const design = WF.createDefaultDesign(WF.getLookById(id));
+    const scene = { design, loopSeconds: 20, fps, outputWidth: 320, outputHeight: 180 };
+    const light = 'light:' + id;
+    const draw = renderer.draw;
+    let passes = 0;
+    renderer.draw = function (key, ...args) {
+      if (key === light) passes++;
+      return draw.call(this, key, ...args);
+    };
+    try {
+      renderer.resize(160, 90);
+      renderer.setScene(scene);
+      renderer.render(3);
+      const first = read();
+      renderer.render(217);
+      const lit = read();
+      if (same(first, lit)) throw Error(id + ' lost moving light');
+      if (passes !== (id === 92 ? 2 : 1)) throw Error(id + ' unexpected light passes ' + passes);
+      renderer.setScene(scene);
+      renderer.render(217);
+      if (!same(lit, read())) throw Error(id + ' cached lighting drift');
+      design.seed ^= 1234567;
+      design.seed >>>= 0;
+      renderer.setScene(scene);
+      renderer.render(217);
+      if (same(lit, read())) throw Error(id + ' stale lighting after edit');
+      renderer.resize(203, 125);
+      renderer.render(217);
+      if (passes !== (id === 92 ? 5 : 4)) throw Error(id + ' failed light invalidations ' + passes);
+      const resized = read();
+      renderer.setSeamDifference(true);
+      renderer.render(0);
+      renderer.setSeamDifference(false);
+      if (passes !== (id === 92 ? 7 : 4)) throw Error(id + ' seam lighting ' + passes);
+      renderer.setLoupe({ enabled: true, normX: 0.25, normY: 0.5 });
+      renderer.render(217);
+      renderer.setLoupe({ enabled: true, normX: 0.75, normY: 0.5 });
+      renderer.render(217);
+      if (passes !== (id === 92 ? 9 : 5)) throw Error(id + ' loupe passes ' + passes);
+      renderer.setLoupe({ enabled: false, normX: 0.5, normY: 0.5 });
+      renderer.render(217);
+      if (!same(resized, read())) throw Error(id + ' lighting after loupe');
+      const other = WF.createDefaultDesign(WF.getLookById(id === 92 ? 27 : 92));
+      renderer.setScene({ ...scene, design: other });
+      renderer.render(13);
+      renderer.setScene(scene);
+      renderer.render(217);
+      if (passes !== (id === 92 ? 11 : 7) || !same(resized, read())) throw Error(id + ' lighting after Look change');
+    } finally {
+      renderer.draw = draw;
+      renderer.resize(160, 90);
+    }
+  }
+
+  // Slow pulses must travel at full intensity. Blending phases before
+  // shaping a narrow pulse can put out every fibre tip midway through
+  // a loop, even at normal speed for a 30-second export.
+  renderer.resize(640, 360);
+  for (const [loopSeconds, speed] of [[10, 128], [20, 64], [30, 128]]) {
+    const design = WF.createDefaultDesign(WF.getLookById(59));
+    design.speed = speed;
+    renderer.setScene({ design, loopSeconds, fps, outputWidth: 1920, outputHeight: 1080 });
+    for (const frame of [0, loopSeconds * 6, loopSeconds * 14, loopSeconds * 23]) {
+      renderer.render(frame);
+      const pixels = read();
+      let tips = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 184) tips++;
+      }
+      if (tips < 12) throw Error('Fibre tip dropout ' + JSON.stringify({ loopSeconds, speed, frame, tips }));
+    }
+  }
+  renderer.resize(160, 90);
+
+  // Both sides of normal speed must move, even when winding is
+  // unchanged. Speed must never alter the chosen opening frame.
+  for (const id of [201, 202, 217, 218, 220, 330]) {
+    const design = WF.createDefaultDesign(WF.getLookById(id));
+    let anchor, previous;
+    for (const speed of [127, 128, 129]) {
+      renderer.setScene({ design: { ...design, speed }, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
+      renderer.render(0);
+      const start = read();
+      renderer.render(167);
+      const moved = read();
+      if (anchor && !same(anchor, start)) throw Error(id + ' opening frame changed at ' + speed);
+      if (previous && same(previous, moved)) throw Error(id + ' stopped responding at ' + speed);
+      anchor = start;
+      previous = moved;
+    }
+  }
+
+  // An off-white palette is not pure gray, so the final grade won't
+  // mask stray colour from a photographic source or a fixed light.
+  renderer.resize(672, 378);
+  for (const id of [202, 330]) {
+    const design = WF.createDefaultDesign(WF.getLookById(id));
+    design.paletteId = 7; // Ash
+    renderer.setScene({ design, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
+    renderer.render(81);
+    const pixels = read();
+    for (let i = 0; i < pixels.length; i += 4) {
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 32) throw Error(id + ' leaked colour onto Ash');
+    }
+  }
+  // Follow both the polished edge and the adjacent groove across
+  // 50 scanlines of a dense diagonal. Subpixel shifts should never
+  // turn either one into alternating beads in a small preview.
+  renderer.resize(640, 360);
+  for (const paletteId of [12, 63]) {
+    const design = WF.createDefaultDesign(WF.getLookById(330));
+    design.paletteId = paletteId;
+    design.lookParams.fill(255);
+    renderer.setScene({ design, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
+    renderer.render(281);
+    const pixels = read();
+    const lightAt = (x, y) => {
+      const i = ((359 - y) * 640 + x) * 4;
+      return 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+    };
+    const ridge = [], groove = [];
+    for (let y = 11; y <= 60; y++) {
+      let peak = 0, trough = 255;
+      for (let x = 599; x < 632; x++) {
+        const light = lightAt(x, y);
+        peak = Math.max(peak, light);
+        trough = Math.min(trough, light);
+      }
+      ridge.push(peak);
+      groove.push(trough);
+    }
+    const ripple = line => Math.max(...line.slice(2).map((v, i) => Math.abs(v + line[i] - 2 * line[i + 1]) / 2));
+    // A bulb seen in the narrow end of another blade travelled
+    // over 30 source texels per pixel. Follow that reflection
+    // until the next, brighter blade enters the same window.
+    const bevel = [];
+    for (let y = 38; y <= 45; y++) {
+      let peak = 0;
+      for (let x = 32; x <= 38; x++) peak = Math.max(peak, lightAt(x, y));
+      bevel.push(peak);
+    }
+    const error = Math.max(ripple(ridge), ripple(groove), ripple(bevel));
+    if (ridge.some((peak, i) => peak - groove[i] < 70) || Math.min(...bevel) < 35 || error > 9) {
+      throw Error('Louver edge ' + JSON.stringify({ paletteId, error }));
+    }
+  }
+  renderer.resize(160, 90);
+
   // A full gallery pass must release old GPU programs, including the
   // separate light field. Returning to that scene must give identical pixels.
   const firstGlass = { design: WF.createDefaultDesign(WF.getLookById(373)), loopSeconds: 20, fps,

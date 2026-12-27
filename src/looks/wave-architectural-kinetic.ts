@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks - Worship Frames Engine
 
+import { RELAY } from './relay.js';
+import { PORTAL } from './portal.js';
+import { HOUSE_AIR } from './house-lights.js';
+import { RISERS } from './risers.js';
+import { MERCURY } from './mercury.js';
+import { LIGHT_STRINGS } from './strings.js';
 import { CORBEL_SKY, FAN_VAULT } from './fan-vault.js';
+import { HALO_BOX, LENTICULAR } from './lenticular.js';
 import { stillLife } from './still-life.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
@@ -22,10 +29,10 @@ const STAGE_LIGHT = RADIANCE + LIGHT_RESPONSE + glsl`
 function stage(
   id: number, slug: string, name: string, family: LookManifest['family'],
   composition: LookManifest['composition'], palette: number, control: string,
-  label: string, tags: string[], body: string, lightSource?: string,
+  label: string, tags: string[], body: string, lightSource?: string, version = 2,
 ): LookManifest {
   return {
-    id, slug, name, family, version: 2, composition, channels: ['O'],
+    id, slug, name, family, version, composition, channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: palette, defaultFinishId: 0,
@@ -40,98 +47,12 @@ function stage(
 }
 
 export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.freeze([
-  stage(53, 'chevron-relay', 'Chevron Relay', 'form', 'columns', 37,
-    'rake', 'Chevron rake', ['chevron', 'kinetic', 'stage'], RADIANCE + LIGHT_RESPONSE + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn) {
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      float pitch=mix(0.56,0.124,u_complexity);
-      float aa=1.06/u_resolution.y;
-      float h=sqrt(p.y*p.y+0.000071);
-      float x=p.x-h*(0.48+0.91*u_p.x)+0.22*sin(t);
-      float q=x/pitch+u_seed.x;
-      float u=fract(q)*pitch;
-      float z=floor(q);
-      float relay=0.5+0.5*sin(2.21*z-t);
-      float lead=bell((u-0.026*pitch)/(0.002+aa))*0.003/(0.003+aa);
-      float back=bell((u-0.771*pitch)/(0.001+aa))*0.003/(0.003+aa);
-      float face=1.0-smoothstep(0.82*pitch-aa,0.82*pitch+aa,u);
-      float light=bell((h+0.27*sin(t+0.62*z))*5.41);
-      float reflection=bell((u/pitch-0.24+0.39*cos(t-z))*6.38);
-      float grain=brush(p*vec2(271.0,8.4)+u_seed.zw);
-      vec3 ink=gel(u_pal[1]),teal=gel(u_pal[2]),key=gel(u_pal[3]);
-      vec3 c=ink*(0.024+0.054*relay);
-      c+=ink*face*(0.057+0.121*reflection)*(1.0+0.21*grain);
-      float pulse=(0.16+0.79*relay)*(0.37+0.71*light);
-      c+=teal*exp(-u*26.71)*pulse*u_p.y;
-      c+=key*(lead+0.24*back)*pulse*u_p.y*1.9;
-      c+=teal*bell((u-0.69*pitch)*39.17)*relay*0.16;
-      return u_pal[0]+exposeLight(c*diffuseKey(fn),fn);
-    }
-  `),
-  stage(54, 'processional-portal', 'Processional Portal', 'form', 'columns', 26,
-    'depth', 'Hall depth', ['perspective', 'colonnade', 'architecture'], STAGE_LIGHT + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn) {
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      float sway=0.093*min(1.0,0.67*u_resolution.x/u_resolution.y);
-      vec2 q=p-vec2(sway*sin(t+u_seed.z),-0.054+0.028*cos(t));
-      float ratio=max(0.71,1.18*u_resolution.y/u_resolution.x);
-      q.x*=ratio;
-      float foot=-0.179;
-      float flood=1.0-smoothstep(foot-0.003,foot+0.003,q.y);
-      float grit=brush(p*vec2(9.71,244.0)+u_seed.yx);
-      float wave=brush(p*vec2(1.75,40.2)+0.37*orbit(t));
-      vec2 f=vec2(q.x,q.y+2.0*max(0.0,foot-q.y));
-      f+=flood*vec2(grit*0.023,wave*0.034);
-      vec3 gelA=gel(u_pal[1]),gelB=gel(u_pal[2]);
-      float haze=billow(4.6*p+u_seed.yw+0.41*orbit(t));
-      vec3 c=gelA*0.006+gelB*(0.046+0.029*sin(t+u_seed.w))*spot(f*6.8);
-      vec3 emit=vec3(0.0);
-      float pace=mix(0.64,0.33,u_p.x);
-      for(int i=0;i<14;i++){
-        float k=float(i);
-        float z=(k-2.0+fract(0.286-u_phase*u_osc))*pace;
-        float size=exp2(-z);
-        vec2 d=abs(f/size)-vec2(0.435,0.315);
-        float arch=(length(max(d+0.072,0.0))+min(max(d.x,d.y)+0.072,0.0)-0.072)*size;
-        float scatter=exp(-abs(arch)*57.0);
-        float bulb=0.22+0.78*bell((f.y/size-0.16+0.16*cos(t+z))*6.71);
-        float focus=smoothstep(-0.31,0.57,z)*(1.0-smoothstep(2.4,3.4,z));
-        float edge=stripLine(arch,0.0031*size);
-        vec3 rim=mix(gelA,gelB,smoothstep(-0.36,0.36,f.x/size+0.21*cos(t-z)));
-        c+=focus*bulb*rim*(scatter*0.31+edge);
-        emit+=mix(rim,u_pal[3],0.65)*focus*edge*(0.26+1.09*bulb);
-        c+=rim*0.052*focus*bell((arch+0.023*size)/(0.009*size));
-      }
-      c*=exp2(haze*(0.63+1.12*u_complexity))*(1.0-flood*(0.63+0.23*grit));
-      return 0.89*stagePrint(c,fn)+emit*(0.12+1.33*u_p.y)*(1.0-0.84*flood);
-    }
-  `),
-  stage(55, 'mercury-blades', 'Mercury Blades', 'material', 'columns', 36,
-    'warp', 'Reflection bend', ['liquid', 'chrome', 'prism'], GLASS + LIGHT_RESPONSE + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn) {
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      vec2 q=turn(-0.39+0.14*sin(t+u_seed.x))*p;
-      float flow=sin(4.4*q.y+1.43*q.x+t)+0.36*cos(6.1*q.x-3.8*q.y-t);
-      q.x+=flow*(0.016+0.13*u_p.x);
-      float pitch=0.33-0.259*u_complexity;
-      float col=q.x/pitch+0.28*cos(t+u_seed.w)+fract(u_seed.z);
-      float id=floor(col);
-      float u=fract(col)-0.5;
-      float arc=sin(2.81*u);
-      float bend=0.043*sin(2.57*id+t)+0.018*flow;
-      vec2 ray=p+vec2(arc*0.253+bend,0.29*arc+bend);
-      vec3 silver=splitRay(ray,vec2(0.004+0.011*abs(arc)))*(0.64+0.27*arc);
-      float rim=bell((u+0.448)*33.0);
-      float shine=bell((u-0.26+bend+0.19*sin(t+p.y*2.1))*13.6);
-      silver+=gel(u_pal[1])*(0.025+0.088*arc*arc+0.19*shine);
-      silver+=gel(u_pal[2])*(rim*0.32+0.037*bell(flow));
-      silver*=0.26+0.74*smoothstep(-0.51,-0.34,u);
-      return u_pal[0]+exposeLight(silver*diffuseKey(fn)*(0.18+1.12*u_p.y),fn);
-    }
-  `, STUDIO_LIGHT),
+  stage(53, 'chevron-relay', 'Chevron Relay', 'form', 'columns', 127,
+    'rake', 'Chevron rake', ['chevron', 'kinetic', 'stage'], RELAY, undefined, 3),
+  stage(54, 'processional-portal', 'Processional Portal', 'form', 'columns', 116,
+    'depth', 'Hall depth', ['perspective', 'colonnade', 'architecture'], PORTAL, HOUSE_AIR, 3),
+  stage(55, 'mercury-blades', 'Mercury Blades', 'material', 'columns', 116,
+    'warp', 'Reflection bend', ['liquid', 'chrome', 'prism'], MERCURY, undefined, 3),
   stage(56, 'cymatic-basin', 'Cymatic Basin', 'form', 'field', 47,
     'resonance', 'Resonance', ['cymatics', 'resonance', 'rings'], STAGE_LIGHT + glsl`
     vec3 renderLook(vec2 uv,vec2 fn){
@@ -206,34 +127,8 @@ export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.
       return stagePrint(c,fn);
     }
   `),
-  stage(59, 'counterpoint-ribbons', 'Counterpoint Ribbons', 'current', 'horizon', 43,
-    'span', 'Ribbon span', ['harmonic', 'ribbon', 'lattice'], STAGE_LIGHT + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn){
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      vec3 a=gel(u_pal[1]),b=gel(u_pal[2]);
-      vec3 c=a*(0.022+0.058*spot((p+vec2(0.38,0.23))*2.58));
-      float aa=opticalPixel();
-      for(int i=0;i<8;i++){
-        float k=float(i);
-        float z=k/7.0;
-        float activeBand=smoothstep(k-1.0,k,2.12+4.88*u_complexity);
-        float angle=3.85*p.x+0.31*k+1.24*sin(t+z*3.21)+u_seed.w;
-        float span=(0.074+u_p.x*0.27)*sin(angle);
-        float y=p.y-span+0.39*(z-0.45)-0.048*cos(t-5.0*p.x);
-        float w=0.004+0.054*abs(cos(2.67*p.x+z*3.94+t));
-        float edge=abs(y)-w;
-        float face=1.0-smoothstep(-aa,aa,edge);
-        float key=bell((p.x+0.58*cos(t+2.84*z))*3.41);
-        vec3 satin=mix(a,b,z);
-        c*=1.0-0.48*exp(-abs(edge+0.006)*33.6)*activeBand;
-        c=mix(c,satin*(0.091+0.14*key)*(0.85+0.55*y/max(w,abs(y))),face*activeBand);
-        c+=activeBand*(satin*(0.031+0.094*key)*exp(-abs(edge)*54.0)
-            +gel(u_pal[3])*stripLine(edge,0.0012)*(0.19+0.76*key));
-      }
-      return stagePrint(c,fn);
-    }
-  `),
+  stage(59, 'counterpoint-ribbons', 'Counterpoint Ribbons', 'current', 'horizon', 114,
+    'span', 'Ribbon span', ['harmonic', 'ribbon', 'lattice', 'fiber-optic', 'light'], LIGHT_STRINGS, undefined, 3),
   stillLife(stage(60, 'fan-vault', 'Fan Vault', 'form', 'columns', 32,
     'rise', 'Vault rise', ['cathedral', 'stone', 'vault', 'church', 'gothic'], FAN_VAULT, CORBEL_SKY), 'corbel', 'architecture'),
   stage(61, 'suspended-stelae', 'Suspended Stelae', 'form', 'columns', 38,
@@ -273,27 +168,7 @@ export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.
     }
   `),
   stage(62, 'lenticular-gallery', 'Lenticular Gallery', 'pane', 'columns', 30,
-    'lens', 'Lens curvature', ['optical', 'fluted', 'glass'], GLASS + LIGHT_RESPONSE + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn){
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      float pitch=mix(0.21,0.043,u_complexity);
-      vec2 q=turn(-0.092+0.04*cos(t+u_seed.y))*p;
-      float x=q.x/pitch+fract(u_seed.x)+0.37*sin(t);
-      float u=2.0*fract(x)-1.0;
-      float r=sqrt(max(0.0,1.0-u*u));
-      float bend=0.044+0.179*u_p.x;
-      vec2 incident=p+vec2(bend*u,-0.017*u+0.136*cos(t+q.x*1.42));
-      vec2 delta=vec2((0.002+0.014*u*u)*(0.7+u_p.x),0);
-      vec3 caustic=splitRay(incident,delta);
-      vec3 image=mix(caustic,lamp(incident+vec2(0.172*r,0.25*u)),0.24);
-      float light=0.31+0.69*bell((q.y+0.31*cos(t+q.x*2.11))*4.6);
-      image*=0.32+0.68*r;
-      image+=gel(u_pal[2])*(0.026+0.26*bell((u-0.89)*16.4))*light;
-      image+=gel(u_pal[1])*0.24*bell((u+0.72)*7.1);
-      return u_pal[0]+exposeLight(image*(0.26+u_p.y)*diffuseKey(fn),fn);
-    }
-  `, STUDIO_LIGHT),
+    'lens', 'Lens curvature', ['optical', 'fluted', 'lens', 'prism', 'glass'], LENTICULAR, HALO_BOX, 3),
   stage(63, 'rangefinder-halos', 'Rangefinder Halos', 'form', 'field', 41,
     'aperture', 'Sweep aperture', ['radar', 'halos', 'pulse'], STAGE_LIGHT + glsl`
     vec3 renderLook(vec2 uv,vec2 fn){
@@ -447,33 +322,6 @@ export const WAVE_ARCHITECTURAL_KINETIC_LOOKS: readonly LookManifest[] = Object.
       return stagePrint(c*(1.0+grain),fn);
     }
   `),
-  stage(68, 'vertical-cadence', 'Vertical Cadence', 'form', 'columns', 45,
-    'throw', 'Fader travel', ['equalizer', 'vertical', 'kinetic'], STAGE_LIGHT + glsl`
-    vec3 renderLook(vec2 uv,vec2 fn){
-      vec2 p=framePoint(fn);
-      float t=u_theta*u_osc;
-      float count=9.3+21.3*u_complexity;
-      float q=p.x*count+u_seed.y;
-      float id=floor(q);
-      float col=fract(q)-0.5;
-      float h=hash12(vec2(id,u_seed.x));
-      float flutter=0.26*cos(1.41*id-t*2.0)+0.39*sin(0.34*id+t);
-      float top=0.023+(0.096+0.46*u_p.x)*(flutter+0.61*(h-0.5));
-      float d=p.y-top;
-      float aa=opticalPixel();
-      float gate=1.0-smoothstep(-aa,aa,d);
-      float blade=1.0-smoothstep(0.18-0.5*aa*count,0.18+0.5*aa*count,abs(col));
-      float grid=abs(fract((p.y+0.5)*69.0)-0.5);
-      float cut=mix(0.76,1.0-smoothstep(0.31,0.45,grid),1.0-smoothstep(0.11,0.46,aa*69.0));
-      float flare=exp(-abs(d)*23.54);
-      float flow=0.5+0.5*sin(4.35*p.x+t+u_seed.w);
-      vec3 gelA=gel(u_pal[1]),gelB=gel(u_pal[2]);
-      vec3 ink=mix(gelA,gelB,flow);
-      vec3 c=gelA*(0.012+0.034*gate)+ink*flare*0.19;
-      c+=ink*blade*gate*cut*(0.23+0.72*flare)*exp(-abs(d)*4.14);
-      c+=gel(u_pal[3])*blade*stripLine(d,0.00271)*(0.71+1.23*h);
-      c+=ink*bell((d+0.46)*12.7)*(0.021+0.15*blade);
-      return stagePrint(c,fn);
-    }
-  `),
+  stage(68, 'vertical-cadence', 'Vertical Cadence', 'form', 'columns', 114,
+    'throw', 'Fader travel', ['equalizer', 'vertical', 'kinetic'], RISERS, HOUSE_AIR, 3),
 ]);

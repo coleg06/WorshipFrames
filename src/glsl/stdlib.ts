@@ -186,17 +186,61 @@ void main(){
 // Cylindrical flare. Repeated one-dimensional kernels spread isolated
 // sources into a continuous line without turning the entire frame milky.
 export const BLOOM_HORIZONTAL_FRAGMENT = FRAGMENT_PREAMBLE + COLOR_INPUT + `uniform sampler2D u_tex;
-uniform float u_spread;
+uniform vec2 u_spread;
+// Each pass resamples only its own axis. A low-precision target packs
+// radiance nonlinearly. Interpolate the decoded taps so a narrow light
+// carries the same energy between texels as it does on a texel centre.
+vec3 streakTap(vec2 uv){
+#ifdef WF_RGBA8
+  ivec2 size=textureSize(u_tex,0);
+  vec2 pos=uv*vec2(size)-0.5;
+  bool vertical=u_spread.y>0.0;
+  ivec2 delta=vertical?ivec2(0,1):ivec2(1,0);
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  if(vertical)p.y=int(floor(pos.y));
+  else p.x=int(floor(pos.x));
+  vec3 a=wfUnpackRadiance(texelFetch(u_tex,clamp(p,ivec2(0),size-1),0).rgb);
+  vec3 b=wfUnpackRadiance(texelFetch(u_tex,clamp(p+delta,ivec2(0),size-1),0).rgb);
+  return mix(a,b,fract(vertical?pos.y:pos.x));
+#else
+  return texture(u_tex,uv).rgb;
+#endif
+}
 void main(){
   float width=max(0.0,u_fp.y)*min(u_outputRes.x,u_outputRes.y)/u_outputRes.x;
-  vec2 d=vec2(max(0.64/float(textureSize(u_tex,0).x),u_spread*width),0);
-  vec3 c=texture(u_tex,v_fragNorm).rgb*0.25;
+  vec2 texel=1.0/vec2(textureSize(u_tex,0));
+  vec2 d=u_spread.y>0.0 ? vec2(0.0,u_spread.y*texel.y)
+                       : vec2(max(0.64*texel.x,u_spread.x*width),0.0);
+  vec3 c=streakTap(v_fragNorm)*0.25;
   for(int i=1;i<=4;i++){
     vec2 shift=d*float(i);
     float w=i==1?0.20:(i==2?0.11:(i==3?0.05:0.015));
-    c+=w*(texture(u_tex,v_fragNorm-shift).rgb+texture(u_tex,v_fragNorm+shift).rgb);
+    c+=w*(streakTap(v_fragNorm-shift)+streakTap(v_fragNorm+shift));
   }
   outColor=wfColorOutput(c);
+}`;
+// Integrate rows of the flare in linear light. With an odd source
+// height (2n-1), destination row j covers j/n of row 2j-1, all of
+// row 2j, and 1-(j+1)/n of row 2j+1. A single bilinear lookup at
+// the centre can skip almost the entire middle row of an odd source.
+export const BLOOM_ROWS_FRAGMENT = FRAGMENT_PREAMBLE + COLOR_INPUT + `uniform sampler2D u_tex;
+vec3 rowLight(int x,int y){
+  return wfUnpackRadiance(texelFetch(u_tex,ivec2(x,y),0).rgb);
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  int h=textureSize(u_tex,0).y;
+  int k=2*p.y;
+  vec3 c=rowLight(p.x,k);
+  if((h & 1)==0){
+    outColor=wfColorOutput(0.5*(c+rowLight(p.x,k+1)));
+  }else{
+    int n=(h+1)/2;
+    c*=float(n);
+    c+=float(p.y)*rowLight(p.x,max(0,k-1));
+    c+=float(n-p.y-1)*rowLight(p.x,min(h-1,k+1));
+    outColor=wfColorOutput(c/float(h));
+  }
 }`;
 export const BLOOM_DOWNSAMPLE_FRAGMENT = FRAGMENT_PREAMBLE + COLOR_INPUT + `uniform sampler2D u_tex;
 void main(){vec2 d=1.0/vec2(textureSize(u_tex,0)); vec3 c=texture(u_tex,v_fragNorm).rgb*4.0;

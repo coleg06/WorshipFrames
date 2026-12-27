@@ -4,10 +4,13 @@
 // The winding controls continuous rotation, the torus drives camera travel.
 // Both are phase-locked to the output frame count.
 
+import { GLASS_HALL } from './glass-hall.js';
+import { HOUSE_AIR } from './house-lights.js';
 import { FILIGREE } from './metalwork.js';
 import { GLASS, STUDIO_LIGHT } from './glass.js';
 import { LIGHT_RESPONSE, RADIANCE } from './radiance.js';
 import { RIGGING } from './rigging.js';
+import { stillLife } from './still-life.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
 
@@ -102,68 +105,115 @@ const HELIX_RING_LOOM_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
 // 173 · Stage Truss Grid
 // ---------------------------------------------------------------------------
 
-const STAGE_TRUSS_GRID_SOURCE = RADIANCE + RIGGING + LIGHT_RESPONSE + glsl`
-  // A low view past three lighting bridges. The long braces and the
-  // moving light packets meet at the same vanishing point as the rails.
+const STAGE_TRUSS_GRID_SOURCE = RIGGING + glsl`
+  // The sound system is flown downstage of all three bridges. Trace
+  // its silhouette in the same camera coordinates as the speaker cones.
+  float arrays(vec2 p,float px) {
+    float a=clamp(p.y-207.0,0.0,553.0);
+    float b=clamp(p.y-381.0,0.0,443.0);
+    float left=86.0-a*(0.083+0.000163*a);
+    float right=217.0-a*(0.061+0.000223*a);
+    float start=1510.0+b*(0.144-0.000247*b);
+    float end=1606.0+b*(0.211-0.000441*b);
+    float nearTop=max(181.0+0.401*(p.x-104.0),176.0-0.801*(p.x-117.0));
+    float nearEnd=751.0+0.191*(p.x-111.0);
+    float farTop=max(373.0+0.263*(p.x-1553.0),372.0-0.527*(p.x-1553.0));
+    float farEnd=803.0+0.189*(p.x-1579.0);
+    float nearRig=max(max(left-p.x,p.x-right),max(nearTop-p.y,p.y-nearEnd));
+    float farRig=max(max(start-p.x,p.x-end),max(farTop-p.y,p.y-farEnd));
+    float body=1.0-smoothstep(-4.0-px,2.0+px,min(nearRig,farRig));
+    vec2 chain=vec2(121.1,163.0)-vec2(0.137,0.109)*p.y;
+    vec2 cable=vec2(1508.0,1520.0)+vec2(0.133,0.171)*p.y;
+    vec2 l=abs(p.x-chain);
+    vec2 r=abs(p.x-cable);
+    float rigL=cover(min(l.x,l.y),2.19,px)*(1.0-smoothstep(183.0,207.0,p.y));
+    float rigR=cover(min(r.x,r.y),1.71,px)*(1.0-smoothstep(361.0,381.0,p.y));
+    return max(body,max(rigL,rigR));
+  }
+
+  // The centre span recedes in mist on very wide screens. Keep the
+  // photographed rafters and both flown arrays at their native scale.
+  vec3 house(vec2 fn,vec2 sway) {
+    float aspect=u_resolution.x/u_resolution.y;
+    float wing=max(0.0,(941.0*aspect/1.033-1672.0)*0.5);
+    float frame=smoothstep(0.57,1.76,aspect);
+    float offset=mix(337.0,836.0,frame);
+    offset=clamp(offset,min(836.0,11.0+465.0*aspect),836.0);
+    vec2 q=camera(fn,vec2(0.5),vec2(offset,471.0),1.033)+sway;
+    float x=q.x-836.0;
+    float seam=abs(x)-wing;
+    float compressed=x*219.0/(wing+219.0);
+    float side=sign(x)*seam;
+    float fade=smoothstep(219.0,365.0,seam);
+    float ceiling=1.0-smoothstep(147.0,319.0,q.y);
+    float beyond=(1.0-fade)*smoothstep(0.0,451.0,wing);
+    q.x=836.0+mix(compressed,side,fade);
+    return vec3(q,(0.17+0.83*ceiling)*beyond);
+  }
+
+  // Perspective lines run back to the same flypoint as the three
+  // bridges. The nearest bar casts a silhouette across the other two.
   vec3 renderLook(vec2 uv,vec2 fn){
-    float phase=drift();
-    float t=TAU*phase;
-    vec2 p=framePoint(fn);
-    vec2 q=turn(-0.11+0.051*sin(t+u_seed.z))*p;
-    q+=0.051*orbit(t)*reach();
-    float aa=0.86/u_resolution.y;
-    vec3 steel=gel(u_pal[1]),key=gel(u_pal[2]),white=gel(u_pal[3]);
-    float haze=stream(p*3.65+u_seed.xy,vec2(1.37,-0.31),phase+0.22);
-    float vapor=exp2(2.3*haze+0.48*brush(p*14.7+u_seed.zw+orbit(t)*0.63));
-    vec3 c=u_pal[0]*0.72+mix(steel,key,smoothstep(-0.5,0.5,p.x))*0.014*vapor;
-    float scale=0.64+0.5*u_p.x;
-    float depth=max(0.031,(q.y+0.14)/0.515);
-    float pitch=u_p.x*0.98;
-    float line=abs(fract(q.x/(depth*pitch))-0.5)*pitch*depth;
-    if(q.y>0.017){
-      float w=u_p.y*depth;
-      vec3 tape=tube(c,line-0.015*depth,w,aa,steel,white*0.43);
-      c=mix(c,tape,smoothstep(0.017,0.13,q.y));
+    float phase=lightPhase();
+    float travel=min(1.11,lightTravel(1.73));
+    float yaw=swingAt(0.97,phase,travel);
+    float sway=swingAt(2.17+u_seed.y,phase,travel);
+    float aspect=u_resolution.x/u_resolution.y;
+    vec2 truck=vec2(9.37*sway,-6.31*yaw);
+    vec2 p=turn(-0.061)*(framePoint(fn)+truck*vec2(1,-1)*0.000691);
+    float narrow=1.0-smoothstep(0.51,1.379,aspect);
+    float fit=1.071+0.079*narrow;
+    p*=fit;
+    vec3 housePoint=house(fn,truck);
+    float px=opticalPixel()*fit;
+    float lod=max(plateFootprint(1.033),1.0+47.0*housePoint.z);
+    vec3 hall=negativeAt(housePoint.xy,lod)*(1.0-0.71*housePoint.z);
+    float blocked=arrays(housePoint.xy,941.0*px);
+    vec3 mist=texture(u_lightField,fn).rgb-0.5;
+    float air=exp2(dot(mist,vec3(3.21,2.01,1.17)));
+    vec3 steel=gel(u_pal[1]),key=gel(u_pal[2]),rim=gel(u_pal[3]);
+    vec3 wash=mix(steel,key,0.53+0.43*sin(2.73*p.x+0.37*yaw));
+    vec3 c=roomLight(hall,0.393)+u_pal[0]*0.41+wash*(0.0019+0.0071*air);
+    float pitch=u_p.x;
+    float zoom=0.671+0.179*pitch;
+    float depth=(p.y+0.029)/0.561;
+    if(depth>0.283){
+      float along=(p.x+0.187)/depth;
+      float x=spacing(along,pitch);
+      float width=0.0019+0.73*u_p.y;
+      float edge=abs(x)-0.047;
+      float blur=length(vec2(0.003,px/depth));
+      vec3 strip=wash*0.211;
+      vec3 frame=chrome(c,edge,width,blur,key,strip);
+      float braces=0.047-abs(spacing(1.0/depth,0.31))*0.606;
+      frame=chrome(frame,x-braces,width*0.617,blur,steel,strip*0.517);
+      float reveal=0.47*smoothstep(0.283,0.617,depth);
+      c=mix(c,frame,reveal*cover(x,0.047+width,blur));
     }
-    vec3 flashes=vec3(0);
     for(int i=0;i<3;i++){
       float k=float(i);
-      float z=exp2((k-2.0)*0.64);
-      float x=q.x/z;
-      float y=(q.y+0.14)/z-0.515*scale;
-      float h=0.051;
-      float px=aa/z;
-      float rack=1.0-smoothstep(h,h+px,abs(y));
-      float shadows=1.0-u_p.z*rack*0.72;
-      float run=fract(x/pitch-phase+0.29*k)-0.5;
-      float packet=bell(run*7.91)*u_p.w;
-      float point=0.64+0.31*cos(t+1.12*k)+packet;
-      vec3 lamp=i==1?mix(key,white,0.07):mix(steel,white,0.14);
-      vec2 uvRack=vec2(x,y);
-      vec3 bar=rig(c,uvRack,h,u_p.y,u_p.z,px,steel,lamp,point);
-      c=mix(c,bar,0.49+0.51*z);
-      c+=lamp*(0.041+0.092*packet)*exp(-abs(y)*11.9)*vapor;
-      c+=white*packet*bell((abs(y)-h)/(0.0024+px))*0.56;
-      // The lamp banks rake in opposite directions. A periodic lens
-      // coordinate keeps cones in their own moving pools of light.
-      float angle=(i==1?-1.0:1.0)*(0.28+0.36*sin(t+2.01*k));
-      float gap=pitch/(1.09+0.77*u_complexity);
-      float lane=x/gap+0.31*k;
-      float depthY=-y-h-0.043;
-      vec2 delta=vec2((fract(lane+0.5)-0.5)*gap,depthY);
-      float nearest=lane-angle*depthY/gap;
-      float center=floor(nearest+0.5);
-      float strength=0.13+0.92*pow(0.5+0.5*sin(center*1.53-t+k),1.35);
-      vec2 ray=vec2((lane-center)*gap,depthY);
-      float cone=shaft(ray,angle,0.027+0.047*z,1.28);
-      cone*=1.0-smoothstep(0.34,0.5,abs(nearest-center));
-      float density=0.22+0.78*z;
-      c+=lamp*strength*cone*vapor*shadows*density*0.72;
-      float on=0.13+0.89*pow(0.5+0.5*sin(floor(lane+0.5)*1.53-t+k),1.35);
-      c=fixture(c,delta,px,lamp,white,density*on*(1.0-smoothstep(0.35,0.5,abs(delta.x)/gap)));
-      flashes+=lensCore(delta,px,lamp,density*on)*0.86;
+      float z=exp2((k-2.0)*0.631)*zoom;
+      float x=(p.x+0.187)/z+0.143*k;
+      float y=(p.y+0.029)/z-0.561;
+      float blur=length(vec2(px/z,0.0023+0.0023*abs(k-1.773)));
+      float gap=pitch/(1.037+0.533*u_complexity);
+      float pass=spacing(x/pitch-phase/TAU+0.371*k,1.0);
+      float trace=u_p.w*bell(pass*9.13);
+      float level=0.47+0.333*cos(2.71*x+sway)+1.741*trace;
+      vec3 lamp=i==1?mix(key,rim,0.683):mix(steel,rim,0.057);
+      c+=lamp*exp(-abs(y)*7.73)*air*(0.0137+0.039*trace);
+      float gauge=0.0023+0.699*u_p.y;
+      c=bridge(c,vec2(x,y),gauge,blur,0.31+0.69*u_p.z,0.63,steel,lamp,level);
+      float angle=(i==1?-1.0:1.0)*(0.157+0.311*swingAt(1.77*k,phase,travel));
+      float fan=0.291+0.211*swingAt(1.97+2.11*k,-phase,travel);
+      float brightness=0.193+0.789*z;
+      vec2 tilt=angle+vec2(fan,-0.71*fan);
+      c=bank(c,vec2(x,-y-0.057),gap,tilt,blur,lamp,k,phase,travel,
+             air,0.053+0.046*z,brightness);
     }
-    return exposeLight(c,fn)+flashes;
+    vec3 speaker=roomLight(hall,0.471)*(1.013+0.53*wash);
+    speaker+=wash*air*(0.0097+0.049*smoothstep(0.003,0.069,luma709(hall)));
+    return stageNegative(mix(c,speaker,blocked));
   }
 `;
 
@@ -527,42 +577,6 @@ const RIBBON_INTERLACE_SOURCE = RADIANCE + LIGHT_RESPONSE + glsl`
 `;
 
 // ---------------------------------------------------------------------------
-// 183 · Prism Corridor
-// ---------------------------------------------------------------------------
-
-const PRISM_CORRIDOR_SOURCE = FILIGREE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn),m=reach()*orbit(u_theta*max(u_wind,u_osc));
-    float t=TAU*drift(),aa=opticalPixel();
-    vec2 q=p-vec2(0.11*cos(t+u_seed.w),0.054)+0.031*m;
-    float pitch=log2(u_p.x);
-    float air=stream(p*vec2(3.12,4.6)+u_seed.xw,vec2(1.41,0.54),drift()+0.22);
-    vec3 left=gel(u_pal[1]),right=gel(u_pal[2]),key=gel(u_pal[3]);
-    vec3 c=left*0.024*exp2(2.44*air)+right*0.117*spot(q*5.47);
-    for(int i=0;i<17;i++){
-      float k=float(i);
-      float z=(k-3.0+fract(0.32-drift()))*pitch;
-      float r=0.56*exp2(-z);
-      float focus=smoothstep(-0.43,0.121,z)*(1.0-smoothstep(2.41,3.37,z));
-      vec2 v=turn(0.32*sin(t+u_seed.z)+0.52*z)*q/r;
-      v.y-=0.083;
-      vec2 halfFrame=vec2(abs(v.x)*0.8660254-0.5*v.y,v.y);
-      float d=(max(halfFrame.x,halfFrame.y)-0.57)*r;
-      float width=u_p.y*mix(0.27,1.31,r);
-      float core=wire(d,width,aa);
-      float rail=wire(d+0.076*r,0.31*width,aa);
-      float flare=bell((length(v-vec2(0.88,0.51)))*5.71);
-      float light=0.51+0.45*u_p.w*cos(t-3.64*z+u_seed.y);
-      vec3 gelTint=mix(left,right,smoothstep(-0.6,0.57,v.x+0.48*cos(t+z)));
-      vec3 rim=gelTint*(0.23*exp(-abs(d)*37.4)+0.87*core+0.48*rail*u_p.z);
-      c+=focus*(rim*(0.36+light)+key*(0.31*core+0.26*flare)*light);
-    }
-    c+=stars(p+0.071*m,24.1,7.36,t,0.23+0.62*u_complexity,1.47,key);
-    return u_pal[0]+exposeLight(c*(0.91+0.21*air),fn);
-  }
-`;
-
-// ---------------------------------------------------------------------------
 // 184 · Harmonic Spiro Grid
 // ---------------------------------------------------------------------------
 
@@ -701,14 +715,14 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     fragmentSource: HELIX_RING_LOOM_SOURCE,
     tags: ['geometry', 'rings', 'interlace', 'bold', 'multicolor', 'kinetic', 'ultrawide'],
   },
-  {
+  stillLife({
     ...MOTION,
-    id: 173,
+    id: 173, lightSource: HOUSE_AIR,
     slug: 'stage-truss-grid',
     name: 'Stage Truss Grid',
     family: 'form',
     composition: 'field',
-    defaultPaletteId: 60,
+    defaultPaletteId: 117,
     params: [
       param('bay', 'Bay size', 0.45, 1.1, 0.75, true),
       param('railWidth', 'Rail width', 0.003, 0.010, 0.0048, true),
@@ -717,7 +731,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     ],
     fragmentSource: STAGE_TRUSS_GRID_SOURCE,
     tags: ['geometry', 'architectural', 'truss', 'perspective', 'stage', 'multicolor', 'kinetic'],
-  },
+  }, 'flytower', 'concert'),
   {
     ...MOTION,
     id: 174,
@@ -874,19 +888,19 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
   },
   {
     ...MOTION,
-    id: 183,
+    id: 183, version: 3,
     slug: 'prism-corridor',
     name: 'Prism Corridor',
     family: 'form',
     composition: 'field',
-    defaultPaletteId: 49,
+    defaultPaletteId: 123,
     params: [
       param('spacing', 'Frame spacing', 1.2, 1.5, 1.34, true),
       param('lineWidth', 'Line width', 0.003, 0.012, 0.0068, true),
       param('rails', 'Rails', 0, 1, 0.8, false),
       param('pulse', 'Pulse', 0, 1, 0.8, false),
     ],
-    fragmentSource: PRISM_CORRIDOR_SOURCE,
+    fragmentSource: GLASS_HALL, lightSource: HOUSE_AIR,
     tags: ['geometry', 'tunnel', 'perspective', 'octagon', 'architectural', 'multicolor', 'kinetic'],
   },
   {
