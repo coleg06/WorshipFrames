@@ -1,11 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LOCATION } from './location.js';
+import { GUSTS } from './location.js';
 import { glsl } from './shared.js';
 
 // Lift a thin cap of paper from a wire hoop. An oblique line of sight
 // intercepts the front wall above the burner, the far wall through the
 // mouth. Both sides are irradiated by the flame inside that envelope.
-export const LANTERN_DRIFT = LOCATION + glsl`
+export const LANTERN_DRIFT = GUSTS + glsl`
+  // Time the flutter in seconds, independently of how long the lantern
+  // takes to rise. Each component closes after a whole number of cycles.
+  float flutter(float cycles,float seed) {
+    float extra=max(0.0,u_speed-1.61);
+    float speed=min(1.61,u_speed)+0.79*extra/(0.79+extra);
+    float count=cycles*u_loopSec*speed/20.0;
+    float angle=TAU*u_phase*max(1.0,floor(count+0.5));
+    return windBend(sin(angle+seed),sin(seed),min(0.0,count-1.0));
+  }
+  // Complete flights pass above and below the view. A partial flight
+  // rides a thermal close to the launch height instead. The residual
+  // regulates lift over a drift, including between two whole flights.
+  float ascent(float flights,float seed) {
+    if (u_phase==0.0) return 0.0;
+    float passes=floor(flights+0.5);
+    // A hovering lantern moves just a little in the updraft. A
+    // complete flight always rises, even on the slowest part of the
+    // arc where its velocity is passes minus the residual.
+    float residual=passes>0.0 ? flights-passes : 0.1*flights/(0.1+flights);
+    float arc=sin(TAU*u_phase+seed)-sin(seed);
+    return passes*u_phase+residual*arc/TAU;
+  }
   float shellRadius(float z,float kind,float seed){
     float radius=mix(0.297,0.337,kind);
     radius+=mix(0.027,0.107,kind)*smoothstep(0.013,0.524,z);
@@ -19,9 +41,9 @@ export const LANTERN_DRIFT = LOCATION + glsl`
     float kind=0.5+0.47*cos(13.17*seed);
     float rise=sin(angle),across=cos(angle);
     float aa=0.681*pixel+blur;
-    float heat=1.0+0.108*cos(seed*3.71)+0.079*sin(11.0*t+seed)+0.041*sin(23.0*t-seed);
+    float heat=1.0+0.108*cos(seed*3.71)+0.079*flutter(11.0,seed)+0.041*flutter(23.0,-seed);
     vec2 mouth=p+vec2(0.0,0.391*across);
-    vec2 flare=mouth-vec2(0.013*sin(5.0*t+seed),0.093);
+    vec2 flare=mouth-vec2(0.013*flutter(5.0,seed),0.093);
     float h=exp2(-dot(flare,flare)*11.37);
     float halo=0.157*u_p.z*h+0.057*u_p.z*exp2(-3.73*radius2);
     vec3 glow=halo*mix(ember,fire,0.34)*heat*(1.0-smoothstep(2.41,3.79,radius2));
@@ -39,7 +61,7 @@ export const LANTERN_DRIFT = LOCATION + glsl`
       z=sqrt(max(0.0,r*r-p.x*p.x));
       level=clamp((mouth.y-z*rise)/across,0.0,1.0);
     }
-    float halfTurn=0.27*sin(t+seed)+0.679*cos(seed)+0.11*age;
+    float halfTurn=0.27*windBend(sin(t+seed),sin(seed),gustChange())+0.679*cos(seed)+0.11*age;
     float theta=atan(p.x,max(z,0.0001))+halfTurn;
     float x=p.x/max(0.019,r);
     float hem=across+0.17*rise*z+0.023*sin(4.73*x+seed)+0.087*x*cos(seed)-0.047*x*x;
@@ -74,7 +96,7 @@ export const LANTERN_DRIFT = LOCATION + glsl`
       float ribs=abs(fract(theta*0.69+0.5+0.016*bulk)-0.5);
       seam=bell(ribs/(0.019+1.91*aa))*0.019/(0.019+0.89*aa);
     }
-    vec2 wick=vec2(0.037*sin(4.0*t+seed),0.117*heat);
+    vec2 wick=vec2(0.037*flutter(4.0,seed),0.117*heat);
     vec3 light=vec3(p.x-wick.x,level-wick.y,z);
     float reach=max(0.031,dot(light,light));
     float incident=max(0.131,dot(light,vec3(p.x,0,z))/r)*inversesqrt(reach);
@@ -86,41 +108,59 @@ export const LANTERN_DRIFT = LOCATION + glsl`
     shell*=0.549+0.593*sqrt(max(0.0,1.0-x*x));
     float hot=bell((level-0.103)*6.31);
     shell+=fire*hot*0.084*heat;
-    float wire=bell((mouth.y-0.31*p.x)/(aa+0.006))+bell((mouth.y+0.19*p.x)/(aa+0.006));
+    // Two lengths of wire span the hoop. Their projected crossing
+    // angle closes up when the lantern is just above the horizon.
+    float wire=bell((mouth.y-0.71*rise*p.x)/(aa+0.0037))+bell((mouth.y+0.89*rise*p.x)/(aa+0.0037));
     float edgeShade=bell((p.x+0.13*hoop)/(0.917*hoop));
     float pooling=smoothstep(-hoop*rise,hoop*rise,mouth.y);
-    vec3 chamber=mix(ember,fire,0.21)*(0.069+0.539*pooling*edgeShade)*heat;
+    vec3 chamber=mix(ember,fire,0.21)*(0.043+0.479*pooling*edgeShade)*heat;
     chamber*=exp2(0.477*paper);
-    chamber*=1.0-0.711*wire*0.006/(aa+0.006);
+    chamber*=1.0-0.873*wire*0.0037/(aa+0.0037);
     float rim=bell(aperture/(0.0059+aa))*0.0067/(0.0067+aa);
     shell=mix(shell,chamber,open);
     shell*=1.0-0.697*rim;
-    float y=mouth.y/(0.201*heat);
-    float draft=0.029*sin(6.0*t+seed)+0.017*cos(13.0*t-seed);
-    float tongue=mouth.x-(draft+0.039*sin(6.7*y+t*3.0+seed))*clamp(y,0.0,1.0);
-    tongue-=0.0087*sin(23.0*t+5.0*y+seed);
-    float height=0.173*heat;
-    float taper=clamp(mouth.y/height,0.0,1.0);
-    float flicker=sin(19.0*t+11.71*taper+seed);
-    float radius=(0.041+0.012*flicker)*(1.0-taper*taper);
-    float cone=max(abs(tongue)-radius,max(-0.004-mouth.y,mouth.y-height));
-    float flame=1.0-smoothstep(-1.31*aa-0.013,1.31*aa+0.013,cone);
-    // Hide the far part of the wick behind the rim at shallow angles.
-    float show=1.0-smoothstep(-0.011-aa,0.007+aa,aperture);
-    float fuel=max(abs(mouth.x)-0.053,abs(mouth.y+0.019+mouth.x*0.173)-0.013);
-    float occult=(1.0-smoothstep(-aa,aa,fuel))*(1.0-smoothstep(0.006,0.049,aa));
-    shell*=1.0-0.891*occult;
-    shell+=fire*0.979*spot(vec2(tongue,mouth.y-0.049)*vec2(8.31,9.9))*heat;
-    vec3 hotCore=mix(fire,vec3(1.0),0.53*(1.0-taper));
-    shell+=hotCore*6.73*flame*show*0.039/(0.039+aa)*heat;
-    float spill=spot((mouth-vec2(0,0.049))*vec2(8.7,5.03));
-    shell+=fire*spill*0.074;
+    // A small fuel pad is suspended inside the wire hoop. Look
+    // up through the opening into the flame. Integrate the luminous
+    // path through hot soot, with cooler gas around the fuel.
+    float height=0.231*across*heat;
+    float y=(mouth.y+0.009)/height;
+    float levelY=clamp(y,0.0,1.0);
+    float breeze=0.026*flutter(6.0,seed)+0.018*flutter(13.0,-seed);
+    float curl=0.013*flutter(8.0,seed+5.31*levelY);
+    float tongue=mouth.x-levelY*((0.41+0.79*levelY)*breeze+curl);
+    float edge=0.064*(1.0+0.093*flutter(19.0,seed+3.49*levelY));
+    float radius=edge*sqrt(1.0-exp(-6.7*levelY))*pow(1.0-levelY,0.741);
+    float wall=abs(tongue)-radius+height*max(-y,max(0.0,y-1.0));
+    float blurEdge=aa+0.0054+0.0067*levelY;
+    float bodyLight=1.0-smoothstep(-blurEdge,blurEdge,wall);
+    float radial=abs(tongue)/max(0.003,radius+0.31*aa);
+    float path=sqrt(max(0.0,1.0-radial*radial));
+    float pocket=(1.0-smoothstep(0.013,0.47,levelY))*(1.0-smoothstep(0.13,0.84,radial));
+    float ignition=smoothstep(-0.036,0.231,y)*(1.0-pocket);
+    float core=path*(1.0-0.687*smoothstep(0.519,1.0,levelY));
+    vec3 amber=mix(vec3(1.0,0.137,0.004),vec3(1.0,0.813,0.457),core);
+    float show=1.0-smoothstep(-0.009-aa,0.006+aa,aperture);
+    float fuel=max(abs(mouth.x)-0.051,abs(mouth.y+0.013+0.091*mouth.x)-0.011);
+    float pad=(1.0-smoothstep(-aa,aa,fuel))*show*(1.0-smoothstep(0.011,0.053,aa));
+    shell+=fire*0.531*spot(vec2(tongue,mouth.y-0.069)*vec2(9.63,8.97))*heat;
+    shell*=1.0-0.86*pad;
+    float power=heat*bodyLight*show*0.047/(0.047+aa);
+    shell+=vec3(0.073,0.167,0.713)*bell((y-0.123)*8.31)*power*(1.0-path);
+    shell+=amber*(0.313+3.21*core*core)*power*ignition;
+    shell+=vec3(1.0,0.063,0.006)*0.31*pad*bell(21.1*mouth.x);
     vec3 c=mix(bg,shell,body*opacity);
     return c+glow*opacity;
   }
   vec3 renderLook(vec2 uv,vec2 fn){
     float clock=cycle();
     float t=TAU*clock;
+    // On very short takes no lamp has time to cross the frame. Let it
+    // ride the draft around its opening height. Whole flights keep the
+    // launch and disappearance off screen, including in a portrait crop.
+    // Multiply before rounding so the 20 s half-speed preset hits
+    // exactly half a flight even with approximate shader division.
+    float flights=0.05*u_loopSec*u_speed;
+    float motion=gustChange();
     float aspect=u_resolution.x/u_resolution.y;
     float fit=clamp(sqrt(aspect/gate),0.63,1.231);
     float aa=filmPixel();
@@ -133,7 +173,7 @@ export const LANTERN_DRIFT = LOCATION + glsl`
     vec3 ember=mix(vec3(1.0,0.217,0.008),gel(u_pal[3]),0.059);
     vec3 fire=vec3(1.0,0.537,0.081);
     vec3 dusk=skylight(plate,0.231);
-    float mist=airAt(metres(q)*vec2(3.281,9.731),1.937);
+    float mist=windAt(metres(q)*vec2(3.281,9.731),1.937);
     float glow=bell((q.y-0.747+0.061*mist)*6.31);
     float sky=smoothstep(0.016,0.077,plate.g);
     float ridge=smoothstep(0.025,0.039,plate.g);
@@ -154,13 +194,16 @@ export const LANTERN_DRIFT = LOCATION + glsl`
       float period=7.0-k;
       vec2 grid=p/spacing+u_seed.yx+11.81*k;
       grid.x+=0.173*sin(3.391*p.y+k+u_seed.w);
-      grid.x-=u_p.w*(0.196+0.117*k)*sin(t+3.431*k+2.161*p.y)/spacing;
-      grid.y-=period*(clock+0.39*(u_p.x-0.2)*sin(t+1.39*k));
+      float crosswind=windBend(sin(t+3.431*k+2.161*p.y),sin(3.431*k+2.161*p.y),motion);
+      grid.x-=u_p.w*(0.196+0.117*k)*crosswind/spacing;
+      float lift=windBend(sin(t+1.39*k),sin(1.39*k),motion);
+      float drift=ascent(flights,0.811*k);
+      grid.y-=period*(drift+0.39*(u_p.x-0.2)*lift);
       grid.y+=hash12(vec2(floor(grid.x),k+u_seed.z));
       vec2 cell=floor(grid);
       vec2 h=hash22(vec2(cell.x,mod(cell.y,period))+u_seed.yw+5.6*k);
       vec2 d=fract(grid)-0.5-0.529*(h-0.5);
-      float clusters=brush(p*vec2(3.11,4.81)+0.31*orbit(t)+u_seed.xy);
+      float clusters=brush(p*vec2(3.11,4.81)+0.31*gustOrbit(t,0.0)+u_seed.xy);
       float tail=0.013+0.451*launch+0.11*u_complexity+0.339*clusters;
       float alive=smoothstep(0.993,1.253,h.x+tail);
       float light=alive*(1.0-smoothstep(0.171,0.231,length(d)));
@@ -174,7 +217,7 @@ export const LANTERN_DRIFT = LOCATION + glsl`
         float radius=sqrt(size*size+0.811*pix*pix);
         float feather=(0.409+0.211*h.x)*size+0.683*pix;
         float disc=1.0-smoothstep(radius-feather,radius+feather,length(d));
-        float heat=0.77+0.271*h.x+0.113*sin(t*11.0+31.7*h.x);
+        float heat=0.77+0.271*h.x+0.113*flutter(11.0,31.7*h.x);
         float halo=spot(d/(1.39*radius));
         float power=(0.817*disc+0.281*halo)*size*size/(radius*radius);
         vec3 hue=mix(paper,fire,0.197+0.431*h.y*h.y);
@@ -187,17 +230,22 @@ export const LANTERN_DRIFT = LOCATION + glsl`
     for(int i=0;i<17;i++){
       float k=float(i);
       vec2 h=hash22(vec2(k,39.1)+u_seed.zw);
-      float age=fract(clock*2.0+h.x+0.717*k);
+      // The middle distance crosses the view twice per ascent.
+      // Use the same thermal as the nearer lamps on short loops.
+      float age=fract(2.0*ascent(flights,3.67*k)+h.x+0.717*k);
+      float fade=smoothstep(0.0,0.043,age)*(1.0-smoothstep(0.947,1.0,age));
       float x=0.17+0.715*step(0.5,h.y)+0.081*sin(k*7.67+u_seed.w);
       x+=0.43*(h.x-0.5)-0.073*age;
       float sway=0.181*sin(t*2.0+7.71*k+u_seed.z)+0.147*sin(3.0*t+h.y*3.1);
       float size=(0.023+0.063*h.y*h.y)*u_p.y*fit;
+      float rest=0.181*sin(7.71*k+u_seed.z)+0.147*sin(h.y*3.1);
+      sway=windBend(sway,rest,motion);
       float y=(age-0.5)*(1.31+0.57*u_p.x);
       vec2 delta=p-vec2((x-0.5)*aspect+u_p.w*sway,y);
       if(dot(delta,delta)>3.81*size*size||horizon<=0.0)continue;
-      float roll=0.19*sin(1.419*k+t+u_seed.z);
+      float roll=0.19*windBend(sin(1.419*k+t+u_seed.z),sin(1.419*k+u_seed.z),motion);
       vec2 local=turn(roll)*delta/size;
-      c=lantern(c,local,0.361+0.49*age,age,t,k*6.37+u_seed.x,aa/size,0.024,horizon,ember,fire);
+      c=lantern(c,local,0.361+0.49*age,age,t,k*6.37+u_seed.x,aa/size,0.024,horizon*fade,ember,fire);
     }
 
     // A lantern changes apparent size with distance, exposes more of
@@ -210,17 +258,19 @@ export const LANTERN_DRIFT = LOCATION + glsl`
     for(int j=0;j<7;j++){
       vec3 obj=lamps[j];
       float seed=u_seed.z+3.42*float(j);
-      float age=fract(clock+obj.y+0.037*sin(seed));
+      float age=fract(ascent(flights,0.73*sin(seed))+obj.y+0.037*sin(seed));
       float visible=smoothstep(0.0,0.063,age)*(1.0-smoothstep(0.941,1.0,age));
       float size=obj.z*u_p.y*fit*(1.07-0.23*age);
       float y=(age-0.51)*(1.33+1.436*(u_p.x-0.09)+0.49*obj.z);
       float wind=u_p.w*(0.71*sin(t+seed)+0.27*cos(2.0*t+seed))*fit;
+      wind=windBend(wind,u_p.w*(0.71*sin(seed)+0.27*cos(seed))*fit,motion);
       vec2 delta=p-vec2(obj.x*aspect+wind+0.219*age*obj.z,y);
       if(dot(delta,delta)>3.8*size*size)continue;
       float roll=0.197*sin(t+seed)+0.91*u_p.w*cos(t*2.0+seed)+0.039*sin(3.0*t);
+      roll=windBend(roll,0.197*sin(seed)+0.91*u_p.w*cos(seed),motion);
       vec2 local=turn(roll)*delta/size;
       float blur=j<3?0.036:0.0047;
-      float angle=0.391+0.437*age+0.079*sin(3.0*t+seed);
+      float angle=0.391+0.437*age+0.079*windBend(sin(3.0*t+seed),sin(seed),motion);
       vec3 shade=mix(paper,ember,0.57+0.37*cos(seed*7.37));
       c=lantern(c,local,angle,age,t,seed,aa/size,blur,visible,shade,fire);
     }

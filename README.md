@@ -17,6 +17,50 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.22.0 and motion speed
+
+Fine speed adjustments now change the reach of the wind across wheat,
+the play of light in water and the flicker of candles, even when a
+loop needs the same number of complete turns. At slow speeds or on
+short loops, paper lanterns can hover instead of rushing off screen.
+
+Of the 70 revised Looks, 66 retain their 20-second motion at normal
+speed. Vesper Lantern Drift, Velvet Topography, Chromatic Contour Drift
+and Harmonic LED Curtains also have new artwork. Speed changes preserve
+the opening frame and zero speed holds the scene still. The 33 related
+Sunday presets have new revisions with the same controls, palettes and
+Frame Codes.
+
+## Version 0.21.0 and optical craft
+
+The 37 revised Looks include a bank of moving stage lights in Footlight
+Mist, a breaker seen from below in Undertow and refracted light playing
+on sand in Chromatic Caustic Pool. In the glass and water Looks, fine
+speed adjustments change the motion while preserving the opening frame.
+
+Two original AI-assisted materials bring the library to 235 local
+materials used by 310 Looks. All 360 Looks and 140 Sunday presets keep
+their existing IDs. Eighteen presets have a new artwork revision. Ice
+Blue Tessellation uses the blue swatches for the glass and the crimson
+swatch for its edges. All preset Frame Codes, palettes and controls stay
+the same.
+
+## Version 0.20.0 and the full Studio collection
+
+All 360 Looks are now available in the curated collection. The final
+26 include new treatments of stage lighting, coloured glass, textiles
+and landscapes. IDs, parameter ranges, default settings, saved Frame
+Codes and the 140 Sunday presets stay compatible. In Sanctuary Prism
+Dawn, the Sun glow radius slider controls the corona around the sun.
+
+Rails for the Refrain fits the lights to the screen before projecting
+their reflections onto the stage. In Braid of the Northern Lights,
+the moving aurora casts light on the ice and shore.
+Four Corners after Vespers frames the tower separately on tall screens.
+
+Thirteen new AI-assisted materials bring the total to 233 locally
+bundled materials used by 277 Looks. Motion is generated in WebGL.
+
 ## Version 0.19.0 and handcrafted surfaces
 
 This release returns 26 Looks to the curated collection. Their IDs,
@@ -287,7 +331,7 @@ and export of textured designs.
 
 `LOOKS`, `PALETTES`, and `FINISHES` contain 360 Looks, 128 Palettes, and 10
 Finishes. `CURATED_PRESETS` provides 140 CC0 Sunday Presets in seven
-categories. `CURATED_LOOKS` contains the 334 Looks selected for the Studio.
+categories. `CURATED_LOOKS` lists all 360 Looks with featured designs first.
 Look IDs 337–370 are reserved. Use `getLookById` for lookup, since the
 IDs are no longer contiguous. Apply `structuredClone(preset.design)` to keep
 an editable copy. The caller sets screen, frame rate and dimensions.

@@ -37,7 +37,7 @@ function opticalLook(
 
 export const WAVE_REBUILD_CHRISTMAS_LOOKS: readonly LookManifest[]=Object.freeze([
   stillLife(opticalLook(110,'snowfall-lantern-bokeh','Snowfall Lantern Bokeh','haze','field',82,
-    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],WINTER_LANTERN,['christmas','winter','snow','cinema','bokeh']), 'lampglass', 'still-life', 6),
+    ['Snow depth','Lens diffusion','Lantern spread','Candlelight'],WINTER_LANTERN,['christmas','winter','snow','cinema','bokeh']), 'lampglass', 'still-life', 7),
   stillLife({ ...opticalLook(111,'star-of-bethlehem-burst','Star of Bethlehem Burst','form','field',84,
     ['Diffraction detail','Halo softness','Beacon height','Beacon glow'],HILLTOWN,['christmas','advent','epiphany','diffraction','beacon','bethlehem','night']),
     lightSource: HILLTOWN_AIR }, 'hilltown', 'landscape'),

@@ -31,9 +31,9 @@ function stageLook(
 }
 
 export const WAVE_BOLD_ARC_B_LOOKS: readonly LookManifest[] = Object.freeze([
-  stageLook(131, 'braided-helix-ribbons', 'Braided Helix Ribbons', BRAID, 61, 2.7, ['ribbon', 'braid']),
-  stageLook(132, 'prism-shard-cascade', 'Prism Shard Cascade', SHARDS, 66, 3.6, ['facets', 'prism']),
-  stageLook(133, 'kinetic-arc-cascade', 'Kinetic Arc Cascade', CASCADE, 63, 3.2, ['arc', 'fan']),
+  stillLife(stageLook(131, 'braided-helix-ribbons', 'Braided Helix Ribbons', BRAID, 61, 2.7, ['ribbon', 'braid']), 'changeant', 'textile'),
+  stageLook(132, 'prism-shard-cascade', 'Prism Shard Cascade', SHARDS, 66, 3.6, ['facets', 'prism'], 4),
+  stillLife(stageLook(133, 'kinetic-arc-cascade', 'Kinetic Arc Cascade', CASCADE, 63, 3.2, ['arc', 'fan']), 'plisse', 'sculpture'),
   stillLife(stageLook(134, 'diamond-lattice-pulse', 'Diamond Lattice Pulse', LATTICE, 65, 2.9, ['lattice', 'diamond']), 'vellum', 'glass', 3),
   stillLife({
     ...stageLook(135, 'dual-hue-stage-trusses', 'Dual-Hue Stage Trusses', ROADHOUSE, 62, 2.8, ['truss', 'architectural'], 2),
@@ -44,8 +44,8 @@ export const WAVE_BOLD_ARC_B_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
   }, 'roadhouse', 'concert'),
   stillLife(stageLook(136, 'interlocking-bauhaus-curves', 'Interlocking Bauhaus Curves', BAUHAUS, 72, 3.0, ['curve', 'tile']), 'deckle', 'paper', 3),
-  stageLook(137, 'chromatic-ribbon-vortex', 'Chromatic Ribbon Vortex', VORTEX, 68, 3.9, ['ribbon', 'spiral']),
+  stillLife(stageLook(137, 'chromatic-ribbon-vortex', 'Chromatic Ribbon Vortex', VORTEX, 68, 3.9, ['ribbon', 'spiral']), 'opalescent', 'glass'),
   stillLife(stageLook(138, 'vaulted-stained-arcs', 'Vaulted Stained Arcs', ARCADE, 69, 3.4, ['vault', 'stained-glass'], 2), 'arcade', 'glass'),
   stillLife(stageLook(139, 'chevron-wave-interference', 'Chevron Wave Interference', CHEVRONS, 67, 2.8, ['chevron', 'wave']), 'hanji', 'paper', 3),
-  stageLook(140, 'parallax-light-planes', 'Parallax Light Planes', PLANES, 70, 3.0, ['parallax', 'planes']),
+  stillLife(stageLook(140, 'parallax-light-planes', 'Parallax Light Planes', PLANES, 70, 3.0, ['parallax', 'planes']), 'dichroism', 'optics'),
 ]);

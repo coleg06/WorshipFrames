@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 import { LOOM_PROFILE, TEXTILE } from './textile.js';
 
@@ -7,7 +8,7 @@ import { LOOM_PROFILE, TEXTILE } from './textile.js';
 const DRAPE = glsl`
   float fallPitch(){return u_p.x/(0.627+0.293*u_complexity);}
   vec3 gather(vec2 p,float t){
-    float travel=lightTravel(1.113);
+    float travel=lightThrow(1.113,1.49);
     float slack=smoothstep(-0.61,0.813,0.193-p.y);
     float lean=breath(2.37+1.31*p.y,t,travel);
     float pull=breath(1.071+1.71*p.y,2.0*t,travel*0.613);
@@ -21,7 +22,7 @@ const DRAPE = glsl`
     return vec3(x+ease*0.261,p.y-0.41*tension*ease,slack);
   }
 `;
-export const PIN_TUCKS = LOOM_PROFILE + DRAPE + glsl`
+export const PIN_TUCKS = LOOM_PROFILE + LIGHT_THROW + DRAPE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float pitch=fallPitch();
     vec2 p=(fn-0.5)*warpSpan(clothScale())/clothScale();
@@ -44,7 +45,7 @@ export const PIN_TUCKS = LOOM_PROFILE + DRAPE + glsl`
     return survey(height,0.5+feed);
   }
 `;
-export const PLEATED_SILK = TEXTILE + DRAPE + glsl`
+export const PLEATED_SILK = TEXTILE + LIGHT_THROW + DRAPE + glsl`
   // The brocade is a staggered repeat. Follow its two measured
   // translations, keeping the leaves upright across the join. Blend
   // only in the overlap and choose the footprint before wrapping.
@@ -67,7 +68,7 @@ export const PLEATED_SILK = TEXTILE + DRAPE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float scale=clothScale();
     vec2 p=(fn-0.5)*gateSpan()/scale;
-    float t=lightPhase(),travel=lightTravel(1.137);
+    float t=lightPhase(),travel=lightThrow(1.137,1.49);
     float slide=breath(0.371,t,travel);
     float tilt=breath(2.17,t,travel);
     float lift=breath(4.09,t*2.0,travel*0.731);

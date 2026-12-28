@@ -36,6 +36,18 @@ export const HALO_BOX = STAND + glsl`
     float wing=bell((p.x-1.419+0.037*sway)*3.23);
     float wide=smoothstep(2.1,4.79,u_outputRes.x/u_outputRes.y);
     c+=body*0.117*wide*wing*bell((p.y-0.17*lift)*4.31);
+    // The whole light box is visible to rays transmitted through the
+    // cylinders. Place an opal strip behind the flags, in the same
+    // space as the lamps, so each flute captures a different part.
+    vec2 at=vec2(0.513,0.547)+vec2(0.331,-0.613)*(r-vec2(0.27*sway,0.09*lift));
+    vec2 margin=min(at,1.0-at);
+    float fade=smoothstep(0.01,0.123,min(margin.x,margin.y));
+    vec3 sheet=texture(u_material,at).rgb;
+    float gold=smoothstep(0.039,0.651,sheet.r);
+    vec3 warm=mix(light,vec3(1.0,0.613,0.287),0.683);
+    vec3 rim=mix(body,warm,gold);
+    c*=0.371+0.413*smoothstep(0.17,0.413,abs(flag));
+    c+=fade*(rim*(0.71*sheet.r+0.53*sheet.b)+sheet*0.271)*(0.137+2.419*side);
     return wfPackRadiance(c);
   }
 `;
@@ -48,11 +60,13 @@ export const LENTICULAR = OPTICAL_BENCH + glsl`
     float footprint=length(vec2(width,aa));
     return bell(x/footprint)*(width/footprint);
   }
-  vec4 cylinder(vec2 p,vec2 dir,float x,float radius,float u,float phase,float slide,float aa){
+  vec3 cylinder(vec2 p,vec2 dir,float x,float radius,float u,float phase,float slide,float aa){
     float curvature=0.377+0.579*u_p.x;
     float s=x*curvature;
+    float grade=0.5+0.5*cos(2.731*u+0.71*phase);
     float z=sqrt(max(0.01,1.0-s*s));
-    vec3 n=vec3(dir*s,z);
+    vec2 longEdge=vec2(-dir.y,dir.x);
+    vec3 n=normalize(vec3(dir*s+longEdge*(0.037*z-0.031),z));
     vec3 view=normalize(vec3(p*0.247,-1.0));
     vec3 rod=refract(view,n,0.651);
     vec3 outer=refract(rod,vec3(0,0,1),1.537);
@@ -67,9 +81,16 @@ export const LENTICULAR = OPTICAL_BENCH + glsl`
     vec3 secondary=fieldAt((p+0.47*rod.xy)*vec2(-0.831,0.791)+0.129*dir);
     float back=reflectionAt(-outer.z);
     float shade=reflectionAt(-dot(view,n));
-    vec3 rays=mix(transmitted,secondary,max(back,0.093+0.54*shade));
+    vec3 rays=mix(transmitted,secondary,max(back,0.039+0.371*shade));
+    rays*=0.717+0.281*grade;
     vec3 r=reflect(view,n);
     vec3 sheen=fieldAt(r.xy*0.937+0.27*p);
+    // Reflection from a high strip in front of the lens. A broader
+    // return follows the taper, perpendicular to the cylinder face.
+    vec2 image=0.5+vec2(0.271,-0.271)*(r.xy+0.23*p+vec2(0.11*slide,0.13*phase));
+    float mip=log2(max(1.0,aa*float(textureSize(u_material,0).y)*0.577));
+    vec3 fire=textureLod(u_material,image,mip).rgb;
+    vec3 amber=mix(gel(u_pal[3]),vec3(1.0,0.491,0.213),0.737);
     vec3 ink=gel(u_pal[1]),body=gel(u_pal[2]),white=gel(u_pal[3]);
     float falloff=bell((radius-0.91+0.19*slide)*3.19);
     float joint=x-0.573+0.137*sin(2.63*u+phase);
@@ -77,7 +98,11 @@ export const LENTICULAR = OPTICAL_BENCH + glsl`
     float join=min(1.0,length(vec2(0.083,aa)));
     float seam=1.0-(0.083/join)*smoothstep(1.0-join,1.0,abs(x));
     vec3 textureColor=mix(ink,body,0.573+0.417*x);
-    vec3 c=rays*(0.237+0.37*z)+textureColor*(0.013+0.023*falloff);
+    vec3 c=rays*(0.231+0.617*z)+textureColor*(0.011+0.031*falloff);
+    float flare=bell((0.713*slide-0.57*radius+0.731+0.391*u)/0.239);
+    float imageLight=0.113+0.391*grade+0.971*smoothstep(0.119,0.711,fire.r+fire.b);
+    c*=0.711+0.239*grade;
+    c+=(amber*fire.r+body*fire.b)*imageLight*(0.179+1.313*flare)*(0.47+0.837*shade);
     c+=sheen*(shade+0.093);
     float hot=glow*falloff;
     // A second, grazingly incident strip reflects close to the lip
@@ -92,9 +117,15 @@ export const LENTICULAR = OPTICAL_BENCH + glsl`
     c+=mix(body,white,0.731)*edge*(0.131*sheen+1.071*focus);
     c+=mix(body,white,0.79)*(0.147*focus+0.733*sheen)*hot;
     c+=cold*lineAt(joint+0.139,0.0597,aa)*falloff*(0.107*focus+0.479*sheen);
-    c*=1.0-0.57*lineAt(x-0.849,0.0813,aa);
+    float ledge=lineAt(x-0.91,0.023,aa);
+    float trace=lineAt(x+0.783,0.029,aa);
+    float band=lineAt(x-0.53-0.177*sin(0.71*phase+3.317*u),0.057,aa);
+    c+=amber*(0.11+0.419*falloff+1.971*flare)*ledge;
+    c+=mix(amber,body,0.271)*band*imageLight*(0.093+0.719*glow+0.231*flare);
+    c+=cold*trace*(0.119+1.17*focus+0.719*sheen);
+    c*=1.0-0.671*lineAt(x-0.837,0.079,aa);
     c=mix(0.012*ink,c,seam);
-    return vec4(c,(hot*0.543*focus+edge*focus)*seam);
+    return c;
   }
   vec3 renderLook(vec2 uv,vec2 fn){
     float ratio=u_resolution.x/u_resolution.y;
@@ -113,17 +144,24 @@ export const LENTICULAR = OPTICAL_BENCH + glsl`
     float slide=swingAt(0.39,t,travel);
     float phase=0.63*swingAt(1.741,t,travel);
     float aa=2.0*opticalPixel()/(scale*pitch*radial);
-    vec4 c=cylinder(p,dir,x,radial,angle,phase,slide,aa);
+    vec3 c=cylinder(p,dir,x,radial,angle,phase,slide,aa);
     if(aa>0.014){
       float a=fract(pos-0.173*aa)*2.0-1.0;
       float b=fract(pos+0.173*aa)*2.0-1.0;
       vec2 leftDir=a>x?turn(pitch)*dir:dir;
       vec2 rightDir=b<x?turn(-pitch)*dir:dir;
-      vec4 left=cylinder(p,leftDir,a,radial,angle,phase,slide,aa);
-      vec4 right=cylinder(p,rightDir,b,radial,angle,phase,slide,aa);
+      vec3 left=cylinder(p,leftDir,a,radial,angle,phase,slide,aa);
+      vec3 right=cylinder(p,rightDir,b,radial,angle,phase,slide,aa);
       c=mix(c,(left+right+c)/3.0,smoothstep(0.014,0.061,aa));
     }
     float key=0.123+1.271*u_p.y;
-    return printGlass(c.rgb*key,fn,c.a*0.717);
+    float y=abs(fn.y-0.5);
+    float outside=smoothstep(0.137,0.491,y);
+    float wings=smoothstep(0.19,0.519,abs(fn.x-0.5));
+    float lift=smoothstep(0.257,0.471,y);
+    vec3 photo=balanceGel(c*key,gel(u_pal[2]),fn)*(0.391+0.719*outside+0.379*wings);
+    float capacity=0.141+0.527*lift*lift+0.023*wings;
+    float metered=luma709(photo)/capacity;
+    return photo*inversesqrt(1.0+metered*metered)+0.091*u_pal[0];
   }
 `;

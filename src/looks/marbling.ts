@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+import { BEND } from './sway.js';
 import { glsl } from './shared.js';
 import { LANTERN_LIGHT } from './spectral-light.js';
 import { RADIANCE } from './radiance.js';
 
 // The pigment is transported in material coordinates. Offset vortices roll
 // the boundaries into one another without a time-dependent noise texture.
-export const MARBLE_FIELD = RADIANCE + glsl`
+export const MARBLE_FIELD = RADIANCE + BEND + glsl`
   vec2 eddy(vec2 p,vec2 center,float strength,float radius){
     vec2 q=p-center;
     return center+turn(strength*spot(q/radius))*q;
@@ -14,8 +15,12 @@ export const MARBLE_FIELD = RADIANCE + glsl`
     float t=TAU*drift();
     vec2 p=turn(0.49)*framePoint(fn)*u_p.z;
     vec2 m=orbit(t+u_seed.z),n=orbit(t+u_seed.y+1.97);
+    float motion=flexChange(u_wind);
+    m=windBend(m,orbit(u_seed.z),motion);
+    n=windBend(n,orbit(u_seed.y+1.97),motion);
     p+=0.045*m+0.025*reach()*orbit(t);
-    float spin=u_p.x*(3.6+0.43*cos(t+u_seed.x));
+    float roll=windBend(cos(t+u_seed.x),cos(u_seed.x),motion);
+    float spin=u_p.x*(3.6+0.43*roll);
     float curl=0.1*sin(u_seed.w);
     p=eddy(p,vec2(-0.43,0.21+curl)+0.133*m,spin,0.45);
     p=eddy(p,vec2(0.27,-0.18)+0.107*n,-spin*1.21,0.46);

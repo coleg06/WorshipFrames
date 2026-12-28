@@ -36,12 +36,12 @@ export const UNDERTOW_FIELD = CURRENT + MOVING_AIR + glsl`
     vec2 m=(p-vec2(x,0.219))*z;
     float tide=carry(1.917*m+u_seed.wy,vec2(-0.817,-1.17),0.193);
     vec2 a=eddy(m+vec2(0.069*tide,0.087*tide),vec2(0.021,-0.037),(0.621+0.369*tide)*arc,0.273);
-    vec2 b=eddy(a,vec2(0.179,0.093),-0.447*arc,0.151);
-    b=eddy(b,vec2(-0.141,0.119),0.457*arc,0.191);
+    vec2 b=eddy(a,vec2(0.179,0.093),-0.331*arc,0.161);
+    b=eddy(b,vec2(-0.141,0.119),0.379*arc,0.213);
     float shear=carry(b*4.129+u_seed.wz,vec2(-1.137,-1.491),0.731);
     float roll=carry(a*8.431+u_seed.xw+shear*0.617,vec2(-2.319,-2.451),0.213);
-    float froth=carry(b*19.71+u_seed.zw+roll*0.713,vec2(-4.731,-5.19),0.531);
-    float spray=carry(b*57.71+u_seed.xy+froth*0.971,vec2(-7.711,-6.17),0.891);
+    float froth=carry(b*19.71+u_seed.zw+roll*0.713,vec2(-4.019,-4.13),0.531);
+    float spray=carry(b*57.71+u_seed.xy+froth*0.971,vec2(-6.29,-5.73),0.891);
     float mass=dot(vec3(shear,roll,froth),vec3(0.217,0.119,0.061))+0.023*spray;
     // A breaker is a wide front with several rising and sinking
     // lobes. Sunlight falls off through the deep part of the roller.
@@ -54,7 +54,7 @@ export const UNDERTOW_FIELD = CURRENT + MOVING_AIR + glsl`
     contour+=0.037*spray+0.037*roll+0.053*froth;
     contour=mix(contour,curl,0.193);
     float drift=carry(m*vec2(12.93,17.71)+u_seed.wy+0.63*tide,vec2(-3.87,-3.731),0.991);
-    float d=clamp(0.619+6.719*contour,0.0,1.0)*(0.719+0.417*roll+0.321*froth+0.191*spray);
+    float d=clamp(0.643+4.671*contour,0.0,1.0)*(0.749+0.411*roll+0.287*froth+0.157*spray);
     float cloud=smoothstep(-0.177,0.107,contour)*max(0.0,d);
     float head=0.411*bell((m.x-0.169)*2.417)+0.061*roll;
     float shell=curl+0.137*drift+0.231*froth+0.051*spray;
@@ -70,7 +70,7 @@ export const UNDERTOW_FIELD = CURRENT + MOVING_AIR + glsl`
     float veil=0.5+0.237*broad+0.143*rays;
     float bubbles=max(0.0,cloud);
     float density=bubbles*inversesqrt(1.0+bubbles*bubbles);
-    float detail=0.217*froth+0.337*spray+0.239*drift+0.153*roll;
+    float detail=0.209*froth+0.29*spray+0.239*drift+0.153*roll;
     return vec3(density,0.5+0.5*tanh(2.413*detail),clamp(veil,0.0,1.0));
   }
 `;
@@ -145,6 +145,23 @@ export const UNDERTOW = CURRENT + glsl`
     vec2 light=bubbleCell(point,cell+vec2(id,u_seed.w),aa);
     return light.x*light.y*fade*(1.0-smoothstep(0.107,0.351,aa));
   }
+  // The whitecap is on the surface, seen through the same waves as
+  // the sun. Mip filtering opens out along the receding water plane.
+  vec2 whitecap(vec2 water,vec2 slope,float height,float footprint) {
+    float span=u_loopSec*u_speed/(21.0*max(1.0,u_wind));
+    float lift=span*inversesqrt(1.0+span*span);
+    // The orbit is identically zero at the cover frame. Subtracting
+    // two sines after adding the bias can retain a compiler residual.
+    vec2 swell=lift*turn(-0.63)*orbit(TAU*drift());
+    vec2 sea=water+0.117*swell+0.029*slope;
+    vec2 q=(sea/height-vec2(0.091,1.183))*vec2(-0.277,0.496)+0.5;
+    vec2 rim=smoothstep(vec2(0.127,0.043),vec2(0.497),abs(q-0.5));
+    float band=(1.0-rim.x)*(1.0-rim.y);
+    float lod=log2(length(vec2(1.51,521.0*footprint/height)));
+    float foam=luma709(textureLod(u_material,q,lod).rgb);
+    float cloud=luma709(textureLod(u_material,q,lod+3.21).rgb);
+    return band*vec2(foam,cloud);
+  }
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=waterView(fn);
     float px=opticalPixel()/focal();
@@ -170,7 +187,7 @@ export const UNDERTOW = CURRENT + glsl`
     float scattering=length(lamp()-p);
     float gleam=max(0.0,1.0-dot(sky,sun));
     float sunbeam=exp(-4.1*scattering*height);
-    float beams=exp2(4.719*(mist.b-0.5));
+    float beams=exp2(5.217*(mist.b-0.5));
     vec3 sapphire=gel(u_pal[1]),teal=gel(u_pal[2]),white=gel(u_pal[3]);
     vec3 base=u_pal[0]+sapphire*(0.003+0.017*fn.y);
     vec3 open=mix(teal,vec3(0.001,0.823,0.883),0.721);
@@ -178,7 +195,7 @@ export const UNDERTOW = CURRENT + glsl`
     vec3 deep=exp(-path*vec3(1.397,0.537,0.311));
     vec3 c=base+blue*exp(-0.717*scattering)*0.091;
     c+=open*(0.189*sunbeam+0.081*exp(-1.87*scattering))*beams;
-    float glare=0.871*bell(6.13*scattering);
+    float glare=1.183*bell(6.497*scattering);
     vec3 bloom=mix(open,white,0.391);
     c+=bloom*glare*(0.437+0.371*beams);
     float reflected=0.79-0.73*smoothstep(-0.83,0.16,reflect(ray,n).y);
@@ -192,7 +209,13 @@ export const UNDERTOW = CURRENT + glsl`
     float dome=0.47+0.53*sky.y;
     surface+=open*(0.043+0.213*dome*dome+0.419*sunbeam);
     vec3 inner=mix(blue,open,0.691*sunbeam)*(0.179*reflected+0.129*beams);
+    vec2 cap=whitecap(water,slope,height,px*path*path/height);
+    float wet=(0.217*cap.y+0.911*cap.x)*smoothstep(0.41,0.921,ray.y);
+    // Scattering in the entrained air intercepts the direct beam.
+    surface*=exp(-1.579*wet);
+    vec3 silver=mix(open,white,0.33+0.49*window);
     c+=deep*mix(inner,surface,window*transmitted);
+    c+=silver*deep*wet*(0.093+1.137*window+2.13*sunbeam)*(0.713+0.411*beams);
     // A short optical path sees individual bubbles along the lip.
     // Backlight at the sunward edge softens to blue deeper in the curl.
     vec2 dp=vec2(0.009,-0.013)*focal()/vec2(angleOfView(),1.0);
@@ -206,7 +229,7 @@ export const UNDERTOW = CURRENT + glsl`
     froth=mix(mix(froth,blue,0.263*occlusion),white,0.119*gather);
     float air=mist.x*(0.657+0.891*mist.g);
     float foam=air*exp(-0.583*scattering-0.211*height);
-    float inScatter=exp2((mist.y-0.5)*2.731-2.49*occlusion+1.317*rim);
+    float inScatter=exp2((mist.y-0.5)*2.973-2.53*occlusion+1.371*rim+0.71*(cap.x-cap.y));
     c=mix(c,froth*inScatter,1.0-exp(-1.373*foam));
     float spray=bubbles(p,19.71,13.1,px)+0.831*bubbles(p,61.31,9.37,px);
     // Fine inclusions are swept down in the roller while free

@@ -31,7 +31,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 117,
-    version: 4,
+    version: 5,
     nativeWinding: 1,
     slug: 'misty-mountain-ridges',
     name: 'Misty Mountain Ridges',
@@ -51,7 +51,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 118,
-    version: 4,
+    version: 5,
     nativeWinding: 1,
     slug: 'mountain-lake-reflection',
     name: 'Mountain Lake Reflection',
@@ -71,7 +71,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 119,
-    version: 4,
+    version: 5,
     nativeWinding: 1,
     slug: 'aurora-over-peaks',
     name: 'Aurora Over Peaks',
@@ -90,7 +90,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 120,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'dawn-canyon-horizon',
     name: 'Dawn Canyon Horizon',
@@ -110,7 +110,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 186,
-    version: 4,
+    version: 5,
     nativeWinding: 1,
     slug: 'alpine-lake-mirror',
     name: 'Alpine Lake Mirror',
@@ -130,7 +130,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 187,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'moonlit-canyon-mist',
     name: 'Moonlit Canyon Mist',
@@ -150,7 +150,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     nativeWinding: 1,
-    version: 4,
+    version: 5,
     id: 188,
     slug: 'ocean-bioluminescence',
     name: 'Ocean Bioluminescence',
@@ -169,7 +169,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     nativeWinding: 1,
-    version: 4,
+    version: 5,
     id: 189,
     slug: 'waterfall-silk-veil',
     name: 'Waterfall Silk Veil',
@@ -189,7 +189,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 190,
-    version: 4,
+    version: 5,
     nativeWinding: 1,
     slug: 'northern-pines-aurora',
     name: 'Northern Pines Aurora',
@@ -208,7 +208,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 237,
-    version: 3,
+    version: 4,
     nativeWinding: 1,
     slug: 'glacier-fjord-glow',
     name: 'Glacier Fjord Glow',

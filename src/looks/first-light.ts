@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
-const SKYLIGHT = LOCATION + glsl`
+const SKYLIGHT = WIND_LOCATION + glsl`
   const vec2 opening=vec2(0.814,0.315);
   float elevation(){ return 0.218+0.855*u_p.x; }
   float lens(float aspect){
@@ -26,13 +26,13 @@ export const GLORIA_CLOUDS = SKYLIGHT + glsl`
     vec2 p=metres(q-opening);
     float phase=TAU*cycle();
     vec2 flow=turn(-0.318)*p*vec2(2.46,3.74);
-    float air=airAt(flow+u_seed.wy,1.61);
-    float rift=airAt(flow*1.731+vec2(-0.72,0.361)*air,2.61);
-    float eddy=airAt(flow*3.16+vec2(0.419*rift,-0.47*air),3.57);
+    float air=windAt(flow+u_seed.wy,1.61);
+    float rift=windAt(flow*1.731+vec2(-0.72,0.361)*air,2.61);
+    float eddy=windAt(flow*3.16+vec2(0.419*rift,-0.47*air),3.57);
     float depth=0.61*air+0.38*rift+0.21*eddy;
     // Fine front-lit tufts are smaller and move faster than the
     // body of vapour. They modulate the gaps as they pass the light.
-    float rough=airAt(p*vec2(26.74,39.19)+vec2(eddy,depth),5.81);
+    float rough=windAt(p*vec2(26.74,39.19)+vec2(eddy,depth),5.81);
     float thick=0.731+1.26*depth+0.23*rough;
     float cloud=1.0-exp(-max(0.0,thick)*u_p.z*6.43);
     float distance=length(p);
@@ -75,7 +75,7 @@ export const GLORIA = SKYLIGHT + glsl`
     float d=length(p);
     vec3 cell=texture(u_lightField,fn).rgb;
     float air=cell.g-0.5;
-    float drift=airAt(p*vec2(3.46,11.27)+0.61*air,2.316);
+    float drift=windAt(p*vec2(3.46,11.27)+0.61*air,2.316);
     float rift=smoothstep(0.041,0.397,plate.r-plate.b*0.643);
     vec3 cool=mix(vec3(0.183,0.287,0.433),gel(u_pal[1]),0.139);
     vec3 warm=mix(vec3(1.0,0.651,0.314),gel(u_pal[2]),0.164);
@@ -94,7 +94,7 @@ export const GLORIA = SKYLIGHT + glsl`
     // Scatter light along the shaft through blue rain and thin cloud.
     // The path fades out at the break and again near the camera.
     float lengthFactor=smoothstep(0.052,0.231,d)*exp(-2.44*d);
-    float cloud=airAt(1.74*vec2(drift,air)+p*vec2(6.43,12.71),2.41);
+    float cloud=windAt(1.74*vec2(drift,air)+p*vec2(6.43,12.71),2.41);
     float shaft=exp2(1.613*cloud+0.511*drift-1.46*cell.r);
     lengthFactor*=shaft*(0.317+0.793*mask);
     float haze=(0.429+0.58*mask+0.141*drift)*lengthFactor;

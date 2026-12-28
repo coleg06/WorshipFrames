@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LOCATION } from './location.js';
-import { FINE_DUST } from './still-life.js';
+import { GUSTS } from './location.js';
+import { FIELD_DUST } from './still-life.js';
 import { glsl } from './shared.js';
 
 // A low lens looking back into the sun. Project stalks at several focus
 // distances. Only the near ears resolve individual grains and awns.
-const HEADS = LOCATION + glsl`
+const HEADS = GUSTS + glsl`
   // Two 16-bit variates are enough for an individual seed or far stalk.
   vec2 grainHash(float row,float seed){
     uint h=wfHash(floatBitsToUint(seed)^uint(int(row))*1597334677u);
@@ -152,6 +152,9 @@ const ROWS = glsl`
       float xpos=rootX+(noise.x-0.47)*(focus?0.029:0.125)*narrow;
       float wave=2.76*xpos-t+u_seed.y-0.76*z;
       float sway=wind*(0.153*sin(wave)+0.071*sin(wave*2.0-0.62)+0.039*cos(t*3.0+6.28*pick.y));
+      float start=2.76*xpos+u_seed.y-0.76*z;
+      float rest=wind*(0.153*sin(start)+0.071*sin(start*2.0-0.62)+0.039*cos(6.28*pick.y));
+      sway+=gustChange()*(sway-rest);
       float slant=plant.w*(0.92+0.19*pick.x);
       float bend=(0.82*slant+0.37*sway+0.083*(noise.y-0.53))*narrow;
       float stem=0.091+plant.z+heightShift*(focus?0.67:1.0)+(noise.y-0.5)*(focus?0.03:0.104);
@@ -160,6 +163,7 @@ const ROWS = glsl`
       vec3 neck=arc(root,stem*z,0.054*slant,bend,towards,1.0);
       float signLean=sign(slant);
       float nod=wind*(0.10*sin(wave+0.63)+0.042*sin(wave*3.0-4.71*noise.x));
+      nod+=gustChange()*(nod-wind*(0.10*sin(start+0.63)+0.042*sin(start*3.0-4.71*noise.x)));
       float neckAngle=bend+0.51*slant+nod;
       float load=signLean*(i==9?0.89:0.394+0.76*pick.y)+sway*0.34;
       float len=(0.257+0.042*pick.x)*(0.65+0.67*u_p.z)*(0.47+0.53*narrow);
@@ -253,6 +257,8 @@ export const FIELD_WIND = HEADS + ROWS + glsl`
         float height=0.397+0.089*k+(v.x-0.49)*(0.392+0.121*k);
         float wave=2.76*(p.x-x)-t+u_seed.y-0.68*z;
         float shift=wind*(0.087*sin(wave)+0.032*sin(2.0*wave+2.31*v.y));
+        float start=2.76*(p.x-x)+u_seed.y-0.68*z;
+        shift+=gustChange()*(shift-wind*(0.087*sin(start)+0.032*sin(2.0*start+2.31*v.y)));
         float angle=(h.y-0.477)*2.44+shift*2.67;
         float thin=0.0247*(0.69+0.97*v.y);
         vec2 local=turn(-angle)*vec2(x*z-shift,p.y*z-height);
@@ -278,7 +284,7 @@ export const FIELD_WIND = HEADS + ROWS + glsl`
   }
 `;
 
-export const HARVEST = HEADS + GRAIN + FINE_DUST + '\n#define FOCUS\n' + ROWS + glsl`
+export const HARVEST = HEADS + GRAIN + FIELD_DUST + '\n#define FOCUS\n' + ROWS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     float t=TAU*cycle();
     float px=opticalPixel();
@@ -298,11 +304,12 @@ export const HARVEST = HEADS + GRAIN + FINE_DUST + '\n#define FOCUS\n' + ROWS + 
     // The distant crop is behind the focal plane. The wave of light
     // among the ears travels with the wind that bends the near stalks.
     float row=sin(p.x*2.76-t+u_seed.y+0.33*film.y);
-    float air=airAt(metres(film)*vec2(1.741,12.56),1.31);
-    float cloud=airAt(metres(film)*vec2(3.1,27.4)+air*0.29+u_seed.wx,2.37);
+    row=windBend(row,sin(p.x*2.76+u_seed.y+0.33*film.y),gustChange());
+    float air=windAt(metres(film)*vec2(1.741,12.56),1.31);
+    float cloud=windAt(metres(film)*vec2(3.1,27.4)+air*0.29+u_seed.wx,2.37);
     float transmission=exp2(0.74*air+cloud*0.31);
     float field=smoothstep(0.448,0.562,film.y);
-    float furrow=brush(p*vec2(8.2,3.7)+u_seed.xz+0.39*orbit(t));
+    float furrow=brush(p*vec2(8.2,3.7)+u_seed.xz+0.39*gustOrbit(t,0.0));
     float clear=0.79+0.307*row*wind+0.33*furrow;
     float veil=glow*exp(-3.17*r);
     float disk=smoothstep(0.104,0.346,plate.g);

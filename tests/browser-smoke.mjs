@@ -79,7 +79,7 @@ try {
   assert.equal(findings.presetCount, 140);
   assert.equal(findings.presetChecks, 420);
   assert.equal(findings.framingChecks, 12);
-  assert.equal(findings.gradientContrast.length, 136);
+  assert.equal(findings.gradientContrast.length, 264);
   for (const sample of findings.gradientContrast) {
     assert.ok(sample.contrastRatio >= 4.5, 'Portrait gradient contrast ' + JSON.stringify(sample));
   }
@@ -92,8 +92,9 @@ try {
   assert.equal(findings.seededPngIdentical, true);
   assert.equal(findings.overlayChecks, 60);
   assert.equal(findings.hazeChecks, 6);
-  assert.equal(findings.recolorChecks, 312);
+  assert.equal(findings.recolorChecks, findings.lookCount);
   assert.equal(findings.monochromeFinishes, findings.finishCount);
+  assert.equal(findings.fineSpeedChecks, findings.lookCount);
   assert.equal(findings.speedClosureChecks, 1440);
   assert.deepEqual(findings.speedClosureFailures, []);
   assert.deepEqual(findings.wakeEvents, ['acquire:1', 'release:1', 'acquire:2', 'release:2']);
@@ -281,7 +282,7 @@ function opticsChecks() {
 }
 
 async function browserChecks(native1080) {
-  const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, lookFinishChecks: 0, shaderFailures: [], freezeFailures: [], anchorFailures: [], speedClosureChecks: 0, speedClosureFailures: [], exports: {} };
+  const findings = { lookCount: WF.LOOKS.length, finishCount: WF.FINISHES.length, lookFinishChecks: 0, shaderFailures: [], freezeFailures: [], anchorFailures: [], fineSpeedChecks: 0, speedClosureChecks: 0, speedClosureFailures: [], exports: {} };
   findings.curatedLookCount = WF.CURATED_LOOKS.length;
   findings.paletteCount = WF.PALETTES.length;
   findings.presetCount = WF.CURATED_PRESETS.length;
@@ -362,6 +363,22 @@ async function browserChecks(native1080) {
     [94, [79]], [216, [79, 420]], [232, [109]], [236, [109, 420]], [243, [109]],
     [245, [287]], [252, [167]], [264, [317]], [274, [79]], [283, [317]],
     [286, [420]],
+    // Catch the narrow crops of the final 26 at the peak of a light cue
+    // or where a moving element crosses the lines of text.
+    [64, [109]], [90, [317]], [158, [79]], [161, [167]], [163, [287]],
+    [165, [317]], [166, [109]], [167, [420]], [169, [79]], [203, [287]],
+    [205, [317]], [227, [109]], [228, [79]], [229, [317]], [230, [420]],
+    [233, [167]], [247, [317]], [249, [287]], [250, [79]], [259, [317]],
+    [260, [109, 287]], [262, [317]], [281, [109]], [285, [0, 575]], [287, [187, 420]],
+    [288, [79, 287]],
+    // A central portrait crop can bring a lamp, bevel or glint behind
+    // the lyrics. Include the cover and both swings of the house rig.
+    [5, [187, 426]], [6, [79]], [7, [426]], [11, [187]], [21, [79]],
+    [26, [187]], [34, [109]], [53, [117]], [55, [426]], [59, [187]],
+    [62, [317]], [68, [117]], [122, [79]], [123, [187]], [125, [79]],
+    [127, [109]], [129, [187]], [130, [426]], [131, [187]], [133, [317]],
+    [137, [420]], [160, [426]], [171, [79]], [175, [187]], [207, [79]],
+    [218, [426]], [313, [79, 187]], [315, [317]], [317, [109]], [377, [0, 187, 426]],
   ]) {
     const look = WF.getLookById(id);
     for (const design of [WF.createDefaultDesign(look), { ...WF.createDefaultDesign(look), paletteId: 12 }]) {
@@ -454,10 +471,13 @@ async function browserChecks(native1080) {
 
   // Both sides of normal speed must move, even when winding is
   // unchanged. Speed must never alter the chosen opening frame.
-  for (const id of [201, 202, 217, 218, 220, 330]) {
+  for (const id of [6, 7, 21, 34, 62, 201, 202, 217, 218, 220, 313, 330]) {
     const design = WF.createDefaultDesign(WF.getLookById(id));
     let anchor, previous;
-    for (const speed of [127, 128, 129]) {
+    // The light table and water used to stop responding to small
+    // changes on the same winding near the top of the speed range.
+    const speeds = [6, 7, 21, 34, 62, 313].includes(id) ? [127, 128, 129, 243, 244, 254, 255] : [127, 128, 129];
+    for (const speed of speeds) {
       renderer.setScene({ design: { ...design, speed }, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
       renderer.render(0);
       const start = read();
@@ -578,14 +598,7 @@ async function browserChecks(native1080) {
   // An achromatic custom palette must remove the authored colors. Check
   // pixels after grading, not only the saved palette or editor swatches.
   findings.recolorChecks = 0;
-  const materials = WF.LOOKS.filter(l => l.material);
-  for (const id of new Set([
-    11,101,102,103,104,105,106,107,108,156,157,159,160,162,164,168,170,
-    121,122,123,124,125,127,128,129,130,131,132,133,137,140,171,175,
-    193,220,257,263,265,301,302,303,304,305,306,307,308,309,310,311,312,321,325,326,333,
-    ...WF.MOTION_STUDIES.map(l => l.id), ...materials.map(l => l.id),
-  ])) {
-    const look = WF.getLookById(id);
+  for (const look of WF.LOOKS) {
     const design = WF.createDefaultDesign(look);
     const draw = d => {
       renderer.setScene({ design: d, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
@@ -824,7 +837,10 @@ async function browserChecks(native1080) {
   // Both speeds snap to one winding on a two-second loop. These Looks
   // also model continuous travel. Editing speed must leave the paused
   // first frame alone, while producing different motion after it.
-  for (const id of [12, 33, 50, 74, 76, 82, 83, 110, 152, 153, 154, 155, 199, 211, 215, 221, 223, 292]) {
+  for (const id of [
+    12, 29, 33, 50, 71, 72, 74, 76, 82, 83, 91, 110, 118, 152, 153, 154, 155, 190,
+    199, 211, 213, 215, 221, 222, 223, 225, 238, 273, 292, 322, 327, 332, 333, 335,
+  ]) {
     const look = WF.getLookById(id);
     const design = WF.createDefaultDesign(look);
     const short = { design, loopSeconds: 2, fps, outputWidth: 1920, outputHeight: 1080 };
@@ -845,6 +861,17 @@ async function browserChecks(native1080) {
     try {
       renderer.setScene(scene); renderer.render(0); const anchor = read();
       d.speed = 255; renderer.setScene(scene); renderer.render(0); if (!same(anchor, read())) findings.anchorFailures.push(look.slug);
+      // Hold the grain pattern and frame time fixed. Both speeds may
+      // share an integer winding. The shader must still move the image.
+      d.speed = 128; renderer.setScene(scene); renderer.render(167);
+      const normal = read();
+      d.speed = 129; renderer.setScene(scene); renderer.render(167);
+      if (same(normal, read())) {
+        renderer.render(385); const second = read();
+        d.speed = 128; renderer.setScene(scene); renderer.render(385);
+        if (same(second, read())) throw new Error('No fine speed response: ' + look.slug);
+      }
+      findings.fineSpeedChecks++;
       for (const speed of [0, 64, 128, 255]) {
         d.speed = speed;
         renderer.setScene(scene);
@@ -980,6 +1007,7 @@ async function browserChecks(native1080) {
   gl.readPixels(16, 9, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, lamp);
   glass.grade.lyricRoom = 198;
   reportSmoke('Fallback material playback');
+  const materials = WF.LOOKS.filter(l => l.material);
   for (const [index, look] of materials.entries()) {
     if (index && index % 25 === 0) reportSmoke('Fallback checks ' + index);
     fallback.setScene({ ...smallScene, design: WF.createDefaultDesign(look) });
@@ -1145,7 +1173,11 @@ async function acceleratedChecks(workerUrl) {
   }
 
   const fps = WF.RATIONAL_FPS_MAP['29.97'];
-  const scene = { design: WF.createDefaultDesign(WF.LOOKS[130]), loopSeconds: 0.1, fps, outputWidth: 320, outputHeight: 180 };
+  // The host uses public.ts without a material registry. Keep a procedural
+  // control for its canvas fallback as individual Looks acquire textures.
+  const procedural = WF.LOOKS.find(look => !look.material);
+  if (!procedural) throw new Error('Accelerated fallback needs a procedural test scene');
+  const scene = { design: WF.createDefaultDesign(procedural), loopSeconds: 0.1, fps, outputWidth: 320, outputHeight: 180 };
   const output = { width: 320, height: 180, fps, loopSeconds: 0.1, bitrate: 2_000_000, format: 'mp4' };
   let workerCompleted = false;
   const workerEvents = [];

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { FILM_PIXEL } from './film-gate.js';
 import { RADIANCE } from './radiance.js';
+import { BEND } from './sway.js';
 import { glsl } from './shared.js';
 
 // The lens faces a vertical film gate. Keep pixels square on every output.
@@ -40,5 +41,66 @@ export const LOCATION = RADIANCE + glsl`
     vec2 w=normalize(vec2(fade,1.0-fade));
     p+=u_seed.xy;
     return dot(w,vec2(hazePatch(p-ages.x*travel+vec2(37,19)),hazePatch(p-ages.y*travel)));
+  }
+`;
+
+// Each turn exchanges one pair of air masses. The loop needs a whole
+// number of exchanges, but their distance can follow the speed exactly.
+// A weak crosswind lasts the full take on long exposures so that gusts
+// on successive turns are related without retracing the same ground.
+export const WIND_LOCATION = LOCATION + glsl`
+  float windTravel() {
+    float turns=max(1.0,max(u_wind,u_osc));
+    return (u_loopSec*u_speed)/(20.0*turns);
+  }
+  // At slow speeds a short gust cannot carry a whole cloud through the
+  // frame. Keep part of the original patch circulating on a shallow orbit.
+  // The remainder flows in one direction, exchanging at zero weight and
+  // zero slope. Its displacement vanishes at the midpoint reset even when
+  // the original patch is still visible. Unit weights keep the contrast.
+  vec4 windPath(float phase) {
+    vec2 age=fract(vec2(phase,phase+0.5))-0.5;
+    float exchange=smoothstep(0.037,0.713,windTravel());
+    float weight=(0.5-0.5*cos(TAU*phase))*exchange;
+    float held=(1.0-exchange)/max(0.000001,1.0-weight);
+    vec2 slow=orbit(TAU*phase)*vec2(1.0,0.57)/TAU;
+    vec2 displacement=mix(vec2(age.y,0.0),slow,held);
+    return vec4(age.x,displacement,weight);
+  }
+  vec2 windWeights(vec4 path){
+    return normalize(vec2(path.w,1.0-path.w));
+  }
+  vec2 downwind(vec2 travel,vec4 path){
+    return travel*path.y+vec2(-travel.y,travel.x)*path.z;
+  }
+  float windStream(vec2 p,vec2 speed,float phase){
+    vec4 path=windPath(phase);
+    vec2 flow=speed*windTravel();
+    return dot(windWeights(path),vec2(billow(p-flow*path.x+vec2(37,19)),
+                                      billow(p-downwind(flow,path))));
+  }
+  float windAt(vec2 p,float speed) {
+    float run=speed*windTravel();
+    float air=step(2.0,max(u_wind,u_osc));
+    vec2 eddy=vec2(0.033,0.057)*orbit(u_theta);
+    vec4 path=windPath(cycle());
+    vec2 flow=run*vec2(1.0,0.084);
+    p-=air*run*eddy;
+    p+=u_seed.xy;
+    return dot(windWeights(path),vec2(hazePatch(p-flow*path.x+vec2(37,19)),
+                                      hazePatch(p-downwind(flow,path))));
+  }
+`;
+
+// Measure the wind-driven part of a pose from its opening position.
+// The frame does not jump as the operator adjusts speed while paused.
+// Keep some play above one turn without overbending stems and folds.
+export const GUSTS = WIND_LOCATION + BEND + glsl`
+  float gustChange() {
+    return flexChange(max(u_wind,u_osc));
+  }
+  vec2 gustOrbit(float time,float start) {
+    vec2 pose=orbit(time+start);
+    return windBend(pose,orbit(start),gustChange());
   }
 `;

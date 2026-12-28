@@ -12,7 +12,7 @@ export const CURRENT_LOOKS: readonly LookManifest[] = [
     slug: 'silk',
     name: 'Silk',
     family: 'current',
-    version: 2,
+    version: 3,
     composition: 'field',
     channels: ['E', 'W'],
     nativeRate: 0.13,
@@ -33,7 +33,7 @@ export const CURRENT_LOOKS: readonly LookManifest[] = [
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['fabric', 'warm', 'sheen', 'quiet', 'satin', 'drape'],
   }, 'charmeuse', 'textile'),
-  {
+  stillLife({
     id: 5,
     slug: 'undertow',
     name: 'Undertow',
@@ -57,5 +57,5 @@ export const CURRENT_LOOKS: readonly LookManifest[] = [
     fragmentSource: UNDERTOW, lightSource: UNDERTOW_FIELD,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['water', 'baptism', 'deep', 'cool', 'ocean', 'underwater', 'shafts'],
-  },
+  }, 'pelagic', 'water'),
 ];

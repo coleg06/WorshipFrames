@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 import { FINE_DUST } from './still-life.js';
 
-const CANOPY = LOCATION + glsl`
+const CANOPY = WIND_LOCATION + glsl`
   float framing(float aspect) {
     return (1.113+0.161*(1.51-u_p.y))*coverage(aspect);
   }
@@ -49,8 +49,8 @@ export const CEDARS = CANOPY + glsl`
       shaft+=gap*(0.32+0.68*opacity);
     }
     vec2 flow=metres(p+travel(t)*2.61)*vec2(1.42,3.91);
-    float air=airAt(flow,1.17);
-    float fine=airAt(flow*3.07+1.09*air+u_seed.zy,2.31);
+    float air=windAt(flow,1.17);
+    float fine=windAt(flow*3.07+1.09*air+u_seed.zy,2.31);
     // Sunlight through the moving crown. The near pine needles cast
     // thinner shadows than the pattern seen in the far fog.
     float bearing=atan(ray.x,max(0.0001,ray.y+0.001));

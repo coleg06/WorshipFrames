@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 import { LOOM_PROFILE, TEXTILE } from './textile.js';
 
@@ -11,7 +12,7 @@ const TABS = glsl`
   }
   float widthOfFold(){ return 0.573*u_p.x/(0.823+0.357*u_complexity); }
   float hanging(float x,float y,float t) {
-    float travel=lightTravel(1.17);
+    float travel=lightThrow(1.17,1.49);
     float side=sin(2.37*x+u_seed.y);
     float billow=breath(3.113*x+1.73*y+u_seed.z,t,travel);
     float lag=breath(0.31-3.71*x+2.17*y,2.0*t,travel*0.73);
@@ -21,7 +22,7 @@ const TABS = glsl`
   }
 `;
 
-export const GATHERS = LOOM_PROFILE + TABS + glsl`
+export const GATHERS = LOOM_PROFILE + LIGHT_THROW + TABS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 p=(fn-0.5)*warpSpan(clothScale())/clothScale();
     float t=lightPhase();
@@ -41,7 +42,7 @@ export const GATHERS = LOOM_PROFILE + TABS + glsl`
   }
 `;
 
-export const THEATRE = TEXTILE + TABS + glsl`
+export const THEATRE = TEXTILE + LIGHT_THROW + TABS + glsl`
   const vec2 sheet=vec2(1672,1901);
   float crushed(vec2 st,float px) {
     float w=941.0*px;
@@ -59,7 +60,7 @@ export const THEATRE = TEXTILE + TABS + glsl`
     float scale=clothScale();
     vec2 p=backcloth(fn);
     float t=lightPhase();
-    float travel=lightTravel(1.217);
+    float travel=lightThrow(1.217,1.49);
     float pan=breath(0.217,t,travel);
     float tilt=breath(2.137,t,travel);
     float flutter=breath(4.79,t*2.0,travel*0.73);

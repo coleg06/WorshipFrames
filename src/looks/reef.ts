@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
 // One evolving water surface controls the direction of the refracted
 // light, the visible facet highlights and the caustics on the reef.
-const BLUE = LOCATION + glsl`
+const BLUE = WIND_LOCATION + glsl`
   float refractivePower(){return cave?u_p.y:0.214+0.396*u_p.y;}
   float currentScale(){return cave?u_p.x:1.387;}
   vec2 source(){return cave?vec2(1394,77)/vec2(1672,941):vec2(0.119,-0.243);}
@@ -90,7 +90,7 @@ const BELOW = glsl`
     }
     float attenuation=exp2((-2.71+0.379*plume)*depth);
     float viewing=cave?bell((bearing+0.381)*1.079):bell((bearing-0.53)*1.63);
-    float volume=airAt(offset*vec2(4.117,1.13)+vec2(1.37,0.161)*plume,1.77);
+    float volume=windAt(offset*vec2(4.117,1.13)+vec2(1.37,0.161)*plume,1.77);
     return 0.197*scattered*attenuation*viewing*exp2(0.416*plume+0.319*volume);
   }
   float marineSnow(vec2 p,float layer,float t,float aa) {
@@ -120,7 +120,7 @@ const BELOW = glsl`
     vec3 blue=mix(vec3(0.047,0.389,0.831),gel(u_pal[1]),0.163);
     vec3 aqua=mix(vec3(0.241,0.756,1.0),gel(u_pal[2]),0.179);
     vec3 silver=vec3(0.861,0.971,1.0);
-    float plume=airAt(p*vec2(2.17,1.95),cave?1.973:4.357*u_p.y);
+    float plume=windAt(p*vec2(2.17,1.95),cave?1.973:4.357*u_p.y);
     float rays=medium(offset,plume);
     float snow=marineSnow(p,0.0,t,aa)+0.716*marineSnow(p,1.0,t,aa)+0.331*marineSnow(p,2.0,t,aa);
     vec3 c=skylight(film,0.257);

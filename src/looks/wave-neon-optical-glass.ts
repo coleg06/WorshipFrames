@@ -13,7 +13,7 @@ import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 
 export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     id: 313,
     slug: 'chromatic-caustic-pool',
     name: 'Chromatic Caustic Pool',
@@ -39,7 +39,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['current', 'water', 'caustics', 'prism'],
     tier: 'supporter',
-  },
+  }, 'shoal', 'water'),
   stillLife({
     id: 314,
     slug: 'reeded-cathedral-glass',
@@ -67,7 +67,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     tags: ['pane', 'stained-glass', 'glass', 'modern', 'ruby'],
     tier: 'supporter',
   }, 'rondel', 'glass'),
-  {
+  stillLife({
     id: 315,
     slug: 'dichroic-light-planes',
     name: 'Dichroic Light Planes',
@@ -93,7 +93,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['pane', 'prism', 'modern', 'bold'],
     tier: 'supporter',
-  },
+  }, 'dichroism', 'glass'),
   stillLife({
     id: 316,
     slug: 'anamorphic-prism-bloom',
@@ -121,7 +121,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     tags: ['haze', 'stage', 'cinematic', 'gradient'],
     tier: 'supporter',
   }, 'cylinder', 'optical'),
-  {
+  stillLife({
     id: 317,
     slug: 'frosted-acrylic-lightbox',
     name: 'Frosted Acrylic Lightbox',
@@ -147,7 +147,7 @@ export const WAVE_NEON_OPTICAL_GLASS: readonly LookManifest[] = Object.freeze([
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['pane', 'stage', 'modern', 'gradient'],
     tier: 'supporter',
-  },
+  }, 'flint', 'glass'),
   stillLife({
     id: 318,
     slug: 'nave-sunbeam-caustics',

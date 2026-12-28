@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LOCATION } from './location.js';
+import { GUSTS } from './location.js';
 import { glsl } from './shared.js';
 
 // A palm outside a courtyard. Track separately the angular coverage of
 // the sun, the warm light coming through thinner leaves and the light
 // reaching the wall between more distant trees.
-export const PALM_SUN = LOCATION + glsl`
+export const PALM_SUN = GUSTS + glsl`
   float cover(float d,float w,float penumbra) {
     float edge=sqrt(w*w+penumbra*penumbra);
     return (w/edge)*(1.0-smoothstep(0.273*edge,1.69*edge,abs(d)));
@@ -13,7 +13,10 @@ export const PALM_SUN = LOCATION + glsl`
   vec3 palm(vec2 p,vec2 foot,vec2 tip,float bend,float seed,float blur,float t) {
     vec2 axis=tip-foot;
     float span=length(axis);
+    float rest=0.071*u_seed.z;
     float wind=u_p.x*(sin(t+seed)+0.279*cos(2.0*t+seed)+0.079*sin(3.0*t+2.71*seed));
+    float still=u_p.x*(sin(rest+seed)+0.279*cos(2.0*rest+seed)+0.079*sin(3.0*rest+2.71*seed));
+    wind+=gustChange()*(wind-still);
     vec2 along=turn(0.067*wind)*(axis/span);
     vec2 across=vec2(-along.y,along.x);
     vec2 q=vec2(dot(p-foot,along),dot(p-foot,across))/span;
@@ -44,6 +47,7 @@ export const PALM_SUN = LOCATION + glsl`
       float fan=0.197+1.37*s+0.411*k.x;
       vec2 dir=normalize(fan*tangent+normal*flank);
       float flutter=u_p.x*sin(2.0*t+seed-4.671*s+2.731*k.x);
+      flutter+=gustChange()*(flutter-u_p.x*sin(2.0*rest+seed-4.671*s+2.731*k.x));
       float x=dot(delta,dir);
       float a=clamp(x/len,0.0,1.0);
       float d=dot(delta,vec2(-dir.y,dir.x));
@@ -82,7 +86,7 @@ export const PALM_SUN = LOCATION + glsl`
   }
 `;
 
-export const PALM_SHADOWS = LOCATION + glsl`
+export const PALM_SHADOWS = GUSTS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float aspect=u_resolution.x/u_resolution.y;
     float crop=coverage(aspect);
@@ -99,6 +103,7 @@ export const PALM_SHADOWS = LOCATION + glsl`
     float t=TAU*cycle();
     vec2 p=metres(q-0.5);
     float edge=p.x-0.391*p.y+u_p.x*0.071*cos(t-1.31);
+    edge+=u_p.x*0.071*gustChange()*(cos(t-1.31)-cos(1.31));
     float shaft=bell((edge+0.417)*2.791)+0.639*bell((edge-0.619)*4.91);
     float portico=smoothstep(-0.77,0.371,p.y-0.396*p.x);
     float key=0.741+0.361*bell((edge+0.653)*4.117);

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { GUSTS } from './location.js';
 
 // A nadir view over a shelf of volcanic sand. Put the long axis along
 // the beach, so a positive cross-shore coordinate points into the sea.
-const BEACH = LOCATION + glsl`
+const BEACH = GUSTS + glsl`
   vec2 view(vec2 fn){
     float aspect=u_resolution.x/u_resolution.y;
     return filmGate(fn,coverage(aspect)*1.004,vec2(0.5,0.519-0.019/coverage(aspect)));
@@ -34,6 +34,11 @@ const BEACH = LOCATION + glsl`
     // Shorter push up the beach, longer backwash.
     float tide=sin(surge+0.389*sin(surge));
     float wave=sin(2.0*t-2.3*x+u_seed.z+0.29*sin(shoal));
+    // Use the same history offsets for the swash and the dark wet sand.
+    float start=t-TAU*cycle();
+    float base=start+0.439*shoal+u_seed.w;
+    tide=windBend(tide,sin(base+0.389*sin(base)),gustChange());
+    wave=windBend(wave,sin(2.0*start-2.3*x+u_seed.z+0.29*sin(shoal)),gustChange());
     return (0.039+0.071*u_p.x)*tide+0.029*wave+incidence;
   }
   float resolveBand(float f,float pixel){return 1.0-smoothstep(0.27,0.71,f*pixel);}
@@ -50,22 +55,27 @@ export const BACKWASH = BEACH + glsl`
     float history=max(surge,max(front(p.x,t-0.391),front(p.x,t-0.779)));
     history=max(history,max(front(p.x,t-1.17),front(p.x,t-1.571)));
     vec2 parcel=vec2(p.x,p.y+0.89*surge)+u_seed.zx;
-    float bay=brush(parcel*vec2(4.19,1.21)+0.531*orbit(t));
-    float inlet=brush(parcel*vec2(8.14,2.47)+0.47*orbit(2.0*t)+0.263*bay);
-    float tongue=brush(parcel*vec2(17.11,4.73)+orbit(t)+0.29*inlet);
+    float bay=brush(parcel*vec2(4.19,1.21)+0.531*orbit(t)*windTravel());
+    float inlet=brush(parcel*vec2(8.14,2.47)+0.47*orbit(2.0*t)*windTravel()+0.263*bay);
+    float tongue=brush(parcel*vec2(17.11,4.73)+orbit(t)*windTravel()+0.29*inlet);
     float reach=(0.067*bay+0.026*inlet+0.009*tongue)*(0.281+0.936*u_p.y);
     float contact=p.y+surge+reach;
     float damp=p.y+history+reach*0.613;
     // Two long swells and a much shorter cross sea. The shoaling
     // wavefronts refract along the curve of the underlying beach.
     vec2 sea=p+u_seed.xy;
-    float roll=brush(sea*vec2(2.79,3.41)+0.63*orbit(t));
-    float drift=stream(sea*vec2(5.11,7.37)+0.31*roll,vec2(0.441,-4.61),cycle());
-    float shortSea=brush(sea*vec2(17.7,14.7)+0.33*orbit(2.0*t)+0.37*drift);
+    float roll=brush(sea*vec2(2.79,3.41)+0.63*orbit(t)*windTravel());
+    float drift=windStream(sea*vec2(5.11,7.37)+0.31*roll,vec2(0.441,-4.61),cycle());
+    float shortSea=brush(sea*vec2(17.7,14.7)+0.33*gustOrbit(2.0*t,0.0)+0.37*drift);
     float breaker=TAU*(3.019*p.y+0.093*roll+0.061*drift+0.017*shortSea)+2.0*t+u_seed.z;
     float surge2=0.29*sin(2.0*t+4.33*p.x)+0.167*sin(3.0*t-8.7*p.x+11.7*p.y);
+    // On a short take the shoaling front can travel only part
+    // of a wavelength. Keep its opening profile under that swell.
+    float centre=TAU*(3.019*p.y+0.093*roll+0.061*drift+0.017*shortSea)+u_seed.z;
+    float slack=0.29*sin(4.33*p.x)+0.167*sin(-8.7*p.x+11.7*p.y);
+    float swell=windBend(sin(breaker+surge2),sin(centre+slack),min(0.0,gustChange()));
     // Pack signed distances with more precision near the wet edge.
-    return vec3(0.5+0.489*tanh(contact*5.0),0.5+0.489*sin(breaker+surge2),0.5+0.489*tanh(damp*4.0));
+    return vec3(0.5+0.489*tanh(contact*5.0),0.5+0.489*swell,0.5+0.489*tanh(damp*4.0));
   }
 `;
 
@@ -74,12 +84,12 @@ export const TIDELINE = BEACH + glsl`
   // The longest fingers survive the first part of the next inundation.
   vec3 aeration(vec2 run,float phase,float pixel){
     vec2 q=run*vec2(11.79,7.119)+u_seed.xw;
-    vec2 breath=orbit(phase);
+    vec2 breath=orbit(phase)*windTravel();
     float strand=brush(q+0.371*breath);
-    float cap=brush(q*vec2(0.743,1.347)+vec2(0.719,1.0)*strand+0.433*orbit(2.0*phase));
+    float cap=brush(q*vec2(0.743,1.347)+vec2(0.719,1.0)*strand+0.433*gustOrbit(2.0*phase,0.0));
     float draw=brush(q*vec2(2.117,3.37)+vec2(0.473*strand,0.931*cap)+0.51*breath);
     vec2 tips=q*vec2(5.941,8.31)+vec2(0.79*draw+0.49*strand,0.931*cap);
-    float fine=brush(tips+0.23*orbit(3.0*phase))*resolveBand(117.0,pixel);
+    float fine=brush(tips+0.23*gustOrbit(3.0*phase,0.0))*resolveBand(117.0,pixel);
     float lace=brush(tips*vec2(2.071,3.417)+draw+0.529*fine)*resolveBand(249.0,pixel);
     float air=0.313*strand+0.329*cap+0.479*draw+0.463*fine+0.359*lace;
     float rib=0.919*strand+0.517*cap+0.37*draw+0.21*fine;
@@ -89,10 +99,10 @@ export const TIDELINE = BEACH + glsl`
   // Trace stretched sheets of bubbles along the folds, including the
   // rotating eddies which repeatedly tear and reconnect the strands.
   vec2 rivulets(vec2 q,vec3 foam,float t,float pixel) {
-    float broad=brush(q*0.731+0.47*orbit(t));
-    float roll=brush(q.yx*1.179+0.481*broad+0.39*orbit(2.0*t));
+    float broad=brush(q*0.731+0.47*gustOrbit(t,0.0));
+    float roll=brush(q.yx*1.179+0.481*broad+0.39*gustOrbit(2.0*t,0.0));
     vec2 field=q+vec2(0.741*roll-0.439*foam.x,0.853*broad+0.347*foam.z);
-    float high=brush(field*2.539+0.319*foam.y+0.171*orbit(3.0*t));
+    float high=brush(field*2.539+0.319*foam.y+0.171*gustOrbit(3.0*t,0.0));
     float mid=brush(field+0.373*roll+0.223*high);
     float low=brush(field*vec2(0.79,0.419)+vec2(0.373*high,0.691*mid));
     float fine=brush(field.yx*5.413+0.49*foam.y+0.373*high)*resolveBand(139.0,pixel);
@@ -115,14 +125,24 @@ export const TIDELINE = BEACH + glsl`
     float start=u_seed.w;
     // Bound short ripples to independent patches. A single plane
     // wave would leave a row of identical points across open water.
-    float wind=brush(p*vec2(7.31,11.3)+0.627*orbit(t));
-    float fetch=brush(p*vec2(18.71,8.67)+0.273*wind+0.421*orbit(t*2.0));
+    float wind=brush(p*vec2(7.31,11.3)+0.627*gustOrbit(t,0.0));
+    float fetch=brush(p*vec2(18.71,8.67)+0.273*wind+0.421*gustOrbit(t*2.0,0.0));
     for(int i=0;i<10;i++){
-      float cycleCount=floor(0.537*sqrt(f)+0.5);
-      float angle=f*dot(p,axis)+start+t*cycleCount+0.039*sqrt(f)*sin(16.7*dot(p,axis.yx)+start+t);
+      // The finest resolved band must not replay sixteen full crests in
+      // a two-second loop. Count the crossings across the whole take.
+      float rate=0.537*sqrt(f);
+      float waves=rate*u_loopSec*u_speed/20.0;
+      float cycleCount=max(1.0,floor(waves+0.5));
+      float angle=f*dot(p,axis)+start+(TAU*u_phase)*cycleCount+0.039*sqrt(f)*sin(16.7*dot(p,axis.yx)+start+t);
       angle+=2.731*wind*cos(start)+1.439*fetch*sin(start);
       float resolved=1.0-smoothstep(0.361,1.61,f*aa);
-      normal+=power*axis*cos(angle)*resolved;
+      float ripple=cos(angle);
+      if(waves<1.0 && u_phase!=0.0){
+        float rest=f*dot(p,axis)+start+0.039*sqrt(f)*sin(16.7*dot(p,axis.yx)+start);
+        rest+=2.731*wind*cos(start)+1.439*fetch*sin(start);
+        ripple=windBend(ripple,cos(rest),waves-1.0);
+      }
+      normal+=power*axis*ripple*resolved;
       axis=turn(1.911+0.47*sin(6.89*float(i)+u_seed.x))*axis;
       f*=1.286;
       power*=0.949;
@@ -131,8 +151,8 @@ export const TIDELINE = BEACH + glsl`
     // A specular highlight is very sensitive to the small ripples
     // that ride on a long swell. Avoid a regular grid of crossings.
     vec2 detail=p*vec2(59.71,94.31)+0.67*normal+0.491*wind+u_seed.yw;
-    vec2 grain=vec2(brush(detail+0.414*orbit(t*2.0)),
-                    brush(turn(1.331)*detail+0.517*orbit(t*3.0)));
+    vec2 grain=vec2(brush(detail+0.414*gustOrbit(t*2.0,0.0)),
+                    brush(turn(1.331)*detail+0.517*gustOrbit(t*3.0,0.0)));
     return normal+grain*0.113*resolveBand(91.0,aa)+0.021*vec2(wind,fetch);
   }
   vec3 renderLook(vec2 uv,vec2 fn){
@@ -152,7 +172,8 @@ export const TIDELINE = BEACH + glsl`
     float surge=front(p.x,time);
     float pull=clamp(8.0*(front(p.x,time-0.43)-surge),-1.0,1.0);
     float curl=0.379+0.791*u_p.y;
-    vec2 tide=vec2(0.073*sin(2.17*p.x+time+u_seed.y),0.74*surge);
+    float slide=windBend(sin(2.17*p.x+time+u_seed.y),sin(2.17*p.x+u_seed.y),gustChange());
+    vec2 tide=vec2(0.073*slide,0.74*surge);
     float air=brush(p*vec2(3.31,6.39)+u_seed.xy+tide);
     vec2 run=p+tide*vec2(curl,1.0);
     run.x+=0.019*air;
@@ -181,7 +202,7 @@ export const TIDELINE = BEACH + glsl`
       vec2 face=p*vec2(1.0,projection);
       vec2 slope=chop(face+0.016*air+0.002*foam.y,time,waterPixel);
       float depth=smoothstep(0.029,0.531,level);
-      float bay=brush(vec2(4.813*p.x,0.173*air)+u_seed.wy+0.619*orbit(time));
+      float bay=brush(vec2(4.813*p.x,0.173*air)+u_seed.wy+0.619*gustOrbit(time,0.0));
       float width=(0.022+0.073*u_p.z)*(0.973+0.553*bay);
       float incoming=0.5-0.5*pull;
       // The roller advances over the run-up before it falls back.
@@ -192,6 +213,8 @@ export const TIDELINE = BEACH + glsl`
       // catching the brightest part of the sky only along that band.
       float spread=sqrt(1.0+89173.0*waterPixel*waterPixel);
       float heave=sin(56.47*p.y+3.17*air+4.0*time+0.53*foam.y);
+      float slack=sin(56.47*p.y+3.17*air+0.53*foam.y);
+      heave=windBend(heave,slack,min(0.0,gustChange()));
       vec2 specular=slope-vec2(-0.047,-0.119)+0.051*air;
       specular.y+=0.031*heave;
       float glimmer=spot(specular*vec2(13.37,9.713)/spread)/(spread*spread);
@@ -210,9 +233,9 @@ export const TIDELINE = BEACH + glsl`
       // Short lived, approximately isotropic turbulence at the crest.
       // Long fingers form only in the shallower, returning sheet.
       vec2 parcel=face+vec2(0.11*tide.x,0.271*surge*projection)+u_seed.xy;
-      float boil=brush(parcel*21.31+0.591*orbit(time*2.0));
-      float froth=brush(parcel*59.311+0.371*boil+0.413*orbit(time*3.0));
-      float spray=brush(parcel*136.37+0.447*froth+0.419*orbit(time*4.0))*resolveBand(136.37,waterPixel);
+      float boil=brush(parcel*21.31+0.591*gustOrbit(time*2.0,0.0));
+      float froth=brush(parcel*59.311+0.371*boil+0.413*gustOrbit(time*3.0,0.0));
+      float spray=brush(parcel*136.37+0.447*froth+0.419*gustOrbit(time*4.0,0.0))*resolveBand(136.37,waterPixel);
       float roil=0.61*boil+0.529*froth+0.377*spray+0.189*grain;
       // A crest spilling down the beach feeds a trailing sheet of
       // bubbles. The breaker is not an opaque band. Unbroken tongues

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
-export const FIREFLIES = LOCATION + glsl`
+export const FIREFLIES = WIND_LOCATION + glsl`
   // Fly through the focal plane in a loose rising arc. Centres are
   // expressed in cells on four different planes, in camera space.
   vec3 swarm(vec2 p,float t,float aa,float k,float cover,vec3 reflected) {
@@ -99,12 +99,12 @@ export const FIREFLIES = LOCATION + glsl`
     vec3 meadow=landscapeAt(q,941.0*aa);
     float veil=bell((q.y-0.526-0.021*sin(4.76*q.x))*9.71);
     float t=TAU*cycle();
-    float wind=airAt(p*vec2(3.71,10.31),3.96);
+    float wind=windAt(p*vec2(3.71,10.31),3.96);
     float mist=exp2(2.04*wind);
     vec3 field=skylight(meadow,0.219)*(0.869+0.197*wind);
     vec3 haze=mix(vec3(0.164,0.494,0.583),gel(u_pal[2]),0.18);
     float growth=(0.197+0.74*smoothstep(0.396,0.715,q.y))*smoothstep(0.012,0.078,meadow.g);
-    float breeze=airAt(p*vec2(7.8,12.4),6.17);
+    float breeze=windAt(p*vec2(7.8,12.4),6.17);
     float swell=(0.336+0.962*u_p.x)*breeze;
     field+=haze*(0.023*veil*mist+0.0019);
     field+=vec3(0.106,0.661,0.319)*meadow.g*(0.491+swell);

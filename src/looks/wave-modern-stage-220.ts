@@ -52,20 +52,20 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stillLife(stage(202, 'prism-edge-leak', 'Prism Edge Leak', 'pane', 'columns', 95,
     ['Leak depth', 'Refraction', 'Fringe spread', 'Edge bloom'], ['optical', 'light-leak', 'lyrics'], { source: EDGE_LEAK }, 1), 'emulsion', 'film'),
 
-  stage(203, 'cinematic-halos', 'Cinematic Halos', 'pane', 'field', 58,
-    ['Aperture', 'Orbit spread', 'Chromatic split', 'Defocus'], ['lens', 'bokeh', 'optical'], { source: CINEMATIC_HALOS }, 1),
+  stillLife(stage(203, 'cinematic-halos', 'Cinematic Halos', 'pane', 'field', 58,
+    ['Aperture', 'Orbit spread', 'Chromatic split', 'Defocus'], ['lens', 'bokeh', 'optical', 'dew', 'olive'], { source: CINEMATIC_HALOS }, 1), 'vesperdew', 'botanical'),
 
   stillLife(stage(204, 'stage-haze-beams', 'Stage Haze Beams', 'haze', 'horizon', 128,
     ['Beam angle', 'Fan width', 'Haze texture', 'Lamp intensity'], ['stage', 'moving-head', 'haze'], { source: HAZE_BEAMS, lightSource: HOUSE_AIR }, 2), 'upstage', 'stage'),
 
-  stage(205, 'velvet-flare-horizon', 'Velvet Flare Horizon', 'haze', 'horizon', 42,
-    ['Horizon height', 'Flare length', 'Ember lift', 'Afterglow'], ['ember', 'cinema', 'horizon'], { source: FLARE_HORIZON }, 1),
+  stillLife(stage(205, 'velvet-flare-horizon', 'Velvet Flare Horizon', 'haze', 'horizon', 42,
+    ['Horizon height', 'Flare length', 'Ember lift', 'Afterglow'], ['ember', 'cinema', 'horizon', 'velvet', 'theatre'], { source: FLARE_HORIZON }, 1), 'granddrape', 'stage'),
 
   stillLife(stage(206, 'laser-ribbon-grid', 'Laser Ribbon Grid', 'form', 'horizon', 58,
     ['Vanishing point', 'Grid pitch', 'Pulse length', 'Laser width'], ['youth', 'perspective', 'laser', 'club'], { source: LASER_GRID, lightSource: HOUSE_AIR }, 2), 'backline', 'stage'),
 
-  stage(207, 'neon-equalizer-wave', 'Neon Equalizer Wave', 'current', 'field', 48,
-    ['Wave height', 'Harmonics', 'Trace width', 'Echo spread'], ['youth', 'frequency', 'praise'], { source: EQUALIZER, lightSource: HOUSE_AIR }, 2, 3),
+  stillLife(stage(207, 'neon-equalizer-wave', 'Neon Equalizer Wave', 'current', 'field', 48,
+    ['Wave height', 'Harmonics', 'Trace width', 'Echo spread'], ['youth', 'frequency', 'praise'], { source: EQUALIZER, lightSource: HOUSE_AIR }, 2, 3), 'aurifer', 'light'),
 
   stillLife(stage(208, 'kinetic-diamond-tunnel', 'Kinetic Diamond Tunnel', 'form', 'field', 114,
     ['Tunnel scale', 'Twist', 'Bevel width', 'Depth fade'], ['youth', 'tunnel', 'diamond', 'titanium'], { source: DIAMOND_TUNNEL, lightSource: HOUSE_AIR }, 2, 3), 'hairline', 'metal'),
@@ -77,14 +77,14 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
     ['Cell scale', 'Grid tilt', 'Wave spread', 'Facet light'], ['youth', 'prism', 'geometry', 'crystal'], { source: PRISM_GRID }, 2), 'dichroism', 'glass'),
 
   stillLife(stage(211, 'candlelight-halo-drift', 'Candlelight Halo Drift', 'haze', 'field', 48,
-    ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1), 'solace', 'still-life', 4),
+    ['Halo radius', 'Lift', 'Wick focus', 'Lantern bloom'], ['prayer', 'candlelight', 'acoustic'], { source: CANDLELIGHT }, 1), 'solace', 'still-life', 5),
 
   stillLife(stage(212, 'incense-ribbon-plume', 'Incense Ribbon Plume', 'current', 'columns', 58,
     ['Plume curl', 'Ribbon width', 'Separation', 'Silver lining'], ['prayer', 'smoke', 'incense', 'resin', 'bowl'],
     { source: FRANKINCENSE, lightSource: RESIN_AIR }, 1), 'resin', 'still-life'),
 
   stillLife(stage(213, 'linen-light-fold', 'Linen Light Fold', 'material', 'field', 60,
-    ['Drape', 'Pleat scale', 'Hem sheen', 'Weave'], ['prayer', 'linen', 'fabric', 'cloth'], { source: LINEN_FOLD }, 1), 'flax', 'textile'),
+    ['Drape', 'Pleat scale', 'Hem sheen', 'Weave'], ['prayer', 'linen', 'fabric', 'cloth'], { source: LINEN_FOLD }, 1), 'flax', 'textile', 4),
 
   stillLife(stage(214, 'vesper-ember-rise', 'Vesper Ember Rise', 'haze', 'field', 40,
     ['Ember size', 'Crosswind', 'Trailing ash', 'Twilight depth'], ['vespers', 'ember', 'prayer', 'lake', 'fire', 'dusk', 'sparks'],
@@ -97,8 +97,8 @@ export const WAVE_MODERN_STAGE_LOOKS: readonly LookManifest[] = Object.freeze([
   stillLife(stage(217, 'editorial-arch-frames', 'Editorial Arch Frames', 'form', 'columns', 116,
     ['Arch span', 'Frame spacing', 'Reveal depth', 'Rim travel'], ['broadcast', 'architecture', 'arch'], { source: ARCH_FRAMES }, 1), 'vellum', 'paper'),
 
-  stage(218, 'minimal-glass-slats', 'Minimal Glass Slats', 'pane', 'columns', 123,
-    ['Slat width', 'Refraction', 'Band angle', 'Frost'], ['broadcast', 'glass', 'louver'], { source: GLASS_SLATS }, 1, 3),
+  stillLife(stage(218, 'minimal-glass-slats', 'Minimal Glass Slats', 'pane', 'columns', 123,
+    ['Slat width', 'Refraction', 'Band angle', 'Frost'], ['broadcast', 'glass', 'louver'], { source: GLASS_SLATS }, 1, 3), 'dichroism', 'glass'),
 
   stillLife(stage(219, 'sculpted-contour-waves', 'Sculpted Contour Waves', 'material', 'field', 58,
     ['Strata spacing', 'Relief', 'Contour weight', 'Stratum shadow'], ['broadcast', 'contour', 'acoustic'], { source: SCULPTED_WAVES }, 1), 'vellum', 'paper'),

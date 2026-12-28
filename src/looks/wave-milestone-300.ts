@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks
 
-import {
-  AURORA_BRAID, BEAM_MATRIX, CORNERS, LED_RAILS,
-} from './milestone-studies.js';
+import { AURORA_BRAID } from './ice-beach.js';
+import { CORNERS } from './evening-loggia.js';
+import { LED_RAILS } from './milestone-studies.js';
+import { BEAM_MATRIX } from './antiphon.js';
+import { HOUSE_AIR } from './house-lights.js';
 import { SHOT_SILK } from './taffetas.js';
 import { BIAS_CUT } from './fan-pleat.js';
 import { SATELLITES } from './star-crystal.js';
@@ -43,11 +45,11 @@ function stage(
 }
 
 export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
-  stage(281, 'arena-beam-matrix', 'Antiphon at Full Tilt', 'form', 'columns', 61,
+  stillLife(stage(281, 'arena-beam-matrix', 'Antiphon at Full Tilt', 'form', 'columns', 61,
     ['stage','kinetic','bold'], [
       ['spread','Head spacing',0.08,0.20,0.14], ['pan','Pan travel',0.10,0.54,0.34],
       ['aperture','Beam aperture',0.009,0.046,0.021], ['haze','Air scatter',0.04,0.38,0.15],
-    ], { fragmentSource: BEAM_MATRIX }),
+    ], { fragmentSource: BEAM_MATRIX, lightSource: HOUSE_AIR }), 'soundstage', 'concert'),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 282),
   stillLife(stage(283, 'prisma-ribbon-cascade', 'Downstage, Cut on the Bias', 'current', 'columns', 72,
     ['gradient','bold'], [
@@ -59,26 +61,26 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
       ['orbit','Orbital reach',0.54,0.94,0.76], ['radius','Sphere radius',0.033,0.099,0.067],
       ['wire','Filament light',0.05,0.48,0.22], ['incline','Orbital tilt',0.16,0.64,0.43],
     ], { fragmentSource: SATELLITES }), 'orion', 'glass'),
-  stage(285, 'stage-led-horizon', 'Rails for the Refrain', 'form', 'horizon', 71,
-    ['stage','youth','modern'], [
+  stillLife(stage(285, 'stage-led-horizon', 'Rails for the Refrain', 'form', 'horizon', 71,
+    ['stage','youth','modern','led','rails','lights'], [
       ['rail','Rail separation',0.44,0.87,0.66], ['pitch','Bar pitch',7,19,12],
       ['rise','Meter travel',0.06,0.28,0.16], ['gap','Bar spacing',0.15,0.70,0.36],
-    ], { fragmentSource: LED_RAILS }),
+    ], { fragmentSource: LED_RAILS, lightSource: HOUSE_AIR }), 'soundstage', 'concert'),
   stillLife(stage(286, 'iridescent-silk-sweep', 'Selah in Shot Silk', 'haze', 'field', 68,
     ['gradient','worship'], [
       ['drape','Silk drape',0.07,0.34,0.19], ['loom','Band breadth',0.032,0.13,0.064],
       ['twist','Warp twist',0.8,3.7,2.3], ['lustre','Silk lustre',0.2,1.3,0.82],
     ], { fragmentSource: SHOT_SILK }), 'changeant', 'textile'),
-  stage(287, 'twilight-prism-wash', 'Four Corners after Vespers', 'haze', 'field', 67,
-    ['gradient','modern'], [
+  stillLife(stage(287, 'twilight-prism-wash', 'Four Corners after Vespers', 'haze', 'field', 67,
+    ['gradient','modern','cloister','twilight','sky','church'], [
       ['reach','Corner reach',0.15,0.47,0.225], ['orbit','Pool travel',0.04,0.23,0.14],
       ['aspect','Pool elongation',0.56,1.55,1.1], ['glaze','Velvet glaze',0.12,0.70,0.43],
-    ], { fragmentSource: CORNERS }),
-  stage(288, 'aurora-ribbon-mesh', 'Braid of the Northern Lights', 'current', 'horizon', 68,
-    ['gradient','aurora'], [
+    ], { fragmentSource: CORNERS }), 'quadrangle', 'architecture'),
+  stillLife(stage(288, 'aurora-ribbon-mesh', 'Braid of the Northern Lights', 'current', 'horizon', 68,
+    ['gradient','aurora','ice','night','sky','ocean','borealis'], [
       ['lift','Braid lift',0.10,0.37,0.22], ['weave','Weave frequency',2.5,6.0,4.1],
       ['silk','Strand breadth',0.019,0.085,0.052], ['knots','Crossing glints',0.15,1.5,0.90],
-    ], { fragmentSource: AURORA_BRAID }),
+    ], AURORA_BRAID), 'jokul', 'landscape'),
   stillLife(stage(289, 'opaline-veil-drift', 'The Organ Loft Sheers', 'haze', 'columns', 71,
     ['prayer','church','organ','curtain'], [
       ['wind','Pleat sway',0.018,0.15,0.077], ['gauze','Gauze width',0.018,0.075,0.038],
@@ -113,17 +115,17 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
     ['easter','dawn','sacred'], [
       ['source','Sun elevation',0.40,0.85,0.61], ['rays','Ray count',12,35,23],
       ['veil','Cloud relief',0.06,0.25,0.15], ['glory','Ray spread',0.045,0.18,0.11],
-    ], { fragmentSource: GLORIA, lightSource: GLORIA_CLOUDS }), 'halflight', 'landscape'),
+    ], { fragmentSource: GLORIA, lightSource: GLORIA_CLOUDS }), 'halflight', 'landscape', 4),
   stillLife(stage(296, 'midnight-ridge-aurora', 'The Pass above Timberline', 'haze', 'horizon', 68,
     ['mountain','nature'], [
       ['ridge','Ridge relief',0.09,0.31,0.20], ['curtain','Aurora height',0.12,0.43,0.28],
       ['width','Curtain spread',0.03,0.14,0.086], ['ice','Snowline light',0.16,1.17,0.72],
-    ], MIDNIGHT_PASS), 'tundra', 'landscape'),
+    ], MIDNIGHT_PASS), 'tundra', 'landscape', 4),
   stillLife(stage(297, 'starlit-sea-swell', 'Soundings under Starlight', 'current', 'horizon', 65,
     ['water','nature'], [
       ['swell','Swell height',0.035,0.15,0.090], ['fetch','Wave length',2.8,7.2,4.9],
       ['trails','Reflection reach',0.09,0.40,0.24], ['foam','Silver crests',0.25,1.2,0.85],
-    ], { fragmentSource: STARLIT_SWELL }), 'soundings', 'landscape'),
+    ], { fragmentSource: STARLIT_SWELL }), 'soundings', 'landscape', 4),
   stillLife(stage(298, 'winter-sparkle-drift', 'Snow in the Followspot', 'haze', 'field', 64,
     ['christmas','festive','snow','winter','forest','spotlight'], [
       ['pitch','Crystal spacing',1.7,4.4,2.9], ['flake','Crystal size',0.06,0.19,0.13],

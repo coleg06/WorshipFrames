@@ -57,7 +57,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Focused light', 0.45, 1.25, 0.94, false),
     ],
     source: DEEP_WATER_SOURCE, lightSource: CAVE_WAVES, tags: ['water', 'underwater', 'caustics', 'sunlight'],
-  }), 'cenote', 'landscape'),
+  }), 'cenote', 'landscape', 4),
   stillLife(natureLook({
     id: 70, slug: 'campfire-embers', name: 'Campfire Embers', family: 'haze',
     composition: 'field', defaultPaletteId: 40, rate: 0.08, winding: 1,
@@ -77,7 +77,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Mist light', 0.38, 1.25, 0.88, false),
     ],
     source: VALLEY_MIST, lightSource: RIDGE_WEATHER, tags: ['mountains', 'valley', 'fog', 'forest'],
-  }), 'glen', 'landscape'),
+  }), 'glen', 'landscape', 4),
   stillLife(natureLook({
     id: 72, slug: 'twilight-ocean-swell', name: 'Twilight Swell', family: 'current',
     composition: 'horizon', defaultPaletteId: 3, rate: 0.067, winding: 0.75,
@@ -86,7 +86,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Swell light', 0.45, 1.25, 0.96, true),
     ],
     source: TWILIGHT_SWELL_SOURCE, tags: ['ocean', 'waves', 'twilight', 'horizon'],
-  }), 'twill', 'landscape'),
+  }), 'twill', 'landscape', 4),
   stillLife(natureLook({
     id: 73, slug: 'northern-curtains', name: 'Northern Curtains', family: 'current',
     composition: 'horizon', defaultPaletteId: 41, winding: 1, rate: 0.12,
@@ -97,7 +97,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     source: NORTHERN_CURTAINS.fragmentSource, lightSource: NORTHERN_CURTAINS.lightSource,
     lightProfileRows: NORTHERN_CURTAINS.lightProfileRows, tags: ['aurora', 'ribbons', 'night', 'sky'],
-  }), 'sund', 'landscape'),
+  }), 'sund', 'landscape', 4),
   stillLife(natureLook({
     id: 74, slug: 'gentle-snowfall', name: 'Gentle Snowfall', family: 'haze',
     composition: 'field', defaultPaletteId: 22, rate: 0.075, winding: 0.65,
@@ -117,7 +117,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('dust', 'Windblown dust', 0.25, 1.27, 0.81, false),
     ],
     source: DUNE_WIND_SOURCE, tags: ['sand', 'desert', 'dunes', 'ripples'],
-  }), 'namib', 'landscape'),
+  }), 'namib', 'landscape', 4),
   stillLife(natureLook({
     id: 76, slug: 'summer-rainfall', name: 'Summer Rainfall', family: 'current',
     composition: 'field', defaultPaletteId: 24, rate: 0.083, winding: 0.65,
@@ -137,7 +137,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Sheet glow', 0.42, 1.12, 0.90, false),
     ],
     source: DISTANT_THUNDER_SOURCE, lightSource: STORM_FLOW, tags: ['storm', 'clouds', 'midnight', 'sheet-glow'],
-  }), 'supercell', 'landscape'),
+  }), 'supercell', 'landscape', 4),
   stillLife(natureLook({
     id: 78, slug: 'dandelion-air', name: 'Dandelion Air', family: 'haze',
     composition: 'field', defaultPaletteId: 21, winding: 1, rate: 0.10,
@@ -147,7 +147,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Pollen light', 0.40, 1.24, 0.92, false),
     ],
     source: DANDELION_AIR_SOURCE, tags: ['dandelion', 'pollen', 'motes', 'meadow'],
-  }), 'pappus', 'landscape'),
+  }), 'pappus', 'landscape', 4),
   stillLife(natureLook({
     id: 79, slug: 'sunlit-canopy-bokeh', name: 'Canopy Bokeh', family: 'haze',
     composition: 'field', defaultPaletteId: 14, winding: 1, rate: 0.10,
@@ -157,7 +157,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('rims', 'Bokeh rims', 0.18, 1.25, 0.70, false),
     ],
     source: CANOPY_BOKEH_SOURCE, tags: ['forest', 'canopy', 'bokeh', 'sunlight'],
-  }), 'karri', 'landscape'),
+  }), 'karri', 'landscape', 4),
   stillLife(natureLook({
     id: 80, slug: 'glacial-prism', name: 'Glacial Prism', family: 'pane',
     composition: 'field', defaultPaletteId: 19, winding: 1, rate: 0.085,
@@ -176,7 +176,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Reflection light', 0.42, 1.25, 0.92, true),
     ],
     source: RIVER_REFLECTIONS_SOURCE, tags: ['river', 'reflections', 'water', 'current'],
-  }), 'oxbow', 'landscape'),
+  }), 'oxbow', 'landscape', 4),
   stillLife(natureLook({
     id: 82, slug: 'cirrus-horizon', name: 'Cirrus Horizon', family: 'haze',
     composition: 'horizon', defaultPaletteId: 15, winding: 1, rate: 0.11,
@@ -196,7 +196,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
       param('light', 'Pool light', 0.44, 1.25, 0.92, false),
     ],
     source: TIDE_POOL_SOURCE, lightSource: RIPPLE_LIGHT, tags: ['tide-pool', 'ripples', 'water', 'coast'],
-  }), 'tidal', 'landscape'),
+  }), 'tidal', 'landscape', 4),
   stillLife(natureLook({
     id: 84, slug: 'volcanic-hearth', name: 'Volcanic Hearth', family: 'material',
     composition: 'horizon', defaultPaletteId: 45, winding: 1, rate: 0.084,

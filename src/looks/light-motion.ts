@@ -35,3 +35,16 @@ export const BOUNDED_LIGHT = LIGHT_MOTION + glsl`
     return min(distance,knee)+reserve*extra/(reserve+extra);
   }
 `;
+
+// Keep the calibrated sweep at normal speed and leave room for a little
+// more travel before the angle becomes implausible. The slope is the
+// same on both sides of the shoulder, including on single-turn loops.
+export const LIGHT_THROW = glsl`
+  float lightThrow(float calibrated,float limit) {
+    float turns=max(1.0,max(u_wind,u_osc));
+    float distance=calibrated*u_loopSec*u_speed/(20.0*turns);
+    float reserve=limit-calibrated;
+    float extra=max(0.0,distance-calibrated);
+    return min(calibrated,distance)+reserve*extra/(reserve+extra);
+  }
+`;

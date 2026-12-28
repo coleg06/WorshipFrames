@@ -17,38 +17,10 @@ import { EBRU } from './ebru.js';
 import { IMPASTO } from './impasto.js';
 import { stillLife } from './still-life.js';
 import { GOLD_KINTSUGI_SOURCE } from './kintsugi.js';
-import { STARS } from './cosmos.js';
-import { LIGHT_RESPONSE } from './radiance.js';
-import { BEAM_SHADER_PROVENANCE, glsl, param } from './shared.js';
+import { HOUSE_AIR } from './house-lights.js';
+import { CHIAROSCURO_SPOTS_SOURCE } from './follow-spots.js';
+import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 import type { LookManifest } from '../types.js';
-
-/* ------------------------------------------------------------------ 90 */
-const CHIAROSCURO_SPOTS_SOURCE = STARS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 ink=gel(u_pal[1]),light=gel(u_pal[2]),sun=gel(u_pal[3]);
-    float fleck=grainField(p,279.6);
-    float dust=stream(p*vec2(3.19,4.11)+u_seed.yx,vec2(1.2,0.83),drift()+0.34);
-    float wall=exp2(1.51*billow(p*4.61+u_seed.xy)+0.16*fleck);
-    vec3 c=ink*(0.028+0.021*wall);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      float x=(-1.0+0.67*k)*0.72;
-      float dx=0.22+0.74*u_p.y*sin(t+1.67*k+u_seed.z);
-      float depth=0.59-p.y;
-      float d=p.x-x+depth*dx;
-      float width=u_p.x*(0.51+0.76*depth);
-      float beam=bell(d/width)+0.51*bell(d/width*3.87);
-      float pool=spot(vec2((p.x-x+dx)/width,(p.y+0.377)*21.57));
-      float energy=0.48+0.38*cos(1.98*k+t);
-      c+=light*(0.19*beam*energy*exp2(1.46*dust)+0.079*beam*wall);
-      c+=sun*pool*u_p.z*(0.41+0.12*fleck)*energy;
-    }
-    c+=stars(p+0.053*orbit(t),19.71,7.47,t,0.14+0.49*u_complexity,0.74,sun);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
 
 /** IDs 85..100 are permanent; array position is never serialized. */
 export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze([
@@ -82,7 +54,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   }, 'mokuhanga', 'print'),
   stillLife({
     id: 87, slug: 'impasto-drift', name: 'Impasto Light', family: 'material',
-    version: 2, composition: 'field', channels: ['E', 'W'],
+    version: 3, composition: 'field', channels: ['E', 'W'],
     nativeRate: 0.03, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 24, defaultFinishId: 0,
@@ -122,7 +94,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
     fragmentSource: GOLD_KINTSUGI_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['kintsugi', 'obsidian', 'gold', 'luxury'],
   },
-  {
+  stillLife({
     id: 90, slug: 'chiaroscuro-spots', name: 'Chiaroscuro Spots', family: 'form',
     version: 2, composition: 'columns', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -133,12 +105,12 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
       param('sweep', 'Sweep travel', 0.1, 1, 0.55, true),
       param('pool', 'Floor pool', 0, 1, 0.55, false),
     ],
-    fragmentSource: CHIAROSCURO_SPOTS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
-    tags: ['theatrical', 'spotlight', 'chiaroscuro', 'drama'],
-  },
+    lightSource: HOUSE_AIR, fragmentSource: CHIAROSCURO_SPOTS_SOURCE, provenance: BEAM_SHADER_PROVENANCE,
+    tags: ['theatrical', 'spotlight', 'chiaroscuro', 'drama', 'velvet', 'theatre'],
+  }, 'baltic', 'stage'),
   {
     id: 91, slug: 'topo-ridge-light', name: 'Topographic Ridge Light', family: 'material',
-    version: 3, composition: 'field', channels: ['E', 'W'],
+    version: 4, composition: 'field', channels: ['E', 'W'],
     nativeRate: 0.035, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.1, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 116, defaultFinishId: 0,
@@ -153,7 +125,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   },
   stillLife({
     id: 92, slug: 'silk-pleat-drape', name: 'Silk Pleat Drape', family: 'material',
-    version: 2, composition: 'columns', channels: ['O'],
+    version: 3, composition: 'columns', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.15,
     defaultPaletteId: 31, defaultFinishId: 0,
@@ -195,7 +167,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   }, 'benediction', 'print'),
   {
     id: 95, slug: 'marbled-ink', name: 'Marbled Ink', family: 'haze',
-    version: 3, composition: 'field', channels: ['E', 'W'],
+    version: 4, composition: 'field', channels: ['E', 'W'],
     nativeRate: 0.03, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.25,
     defaultPaletteId: 127, defaultFinishId: 0,
@@ -223,7 +195,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   }, 'hairline', 'metal'),
   stillLife({
     id: 97, slug: 'theatre-velvet', name: 'Theatre Velvet', family: 'current',
-    version: 2, composition: 'columns', channels: ['E', 'O'],
+    version: 3, composition: 'columns', channels: ['E', 'O'],
     nativeRate: 0.03, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 29, defaultFinishId: 0,
@@ -265,7 +237,7 @@ export const WAVE_TACTILE_GRAPHIC_LOOKS: readonly LookManifest[] = Object.freeze
   }, 'cipollino', 'sculpture'),
   {
     id: 100, slug: 'editorial-duotone', name: 'Editorial Duotone', family: 'form',
-    version: 3, composition: 'field', channels: ['O'],
+    version: 4, composition: 'field', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 124, defaultFinishId: 0,

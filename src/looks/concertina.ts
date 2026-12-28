@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { LOCATION } from './location.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 
 // Two open fans of heavy cotton stock. A peak and the next valley are
 // held at fixed angles. The two faces unfold to their lengths on paper
 // before sampling the fibres, so the tooth follows the foreshortening.
-export const CONCERTINA = LOCATION + LIGHT_MOTION + glsl`
+export const CONCERTINA = LOCATION + LIGHT_MOTION + LIGHT_THROW + glsl`
   struct Page {
     float f;
     float valley;
@@ -118,7 +118,7 @@ export const CONCERTINA = LOCATION + LIGHT_MOTION + glsl`
     float scale=clamp(pow(ratio/gate,0.47),0.59,1.871);
     vec2 p=framePoint(fn)/scale;
     float t=lightPhase();
-    float range=min(1.149,lightTravel(1.093));
+    float range=lightThrow(1.093,1.149);
     float swing=swingAt(0.461,t,range)*u_p.z;
     float elevation=swingAt(1.939,2.0*t,range)*u_p.z;
     vec3 source=normalize(vec3(-0.691+swing,0.363+elevation,0.79));

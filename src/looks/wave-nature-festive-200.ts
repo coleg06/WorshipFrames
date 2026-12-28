@@ -33,7 +33,7 @@ export const WAVE_NATURE_FESTIVE_LOOKS: readonly LookManifest[] = Object.freeze(
       param('dust', 'Dust lanes', 0.15, 1, 0.72, true),
       param('tilt', 'Ribbon tilt', -0.55, 0.55, 0.23, false),
       param('stars', 'Starfield', 0.15, 1, 0.67, false),
-    ], GALAXY, 2), 'galaxy', 'landscape'),
+    ], GALAXY, 2), 'galaxy', 'landscape', 4),
   stillLife({ ...look(192, 'solar-flare-crown', 'Solar Flare Crown', 'form', 'field', 40,
     ['cosmic', 'eclipse', 'corona', 'sun'], [
       param('radius', 'Disc radius', 0.11, 0.32, 0.23, true),
@@ -61,6 +61,6 @@ export const WAVE_NATURE_FESTIVE_LOOKS: readonly LookManifest[] = Object.freeze(
       param('halo', 'Halo radius', 0.17, 0.45, 0.29, true),
       param('crescent', 'Crescent width', 0.14, 0.76, 0.38, false),
       param('mist', 'Cirrus mist', 0.15, 1, 0.62, false),
-    ], CRESCENT, 2), 'vesper', 'landscape'),
+    ], CRESCENT, 2), 'vesper', 'landscape', 4),
   ...WAVE_REBUILD_CHRISTMAS_LOOKS.filter(look => look.id >= 196 && look.id <= 200),
 ]);

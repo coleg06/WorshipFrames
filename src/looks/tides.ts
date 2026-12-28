@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
+import { BOUNDED_LIGHT } from './light-motion.js';
 import { RADIANCE } from './radiance.js';
 
 // Integrate a Gaussian over a row of fibres. When the projected distance
@@ -110,63 +111,111 @@ export const PIGMENT = RADIANCE + glsl`
   }
 `;
 
-// Project waves travelling in different directions onto the pool floor.
-// Different integral harmonics model dispersion without a cut at the seam.
-// Store slope as a signed offset about .5 for the RGBA8 fallback.
-export const WATER_NORMALS = RADIANCE + glsl`
+// Trace a packet of travelling waves on a guard band around the frame.
+// The first two channels are the signed horizontal throw of a ray on
+// the bottom. The last is the height of the surface above that point.
+export const WATER_NORMALS = RADIANCE + BOUNDED_LIGHT + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float scale=u_p.x*(0.63+0.71*u_complexity);
-    float t=u_theta*u_osc;
-    vec2 p=framePoint(fn)*1.48*scale+u_seed.yx;
-    p+=0.22*vec2(brush(p*0.8+min(1.0,u_R)*orbit(t)),brush(p.yx*0.84+u_seed.xz));
-    vec2 slope=vec2(0);
-    float height=0.0;
-    for(int i=0;i<12;i++){
+    float t=lightPhase(), travel=boundedTravel(1.943,1.115);
+    vec2 p=framePoint(fn)*scale*1.613+u_seed.yx;
+    vec2 wash=travel*orbit(t);
+    p+=0.149*vec2(brush(p*0.91+0.31*wash+u_seed.zy),
+                  brush(p.yx*0.73-0.27*wash+u_seed.xz));
+    vec3 swell=vec3(0);
+    for(int i=0;i<16;i++){
       float k=float(i);
       float a=2.399963*k+u_seed.z;
       vec2 dir=vec2(cos(a),sin(a));
-      float wave=dot(p,dir)*(3.5+0.82*k)+u_seed.w*k-t*(1.0+floor(k/5.0));
-      slope+=dir*cos(wave)*(0.105-0.004*k);
-      height+=sin(wave)/(10.0+k);
+      float freq=5.1+0.841*k;
+      float phase=dot(p,dir)*freq+u_seed.w*k;
+      float lag=-t*(1.0+floor(k/8.0));
+      float height=swingAt(phase,lag,travel);
+      float wave=swingAt(phase+1.5707963,lag,travel);
+      float visible=1.0-smoothstep(1.17,2.69,1.613*freq*scale/u_resolution.y);
+      swell+=vec3(dir*wave*(1.0-0.137*height),height)*(0.073-0.0021*k)*visible;
     }
-    return clamp(vec3(slope,height)*0.72+0.5,0.0,1.0);
+    // Cap steep slopes smoothly so two large swells do not drive the
+    // receiver across a discontinuity in the finite light field.
+    swell.xy*=inversesqrt(1.0+3.411*dot(swell.xy,swell.xy));
+    return clamp(0.5+swell,0.0,1.0);
   }
 `;
 
 export const CAUSTIC_POOL = RADIANCE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn), aspect=vec2(u_resolution.y/u_resolution.x,1.0);
-    float scale=u_p.x*(0.63+0.71*u_complexity);
-    float radius=0.44/scale;
-    float size=0.073+0.16/u_p.z+0.38/(radius*u_resolution.y);
-    vec2 st=(fn-0.5)/1.48+0.5;
-    vec3 field=texture(u_lightField,st).rgb-0.5;
-    // Gather refracted rays over a sunflower disc. A source ray contributes
-    // in proportion to its overlap with the receiver's finite footprint.
-    vec2 dir=vec2(1.0,0.0);
-    vec2 flux=vec2(0);
-    const int samples=21;
-    for(int i=0;i<samples;i++){
-      float r=sqrt((float(i)+0.5)/float(samples));
-      vec2 offset=dir*r;
-      vec2 slope=texture(u_lightField,st+offset*aspect*radius/1.48).rg-0.5;
-      vec2 ray=offset+1.74*slope;
-      flux+=vec2(spot((ray-u_p.y*slope)/size),spot((ray+u_p.y*slope)/size));
-      dir=mat2(-0.7373689,0.6754903,-0.6754903,-0.7373689)*dir;
+  // The bed is in world space. Keep the size of the grains and the
+  // slope of the ripples as the viewport grows wider than the bed.
+  float sand(vec2 p,float plane){
+    vec2 q=p*vec2(0.433,-0.783)+vec2(0.5,0.524);
+    // Join adjoining patches with a half turn. A mirror would send
+    // the furrows back the other way on a panoramic screen.
+    float lod=log2(max(1.0,733.0*plane*opticalPixel()));
+    float tile=floor((q.x-0.5)/0.813);
+    vec2 here=q-vec2(0.813*tile,0.0);
+    vec2 next=here-vec2(0.813,0.0);
+    float t=smoothstep(0.821,0.989,here.x);
+    if(mod(tile,2.0)>0.5) here=1.0-here;
+    else next=1.0-next;
+    vec3 rock=mix(textureLod(u_material,here,lod).rgb,textureLod(u_material,next,lod).rgb,t);
+    return clamp(0.077+2.317*luma709(rock),0.29,1.71);
+  }
+  // Back-project an aperture through the waves. Rays diverge going
+  // up from a caustic. The area covered by their four intercepts
+  // measures the energy that falls on the same patch of sand.
+  vec2 intercept(vec2 q,vec2 stepSize,float depth){
+    // Preserve a guard band for the entire aperture at shallow
+    // incidence and near the corners of a portrait screen.
+    vec2 reserve=max(vec2(0),min(q,1.0-q)-0.011);
+    stepSize=min(stepSize,reserve/(0.491*depth));
+    vec2 x=vec2(0);
+    for(int i=0;i<5;i++){
+      vec2 ray=texture(u_lightField,q+x*stepSize).rg-0.5;
+      x=mix(x,-ray*depth,0.551);
     }
-    flux/=float(samples)*size*size;
+    return x;
+  }
+  mat2 aperture(vec2 q,vec2 stepSize,float r,float depth){
+    vec2 a=vec2(r,0.0);
+    vec2 b=vec2(0.0,r);
+    vec2 x=a+a+intercept(q+a*stepSize,stepSize,depth)-intercept(q-a*stepSize,stepSize,depth);
+    vec2 y=b+b+intercept(q+b*stepSize,stepSize,depth)-intercept(q-b*stepSize,stepSize,depth);
+    return mat2(x,y)/(2.0*r);
+  }
+  vec3 renderLook(vec2 uv,vec2 fn){
+    // Both the sediment and the light live on the same tilted plane.
+    float plane=1.0/(1.0-0.363*(fn.y-0.5));
+    vec2 p=framePoint(fn)*plane;
+    float scale=u_p.x*(0.63+0.71*u_complexity);
+    vec2 q=0.5+(fn-0.5)*plane/1.613;
+    vec2 stepSize=vec2(u_resolution.y/u_resolution.x,1.0)/(1.613*scale);
+    float r=length(vec2(0.051/u_p.z,0.691*plane*scale*opticalPixel()));
+    vec3 field=texture(u_lightField,q).rgb-0.5;
+    float split=0.279*u_p.y;
+    float depth=0.651+0.033*field.b;
+    // Interpolate the centre wavelength in aperture space so a
+    // broad prism split still has a single green band.
+    mat2 red=aperture(q,stepSize,r,depth-split);
+    mat2 blue=aperture(q,stepSize,r,depth+split);
+    mat2 green=(red+blue)*0.5;
+    // A ray bundle can also arrive with its orientation reversed.
+    // The finite sun gives even a collapsing patch a little fill.
+    vec3 area=vec3(determinant(red),determinant(green),determinant(blue));
+    vec3 flux=sqrt(area*area+0.071);
+    flux=flux*inversesqrt(1.0+0.0031*flux*flux);
     vec3 pool=gel(u_pal[1]), rim=gel(u_pal[2]);
     float sun=spot((fn-vec2(0.14,1.06))*vec2(1.75,2.3));
     float bounce=spot((fn-vec2(0.85,0.05))*vec2(2.5,2.8));
-    float edge=0.28+0.95*sun+0.67*bounce;
-    vec3 tint=dye(pool,rim,fn.x+field.b-0.25);
-    vec3 c=u_pal[0]+tint*(0.061+0.05*field.b+0.045*edge);
-    vec3 ray=0.5*(mix(pool,tint,0.53)*flux.x+mix(tint,rim,0.68)*flux.y);
-    c+=ray*edge*0.14*u_p.w;
-    float focus=max(0.0,0.5*(flux.x+flux.y)-1.12);
-    c+=mix(tint,u_pal[3],0.69)*focus*focus*0.14*edge*u_p.w;
-    c+=u_pal[3]*0.051*sun;
-    c*=0.82+0.22*billow(p*12.0+u_seed.xy+0.75*field.rg)+0.30*sun;
-    return balanceGel(c,tint,fn)*(0.81+0.19*smoothstep(0.23,0.45,abs(fn.y-0.5)));
+    float edge=(0.127+1.063*sun+0.69*bounce)*(0.571+0.43*smoothstep(0.071,0.319,abs(fn.y-0.5)));
+    vec3 tint=dye(pool,rim,fn.x+0.277*field.b-0.093);
+    float albedo=sand(p,plane);
+    vec3 c=u_pal[0]+tint*(0.017+0.13*edge)*(0.27+0.73*albedo);
+    c+=tint*albedo*edge*0.0491*u_p.w;
+    vec3 key=mix(tint,gel(u_pal[3]),smoothstep(0.279,5.37,flux.g)*0.581);
+    c+=mix(key,vec3(1.0),0.193)*flux*albedo*edge*0.279*u_p.w;
+    c+=u_pal[3]*0.023*sun;
+    c=balanceGel(c,tint,fn);
+    float border=smoothstep(0.113,0.417,length((fn-0.5)*vec2(0.513,1)));
+    float level=luma709(c)/(0.141+1.383*border*border);
+    return c*inversesqrt(1.0+level*level);
   }
 `;

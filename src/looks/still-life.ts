@@ -15,7 +15,19 @@ export function stillLife(
   };
 }
 
-export const STILL_LIFE = RADIANCE + FILM_PIXEL + glsl`
+const DAYLIGHT = glsl`
+  // Window light changes much more slowly than a flame. Keep the
+  // room steady on a two-second hold, even as the wick flickers.
+  float roomCycle(float cycle,float start) {
+    if (u_phase==0.0) return cycle;
+    return cycle+min(0.0,u_loopSec*u_speed/20.0-1.0)*(cycle-start);
+  }
+`;
+
+function roomSource(windowLight: boolean) {
+  // Extend the same exposure to the out-of-focus room on a wide canvas.
+  const windowLift = windowLight ? '\n    if(windowed) lift=roomCycle(lift,sin(0.26*u_seed.y));' : '';
+  return RADIANCE + FILM_PIXEL + (windowLight ? DAYLIGHT : '') + glsl`
   // Source coordinates are top down, in native pixels. The camera never
   // stretches the subject or moves it relative to its light sources.
   vec2 camera(vec2 fn, vec2 screen, vec2 anchor, float scale) {
@@ -52,7 +64,7 @@ export const STILL_LIFE = RADIANCE + FILM_PIXEL + glsl`
     bool quiet=(pos.x>1.0)==rightRoom;
     bool windowed=setting==WINDOW_LEFT;
     float y=pos.y;
-    float lift=sin(0.26*u_seed.y+(u_wind>0.0?TAU*drift():u_osc*u_theta));
+    float lift=sin(0.26*u_seed.y+(u_wind>0.0?TAU*drift():u_osc*u_theta));${windowLift}
     // Overlap the defocused edge and the deeper room. A fall to black
     // between these planes reads as a vertical join in dark ranges.
     float reach=quiet ? 0.031 : 0.011;
@@ -107,9 +119,14 @@ export const STILL_LIFE = RADIANCE + FILM_PIXEL + glsl`
   vec3 fireLight() {
     return mix(vec3(1.0,0.41,0.083),gel(u_pal[3]),0.22);
   }
-`;
+  `;
+}
 
-export const FINE_DUST = glsl`
+export const STILL_LIFE = roomSource(false);
+export const CANDLE_ROOM = roomSource(true);
+
+function dustSource(field: boolean) {
+  return glsl`
   // Shallow-focus dust. Each grain drifts on its own closed 3D path.
   // Conservation of area keeps subpixel grains from blinking in previews.
   float dustAt(vec2 p,float t,float footprint,float density) {
@@ -123,13 +140,20 @@ export const FINE_DUST = glsl`
       vec2 rn=hash22(id+u_seed.zx+5.34*k);
       vec2 axis=hash22(id.yx+u_seed.wy+3.71*k);
       float phase=TAU*rn.x+t;
-      uv-=0.26*(axis-0.5)+vec2(0.21*sin(phase+0.4*sin(t)),0.27*cos(phase+6.7*axis.y));
+${field ? `      float rest=TAU*rn.x;
+      float swing=windBend(sin(phase+0.4*sin(t)),sin(rest),gustChange());
+      float lift=windBend(cos(phase+6.7*axis.y),cos(rest+6.7*axis.y),gustChange());
+      uv-=0.26*(axis-0.5)+vec2(0.21*swing,0.27*lift);
+      float diameter=0.008+0.026*rn.y+0.005*k;
+      float depth=windBend(sin(phase),sin(rest),gustChange());
+      float defocus=abs(axis.x-0.41+0.22*depth);
+` : `      uv-=0.26*(axis-0.5)+vec2(0.21*sin(phase+0.4*sin(t)),0.27*cos(phase+6.7*axis.y));
       float diameter=0.008+0.026*rn.y+0.005*k;
       float defocus=abs(axis.x-0.41+0.22*sin(phase));
-      float area=diameter*diameter;
+`}      float area=diameter*diameter;
       float disk=area+0.005*defocus*defocus+pow(cells*footprint*0.6,2.0);
       float intensity=smoothstep(0.924-0.25*density,0.99,axis.y);
-      dust+=intensity*area/disk*exp(-dot(uv,uv)/disk)*(0.63+0.37*sin(phase*2.0+axis.x));
+      dust+=intensity*area/disk*exp(-dot(uv,uv)/disk)*(0.63+0.37*${field ? 'windBend(sin(phase*2.0+axis.x),sin(2.0*rest+axis.x),min(0.0,gustChange()))' : 'sin(phase*2.0+axis.x)'});
     }
     return dust;
   }
@@ -137,3 +161,7 @@ export const FINE_DUST = glsl`
     return dustAt(p,t,footprint,u_complexity);
   }
 `;
+}
+
+export const FINE_DUST = dustSource(false);
+export const FIELD_DUST = dustSource(true);

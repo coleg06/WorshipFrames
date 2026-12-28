@@ -148,7 +148,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['sheen', 'Velvet sheen', 0.15, 1.0, 0.80, false],
       ['lightSplit', 'Key light angle', 0.0, 3.14159, 0.72, false],
     ],
-    VELVET, 3,
+    VELVET, 4,
   ),
 
   neonLook(
@@ -169,7 +169,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['lineGlow', 'Line luminance', 0.2, 1.0, 0.82, false],
       ['meshRichness', 'Gradient depth', 0.25, 1.0, 0.80, false],
     ],
-    CONTOURS, 3,
+    CONTOURS, 4,
   ),
 
   stillLife(neonLook(
@@ -211,7 +211,7 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['hazeBleed', 'Curtain bloom', 0.15, 1.0, 0.64, false],
       ['crestGlow', 'Crest brilliance', 0.15, 1.0, 0.78, false],
     ],
-    LED_CURTAINS, 3,
+    LED_CURTAINS, 4,
   ),
 
   stillLife(neonLook(
@@ -232,6 +232,6 @@ export const WAVE_NEON_MODERN_STAGE: readonly LookManifest[] = Object.freeze([
       ['dawnRays', 'Light shafts', 0.05, 1.0, 0.74, false],
       ['warmGlow', 'Golden radiance', 0.2, 1.0, 0.78, false],
     ],
-    DAWN, 3, DAWN_BANKS,
+    DAWN, 4, DAWN_BANKS,
   ), 'parish', 'landscape'),
 ]);

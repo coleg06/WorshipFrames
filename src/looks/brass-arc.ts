@@ -24,8 +24,17 @@ export const ARC_SOURCE = LANTERN_LIGHT + glsl`
     vec3 honey=dispersed(bronze,-0.353);
     float haze=u_p.z*(1.0+0.17*mist);
     vec3 c=navy*(0.041+0.057*fill+0.035*haze)+blue*ray*(0.063+0.091*haze);
+    // A very soft return from an earlier part of the same brass
+    // sheet. Let the recesses between the leaves stay substantially dark.
+    vec2 ground=0.5+vec2(0.317,-0.379)*turn(0.073)*p;
+    vec3 burnish=textureLod(u_material,ground,4.719).rgb;
+    float relief=luma709(burnish)-0.371;
+    float glow=bell((p.y+0.437*p.x-0.071*m.y)*3.73);
+    c*=exp2(relief*0.971+0.137*mist);
+    c+=mix(blue,brass,0.173)*glow*glow*0.071*haze*fill;
     vec3 shine=vec3(0.0);
     float covered=0.0;
+    vec3 glints=vec3(0.0);
     float clearance=smoothstep(0.107,0.281,abs(p.y)+0.119*abs(fn.x-0.5));
     for(int i=0;i<5;i++){
       float k=float(i);
@@ -67,7 +76,18 @@ export const ARC_SOURCE = LANTERN_LIGHT + glsl`
       float along=atan(normal.x,-normal.y)*r;
       float grain=grainField(vec2(0.031*along,d),369.0);
       float stroke=grainField(vec2(0.041*along,d),177.0);
-      float brushMarks=1.0+0.19*stroke+0.157*grain;
+      // The metal leaf belongs to the arc, independent of the moving
+      // softbox. Resolve the hammer marks in the radial direction.
+      vec2 st=0.5+vec2(0.391*normal.x,0.81*d)+vec2(0.091*sin(k*3.79),0.297*cos(2.37*k));
+      vec2 texels=vec2(textureSize(u_material,0));
+      float footprint=length(vec2(px,blur))*max(0.391*texels.x/r,0.81*texels.y);
+      float lod=log2(max(1.0,footprint));
+      vec3 foil=textureLod(u_material,st,lod).rgb;
+      vec3 under=textureLod(u_material,st,max(lod,4.79)).rgb;
+      float grainLight=log2((0.071+luma709(foil))/(0.071+luma709(under)));
+      float polish=0.5-0.5*cos(1.93*k+0.137);
+      float touch=clamp(grainLight,-0.631,0.971);
+      float brushMarks=exp2(0.193*stroke+0.157*grain+(0.611+0.391*polish)*touch);
       float cavity=bell((distance-0.071*width)/(0.73*width));
       float rough=0.043+0.113*bounce;
       vec3 tarnish=mix(bronze,aged,0.59*flag);
@@ -83,7 +103,24 @@ export const ARC_SOURCE = LANTERN_LIGHT + glsl`
       float darkEdge=bell((fillet-0.00147)/(0.0017+px));
       body*=1.0-0.617*darkEdge;
       body+=brass*engraved*(0.031+0.713*flame);
-      body+=honey*0.103*box;
+      float cuff=bell((bend-0.431+0.093*sweep)/0.093);
+      float channel=bell((bend-0.271+0.13*normal.x)/0.073);
+      float spec=bell((spotAt+0.091*bend+0.093*touch-0.037)*13.17);
+      float hammered=bell((bend-0.171*(normal.x-0.531*m.y)+0.197*touch)*3.71);
+      float groove=bell((bend-0.217+0.157*normal.x)/0.057);
+      float glaze=smoothstep(0.091,0.371,foil.r-foil.b);
+      vec3 gold=mix(brass,foil,0.19*glaze);
+      body+=gold*(0.019+0.137*bounce+0.217*spec)*(0.31+0.87*cuff);
+      float window=bend-0.217*normal.x+0.119*lamp+0.031*touch;
+      body*=1.0-0.873*bell((window-0.37)/0.193);
+      body+=mix(aged,navy,0.31)*0.197*bell((window+0.13)/0.171);
+      float reed=penumbra((window-0.329)*width,0.051*width);
+      body+=honey*reed*0.631;
+      body+=mix(gold,white,0.371)*hammered*(0.053+0.191*box+0.117*bounce);
+      body*=1.0-0.691*groove;
+      body+=honey*0.119*box;
+      body*=1.0-0.791*channel;
+      body+=gold*bell((bend-0.219+0.13*normal.x)/0.029)*(0.037+0.33*spec);
       c*=1.0-0.791*cavity*present;
       c=mix(c,body*brushMarks,coat);
       float highlight=grazing(outside,0.0041+0.0017*layer,0.00093+0.317*blur);
@@ -95,6 +132,7 @@ export const ARC_SOURCE = LANTERN_LIGHT + glsl`
       float lipGlint=grazing(lip-width*0.037,0.0013,0.0017);
       edge+=white*rim*(0.157+0.93*hot);
       edge+=honey*lipGlint*(0.19+1.117*flame);
+      edge+=mix(white,gold,0.371)*coat*(0.61*spec*cuff+0.117*box*glaze+0.371*strip*hammered);
       edge+=amber*bell((spotAt+0.063)*31.17)*0.361*coat*box;
       // The spill lands only on exposed backing, never across the lip
       // of this vane or an earlier sheet hidden beneath it.
@@ -103,9 +141,19 @@ export const ARC_SOURCE = LANTERN_LIGHT + glsl`
       vec3 pool=brass*wrap*box*0.163*backing*clearance;
       float trace=bell((sweep+0.317*n.x-0.41*m.y)*13.91);
       edge+=white*trace*(1.371*highlight+0.791*turnUnder);
-      shine=shine*(1.0-coat)+present*u_p.w*(pool+1.73*edge*brushMarks)*key;
+      // Preserve white reflected highlights on the burnished edges.
+      // Compress the much broader body separately.
+      float star=trace*(highlight+turnUnder+0.19*cuff*coat);
+      float glint=(0.19+0.37*box)*rim+0.67*lipGlint*(0.17+0.83*spotAt*spotAt);
+      float catchLight=0.79*glint+0.71*star+0.29*reed*coat*spec;
+      vec3 keyLight=mix(brass,white,0.671)*catchLight;
+      glints=glints*(1.0-coat)+present*u_p.w*keyLight;
+      shine=shine*(1.0-coat)+present*u_p.w*(pool+1.331*edge*brushMarks)*key;
       covered+=coat*(1.0-covered);
     }
-    return lanternExposure(c,shine,fn,1.171);
+    float surround=smoothstep(0.131,0.61,length((fn-0.5)*vec2(1.071,1.873)));
+    vec3 mainLight=lanternExposure(c*(0.391+0.519*surround),shine*(0.271+0.671*surround),fn,1.253);
+    glints*=0.061+0.771*surround*surround;
+    return mainLight+(1.0-mainLight)*glints/(1.0+glints);
   }
 `;

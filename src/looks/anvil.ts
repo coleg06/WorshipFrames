@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
 // An occluded source up in the cloud, with slow blooms of light on
 // separate sides of the storm. No full-frame flash or visible bolt.
-const PLUME = LOCATION + glsl`
+const PLUME = WIND_LOCATION + glsl`
   vec2 stormGate(vec2 fn) {
     float aspect=u_resolution.x/u_resolution.y;
     float relief=(u_p.x-0.72)/1.08;
@@ -17,24 +17,29 @@ const PLUME = LOCATION + glsl`
     float age=sin(phase*0.5);
     return exp(-hold*age*age);
   }
+  vec3 charge(float time) {
+    return vec3(sheet(time-1.43,12.1)+0.361*sheet(time+1.27,5.91),
+                sheet(time+3.39,8.43)+0.167*sheet(time-1.94,32.41),
+                sheet(time+0.961,14.71));
+  }
 `;
 
 export const STORM_FLOW = PLUME + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 q=stormGate(fn);
     vec2 p=metres(q);
-    float drift=airAt(vec2(p.x*2.73,p.y*4.73),2.74);
+    float drift=windAt(vec2(p.x*2.73,p.y*4.73),2.74);
     vec2 billow=p*vec2(4.94,7.73)+u_seed.xy+vec2(-0.31,0.81)*drift;
-    float air=airAt(billow,4.69);
+    float air=windAt(billow,4.69);
     vec2 turnWind=turn(-0.394)*(p*7.67)+air*0.43;
-    float roll=airAt(turnWind,4.73);
+    float roll=windAt(turnWind,4.73);
     float depth=0.0,scatter=0.0;
     // Integrate the front of the cloud as it wraps around the top of
     // a downdraft. Advect the closer condensate a little more quickly.
     for(int i=0;i<4;i++) {
       float k=float(i);
       vec2 wind=turn(-0.129*k)*(billow*(1.17+0.41*k)+vec2(21.8,6.3)*k);
-      float eddy=airAt(wind+vec2(roll*0.691,0.731*air),3.87+1.47*k);
+      float eddy=windAt(wind+vec2(roll*0.691,0.731*air),3.87+1.47*k);
       float amount=smoothstep(-0.336,0.37,0.57*drift+0.47*air+0.19*roll+0.731*eddy);
       float mass=amount*(0.151+0.081*k);
       scatter+=exp(-depth)*mass*(0.267+0.293*eddy+0.11*k);
@@ -70,10 +75,26 @@ export const DISTANT_THUNDER_SOURCE = PLUME + glsl`
     vec2 offset=vec2(0.011,-0.024)/u_p.x;
     float relief=texture(u_lightField,fn+offset).r-cell.r;
     float wall=exp(-2.67*cell.r);
-    float time=t+0.12*u_seed.y;
-    float high=sheet(time-1.43,12.1)+0.361*sheet(time+1.27,5.91);
-    float low=sheet(time+3.39,8.43)+0.167*sheet(time-1.94,32.41);
-    float distant=sheet(time+0.961,14.71);
+    // Tie the strength of the discharges to the distance travelled
+    // by the storm. A hovering cloud should not strobe through a whole
+    // sequence of flashes during a short, slow loop.
+    float start=0.12*u_seed.y;
+    // Cells build and fade independently across the whole take. The
+    // discharge interval changes a little on successive wind turns.
+    float delay=0.0;
+    vec3 strength=vec3(1.0);
+    if (u_wind>=2.0 && u_phase>0.0) {
+      delay=0.307*(cos(start)-cos(u_theta+start));
+      vec3 age=start+vec3(0.31,2.47,4.19);
+      strength+=0.127*(sin(age+u_theta)-sin(age));
+    }
+    vec3 flashes=charge(t+start+delay)*strength;
+    float travel=windTravel();
+    if (travel<1.0 && t>0.0) {
+      vec3 resting=charge(start);
+      flashes=resting+(flashes-resting)*travel;
+    }
+    float high=flashes.x,low=flashes.y,distant=flashes.z;
     float top=spot((q-vec2(0.667,0.23))*vec2(4.23,6.31)/spread);
     float window=spot((q-vec2(0.838,0.529))*vec2(4.86,7.79)/spread);
     // The pink channel is visible through gaps, while the deep blue
@@ -96,8 +117,8 @@ export const DISTANT_THUNDER_SOURCE = PLUME + glsl`
       // Wind shears a curtain of rain beneath the anvil. The higher
       // streaks are nearly vertical, the bottom fans to the west.
       vec2 streak=vec2(q.x+0.144*q.y*q.y,0.413*q.y-0.2*q.x);
-      float wet=airAt(streak*vec2(15.7,3.7),-3.431);
-      float fine=airAt(turn(1.479)*vec2(0.317*q.y,streak.x)*vec2(81.31,8.67),-8.09);
+      float wet=windAt(streak*vec2(15.7,3.7),-3.431);
+      float fine=windAt(turn(1.479)*vec2(0.317*q.y,streak.x)*vec2(81.31,8.67),-8.09);
       float fall=smoothstep(0.701,0.853,q.y+0.076*wet)*smoothstep(0.087,0.391,q.x);
       float density=exp2(1.81*wet+0.49*fine);
       float rain=1.0-exp(-fall*density*0.456);

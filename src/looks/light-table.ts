@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
 import { RADIANCE } from './radiance.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { BOUNDED_LIGHT } from './light-motion.js';
 
 // Backlit glass. Expose the set once, including the space outside the
 // camera gate. A dark flag cuts across the wash and narrow lights at
 // two depths travel past the opening at different rates.
-export const STAND = RADIANCE + LIGHT_MOTION + glsl`
+export const STAND = RADIANCE + BOUNDED_LIGHT + glsl`
   // Use the same extents for the half-resolution lamp and full-size
   // camera. An ultrawide set needs room for rays past its frame edges.
   vec2 roomSize(){
@@ -14,7 +14,10 @@ export const STAND = RADIANCE + LIGHT_MOTION + glsl`
     return vec2(3.137+1.537*wide,1.931);
   }
   float sweepDistance(){
-    float rate=lightTravel(1.147);
+    // Preserve the original path at normal speed. Approach the end
+    // stops gradually so a faster cue still moves the reflector farther
+    // before the lamp has enough time to complete a second turn.
+    float rate=boundedTravel(1.147,1.553);
     return 1.373*rate/(1.0+0.537*rate);
   }
 `;

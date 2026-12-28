@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { HEIGHT_WRITE, HEIGHT_READ } from './height.js';
 import { RADIANCE } from './radiance.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 
 // Heights are stored at half resolution, with both camera passes
@@ -17,14 +17,14 @@ export const SURVEY = RADIANCE + HEIGHT_WRITE + glsl`
   }
 `;
 
-export const MODEL = RADIANCE + LIGHT_MOTION + HEIGHT_READ + glsl`
+export const MODEL = RADIANCE + LIGHT_MOTION + LIGHT_THROW + HEIGHT_READ + glsl`
   float paperNoise(vec2 p){
     vec2 fibre=turn(0.17)*p;
     return 0.517*grainField(p,213.0)+0.71*grainField(fibre*vec2(0.391,1.0),671.0)
            +0.937*grainField(p,991.0);
   }
   float passLight(float t,float speed,float offset) {
-    float travel=min(1.113,lightTravel(speed));
+    float travel=lightThrow(min(1.113,speed),1.207);
     float longWave=swingAt(2.119+offset,u_theta,travel);
     return 0.837*swingAt(offset,t,travel)+0.163*longWave;
   }

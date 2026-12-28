@@ -26,104 +26,59 @@ const SOFT_BOX = SPECTRAL_LIGHT + glsl`
   }
 `;
 
-// Five longitudinal facets and two sloping crowns. Track the two
-// planes that bound the ray, including their outward-facing normals.
+// Large slivers of cut glass crossing a strip of light. Work in the
+// plane of the polished table. The four uneven cuts each have their
+// own incidence angle and ray into the room.
 export const SHARDS = SOFT_BOX + glsl`
-  struct Cut {
-    vec4 enter;
-    vec4 leave;
-    vec4 adjacentIn;
-    vec4 adjacentOut;
-  };
-  void clipPlane(inout Cut cut,vec3 normal,float offset,vec3 p,vec3 ray){
-    float speed=dot(normal,ray);
-    float side=speed<0.0?-1.0:1.0;
-    float travel=side*(offset-dot(p,normal))/max(abs(speed),0.00001);
-    vec4 plane=vec4(normal,travel);
-    if(speed<0.0){
-      if(travel>cut.enter.w){cut.adjacentIn=cut.enter;cut.enter=plane;}
-      else if(travel>cut.adjacentIn.w)cut.adjacentIn=plane;
-    }else{
-      if(travel<cut.leave.w){cut.adjacentOut=cut.leave;cut.leave=plane;}
-      else if(travel<cut.adjacentOut.w)cut.adjacentOut=plane;
-    }
-  }
-  float facetCover(vec4 face,vec4 other,vec3 ray,float pixel){
-    // Project the two competing hit distances into the image plane.
-    // A cut edge occupies one pixel even when seen at a sharp angle.
-    vec3 a=face.xyz/max(0.0001,abs(dot(face.xyz,ray)));
-    vec3 b=other.xyz/max(0.0001,abs(dot(other.xyz,ray)));
-    float edge=abs(face.w-other.w)/clamp(length(a-b),0.031,7.0);
-    float blend=0.5*(1.0-smoothstep(0.0,pixel,edge));
-    return blend;
-  }
-  Cut jewel(vec3 p,vec3 ray,float width,float height,float cutAngle){
-    vec4 start=vec4(0,0,1,-20000.0),end=vec4(0,0,-1,20000.0);
-    Cut cut=Cut(start,end,start,end);
-    for(int j=0;j<5;j++){
-      float a=cutAngle+float(j)*TAU/5.0;
-      vec3 face=vec3(cos(a),0.0,sin(a));
-      clipPlane(cut,face+vec3(0,0.037,0),width,p,ray);
-      clipPlane(cut,face*1.239+vec3(0,1,0),height,p,ray);
-      clipPlane(cut,face*0.839-vec3(0,1,0),0.791*height,p,ray);
-    }
-    return cut;
-  }
-  // Large tinted soft boxes with cutouts, visible both in reflection
-  // and through the back of the crystal. Defocus follows the subject.
-  vec3 sunset(vec3 ray,vec3 hit,vec3 pigment,vec3 edge,vec3 white,vec2 m,float blur){
-    float a=dot(ray,vec3(0.713,0.91,0.319))+1.719*hit.y+0.351*m.y;
-    float b=dot(ray,vec3(0.913,-0.791,-0.471))+0.713*hit.x-0.771*hit.y-0.411*m.x;
-    vec3 light=stripLight(a,blur,pigment,edge,white);
-    light+=stripLight(b+0.139,blur,edge,pigment,white)*0.671;
-    light*=0.391+0.531*smoothstep(-0.53,0.871,ray.y+0.5*m.x);
-    return light+edge*bell((b+0.39)/0.317)*0.173;
-  }
-  // Blend the light from both faces. A normal halfway between cut
-  // faces points at the wrong source and can flash as a ridge moves.
-  struct Room {
-    vec3 tint;
-    vec3 base;
-    vec3 plum;
-    vec3 ruby;
-    vec3 orange;
-    vec3 amber;
+  struct Loft {
+    vec3 blue;
+    vec3 berry;
+    vec3 fire;
     vec3 white;
     vec2 key;
     vec2 fill;
-    float focus;
-    float pixel;
+    float blur;
   };
-  vec4 backLight(vec3 normal,vec3 inside,vec3 p,Room env){
-    float cosine=dot(inside,normal);
-    float trapped=1.0-smoothstep(0.773,0.873,cosine);
-    vec3 beam=refract(inside,-normal,1.567);
-    vec3 rear=sunset(beam,p,env.ruby,env.orange,env.amber,env.fill,env.focus);
-    vec3 bounce=sunset(reflect(inside,normal),p,env.ruby,env.orange,env.amber,env.fill,env.focus);
-    return vec4(mix(rear,bounce,trapped),trapped);
+
+  vec3 facetRay(vec2 slope,vec2 p,vec2 hit,float thick,float roll,Loft room){
+    vec3 normal=normalize(vec3(slope,1.0));
+    vec3 view=vec3(0,0,-1);
+    vec3 clear=refract(view,normal,1.0/1.557);
+    vec3 front=reflect(view,normal);
+    float rim=1.0-normal.z;
+    float fresnel=0.049+0.951*rim*rim*rim*rim*rim;
+    vec2 axis=vec2(0.971,0.423);
+    float plane=dot(axis,p)+0.349*room.key.x+0.31*roll;
+    float rake=0.739*dot(hit,vec2(0.57,1.1));
+    float offset=plane+rake;
+    float reflection=dot(front,vec3(axis,0.39));
+    vec3 reflected=stripLight(reflection+offset,room.blur,room.fire,room.blue,room.white);
+    // A ray travelling to the silvered back has to cross the wedge
+    // twice. A small angular separation splits the reflected source.
+    float path=2.0*thick/(-clear.z);
+    vec2 foot=hit+path*clear.xy;
+    float glass=dot(clear.xy,vec2(-0.917,1.361));
+    float shift=0.073*rim+0.31*path;
+    float through=glass+dot(foot,vec2(1.413,0.931))+0.131*p.y-0.293*room.fill.y+0.391*roll;
+    vec3 cool=stripLight(through+shift,room.blur,room.blue,room.berry,room.white);
+    vec3 warm=stripLight(through-shift,room.blur,room.fire,room.berry,room.white);
+    float tilt=dot(foot,vec2(-3.31,0.371))+glass-0.59*room.fill.x;
+    float band=bell((tilt+0.331)/0.379);
+    vec3 beam=mix(warm,cool,0.473+0.397*sin(tilt*4.17+roll));
+    beam+=room.berry*(0.029+0.219*band);
+    float streak=0.017+room.blur;
+    float carry=0.017/streak;
+    vec3 echo=room.blue*bell((tilt+shift)/streak)+room.fire*bell((tilt-shift)/streak);
+    beam+=echo*carry*(0.073+0.637*u_complexity);
+    float image=dot(foot,vec2(2.17,0.317))-0.519*glass-0.139*room.key.y;
+    float caustic=grazing(image,0.013+room.blur,0.073+room.blur);
+    float shadow=1.0-0.69*bell((image-0.079)/(0.051+room.blur));
+    vec3 fan=mix(room.blue,room.fire,smoothstep(-0.019,0.073,image));
+    beam=beam*shadow+fan*caustic*carry*(0.091+0.337*band);
+    vec3 transmission=exp(-max(vec3(0.0),vec3(1.0)-room.berry)*path*7.317);
+    return reflected*(0.57+1.91*fresnel)+beam*transmission*(1.0-fresnel);
   }
-  vec4 faceLight(vec3 front,vec3 hit,vec3 view,vec3 cut,Room env){
-    vec3 inside=refract(view,front,1.0/1.567);
-    Cut tail=jewel(hit,inside,cut.x,cut.y,cut.z);
-    float path=clamp(tail.leave.w,0.0,2.0*cut.y);
-    vec3 exitPoint=hit+inside*path;
-    vec4 rear=backLight(normalize(tail.leave.xyz),inside,exitPoint,env);
-    float portion=facetCover(tail.leave,tail.adjacentOut,inside,env.pixel);
-    if(portion>0.0){
-      vec3 normal=normalize(tail.adjacentOut.xyz);
-      rear=mix(rear,backLight(normal,inside,exitPoint,env),portion);
-    }
-    float rim=1.0-abs(dot(front,view));
-    float fresnel=0.049+0.951*pow(clamp(rim,0.0,1.0),5.0);
-    vec3 passing=exp((env.tint-vec3(1.0))*path*(5.371+4.317*u_complexity));
-    vec3 room=sunset(reflect(view,front),hit,env.tint,env.plum,env.white,env.key,env.focus);
-    vec3 tinted=passing*(rear.rgb*mix(0.47,0.839,rear.w)+env.base*mix(0.619,0.17,rear.w));
-    vec3 light=tinted+room*(0.531+0.731*fresnel);
-    light*=0.37+1.49*smoothstep(0.019,0.481,peak3(light));
-    float high=bell((exitPoint.x+0.31*hit.y-0.131*env.fill.x)/0.037);
-    light+=mix(env.amber,env.white,0.37)*high*peak3(rear.rgb)*0.73;
-    return vec4(light,0.039+0.739*peak3(room)+0.473*peak3(rear.rgb));
-  }
+
   vec3 renderLook(vec2 uv,vec2 fn){
     float t=lightPhase(),travel=boundedTravel(1.233,1.037);
     vec2 m=lampOrbit(u_seed.x+2.217,t,travel);
@@ -131,71 +86,108 @@ export const SHARDS = SOFT_BOX + glsl`
     vec2 p=framePoint(fn);
     float ratio=u_resolution.x/u_resolution.y;
     float wide=max(0.0,ratio-1.791);
-    float shift=0.397*wide;
-    float zoom=1.0+0.219*(1.0-smoothstep(0.61,1.73,ratio));
-    p*=zoom;
-    float aa=zoom*1.113*opticalPixel();
-    vec3 ruby=gel(u_pal[1]),tangerine=gel(u_pal[2]);
-    vec3 plum=dispersed(u_pal[1],-0.671),amber=gel(u_pal[3]),white=lampColour();
-    float shaft=bell((p.x+0.371*p.y+0.39*m.x-0.351)/0.213);
-    float upper=spot((p-vec2(-0.591-shift+0.191*m.x,0.491))*vec2(3.1,4.171));
-    float lower=spot((p-vec2(0.731+shift+0.19*n.y,-0.421))*vec2(2.531,3.639));
-    vec3 c=plum*(0.019+0.19*upper)+tangerine*(0.009+0.189*lower)+ruby*(0.007+0.093*shaft);
+    float tall=1.0-smoothstep(0.473,1.79,ratio);
+    float aa=opticalPixel();
+    // Tighter spacing and narrower cuts at higher repeat counts. The
+    // softest layers enter gradually as the complexity control rises.
+    float scale=3.6/max(u_p.x,0.01);
+    vec3 pigment=gel(u_pal[1]),copper=gel(u_pal[2]);
+    vec3 iris=dispersed(u_pal[1],-0.937),gold=gel(u_pal[3]),white=lampColour();
+    vec2 air=turn(0.637)*(p+vec2(0.031*m.y,0.041*n.y))*vec2(2.793,0.413);
+    float haze=grainField(air,2.171)+0.37*grainField(air,9.93)+0.17*grainField(air,23.71);
+    float upper=spot((p-vec2(-0.531-0.31*wide+0.191*m.x,0.43))*vec2(2.113,4.71));
+    float lower=spot((p-vec2(0.631+0.319*wide+0.19*n.y,-0.493))*vec2(2.531,3.639));
+    float shaft=bell((p.x-0.711*p.y+0.339*m.x-0.479+0.097*haze)/0.193);
+    vec3 c=iris*(0.019+0.219*upper)+copper*(0.009+0.17*lower)+pigment*(0.009+0.179*shaft);
+    c*=0.83+0.37*haze;
     vec3 shine=vec3(0);
-    for(int i=0;i<9;i++){
-      float k=float(i),f=k/8.0,side=i%2==0?1.0:-1.0;
+    for(int i=0;i<10;i++){
+      float k=float(i),f=k/9.0,side=i%2==0?1.0:-1.0;
       vec2 seed=hash22(vec2(k+0.391,u_seed.y));
-      float lift=sin(1.71*k+0.917*m.x-0.59*n.y);
+      float lift=sin(1.731*k+0.917*m.x-0.59*n.y);
       float tumble=0.39*m.x+0.217*n.y+0.39*lift;
-      float depth=0.471+0.529*f;
-      float focus=0.023*(1.0-smoothstep(0.0,0.461,f));
-      float px=aa+focus;
-      float angle=0.471+0.127*side+0.519*(seed.y-0.5)+0.191*tumble;
-      float bank=fract(0.319*floor(k*0.5)+0.219+0.137*seed.x);
-      float reach=min(1.0,0.231+0.43*ratio);
-      vec2 center=vec2(side*((0.191+0.731*bank)*reach+shift*(0.571+0.813*bank)),0.93*(seed.y-0.5)-0.113*side);
-      center.x+=side*0.091*(1.0-smoothstep(0.561,1.09,ratio));
-      center+=depth*vec2(0.117*m.x-0.077*n.x,0.231*lift+0.093*m.y);
-      vec2 q=turn(angle)*(p-center);
-      float width=(0.171+0.217*seed.y)*depth*u_p.y/u_p.x;
-      float height=0.139+0.117*seed.x+0.271*depth;
-      float cut=0.371*k+0.237*lift+0.139*m.x;
-      float tilt=0.197*side+0.093*n.y;
-      float bound=max(abs(q.x)-1.49*width,abs(q.y)-height-width);
-      if(bound>0.173)continue;
-      vec3 o=vec3(q,0),view=vec3(0,0,-1);
-      o.yz=turn(tilt)*o.yz;
-      view.yz=turn(tilt)*view.yz;
-      // Expand the solid by a subpixel, then filter inwards. Exterior
-      // rays never see a reflection from an infinitely extended plane.
-      vec3 shape=vec3(width+0.73*px,height+0.917*px,cut);
-      Cut crystal=jewel(o,view,shape.x,shape.y,shape.z);
-      float span=crystal.leave.w-crystal.enter.w;
-      if(span<=0.0)continue;
-      vec3 gradient=crystal.enter.xyz/min(-0.00001,dot(crystal.enter.xyz,view))
-                   -crystal.leave.xyz/max(0.00001,dot(crystal.leave.xyz,view));
-      // At grazing incidence a tiny distance on screen spans a long
-      // path through glass. Keep the projected footprint unbounded.
-      float distanceToEdge=span/max(length(gradient),1.0);
-      float mask=smoothstep(0.0,1.57*px,distanceToEdge);
-      vec3 tint=dye(plum,tangerine,0.171+0.691*seed.y);
-      Room env=Room(tint,c,plum,ruby,tangerine,amber,white,m,n,focus,1.51*px);
-      vec3 hit=o+view*clamp(crystal.enter.w,-height,height);
-      float part=facetCover(crystal.enter,crystal.adjacentIn,view,env.pixel);
-      vec4 light=faceLight(normalize(crystal.enter.xyz),hit,view,shape,env);
-      if(part>0.0){
-        vec3 facet=normalize(crystal.adjacentIn.xyz);
-        light=mix(light,faceLight(facet,hit,view,shape,env),part);
-      }
-      float line=penumbra((distanceToEdge-0.937*px)/zoom,0.0023+focus)*0.0031/(0.0031+focus);
-      vec3 key=mix(tint,white,0.57)*line*light.w;
-      key+=tint*bell(distanceToEdge/(0.023+focus))*light.w*0.17;
-      key*=smoothstep(0.0,0.941*px,distanceToEdge);
-      c=mix(c,light.rgb,mask*depth);
-      shine=shine*(1.0-0.791*mask)+key;
+      float layer=smoothstep(0.0,0.43,f+u_complexity-0.13);
+      float depth=(0.337+0.663*f)*layer;
+      if(layer==0.0)continue;
+      float focus=0.049*(1.0-smoothstep(0.0,0.751,f))+0.013*smoothstep(0.91,1.0,f);
+      float px=length(vec2(1.271*aa,focus));
+      float angle=0.671+0.083*side+0.331*(seed.y-0.5)+0.119*tumble;
+      float bank=fract(0.337*floor(k*0.5)+0.13+0.139*seed.x);
+      bank=0.47+(bank-0.47)*scale;
+      float reach=min(1.0,0.179+0.437*ratio);
+      vec2 center=vec2(side*((0.319+0.519*bank)*reach+wide*(0.231+0.331*bank)),0.393*(seed.y-0.5)+side*0.031);
+      center+=depth*vec2(0.053*m.x-0.031*n.x,0.137*lift+0.063*m.y);
+      vec2 q=turn(angle)*(p-center)*side;
+      float width=(0.103+0.069*seed.y)*u_p.y*scale*(0.49+0.63*depth)*(1.0-0.391*tall);
+      float cut=0.079+0.221*seed.x+0.079*tumble-0.137*tall;
+      float limit=width*1.39+0.163+2.0*focus;
+      if(abs(q.x)>limit)continue;
+      vec3 dyeRay=dye(iris,copper,0.139+0.737*seed.y);
+      // Streaks from the narrow end of the prism dissolve into the
+      // air behind it. Keep the falloff continuous across the bound.
+      float deflect=q.x-width*0.931-0.117*q.y+0.021*haze+0.039*lift;
+      float spread=0.027+focus+0.117*abs(q.y);
+      float flash=bell(deflect/spread)*0.037/spread;
+      float scatter=1.0-smoothstep(0.37*limit,limit,abs(q.x));
+      float strip=bell((q.y+0.139*lift-0.137*n.x)/0.361);
+      float pool=scatter*strip*(0.39+0.213*haze)*layer;
+      c+=(dyeRay*flash+iris*0.169*bell((deflect+0.149)/0.219))*pool;
+      float lean=0.039+0.061*lift;
+      float edge=q.x+lean*q.y;
+      float point=0.41+0.39*seed.y;
+      float rake=1.079+1.179*seed.x;
+      float bottom=q.y+cut-rake*q.x;
+      float top=0.69+0.191*seed.y-q.y-1.19*q.x;
+      vec4 dist=vec4(width+edge,width-edge,bottom*inversesqrt(1.0+rake*rake),top*0.643);
+      float edgeDist=min(min(dist.x,dist.y),min(dist.z,dist.w));
+      if(edgeDist < -px)continue;
+      float cover=smoothstep(-px,px,edgeDist);
+      float roll=0.639*sin(3.171*k+0.773*m.y)+0.269*n.y;
+      vec4 slopes=vec4(0.791+0.417*roll,1.073-0.691*roll,1.331+0.439*lift,0.789+0.513*point);
+      vec4 surfaces=dist*slopes;
+      float z=min(min(surfaces.x,surfaces.y),min(surfaces.z,surfaces.w));
+      // Filter light from the adjacent faces over the same footprint
+      // as the silhouette. A normal halfway between faces can reveal
+      // a completely different lamp when a corner crosses a pixel.
+      vec4 delta=surfaces-z;
+      vec4 weight=1.0-smoothstep(vec4(0),px*(slopes+1.013),delta);
+      weight/=dot(weight,vec4(1));
+      float thick=max(0.0,z);
+      Loft room=Loft(iris,dyeRay,copper,white,m,n,focus*1.37);
+      vec3 ray=vec3(0);
+      if(weight.x>0.0)ray+=weight.x*facetRay(slopes.x*vec2(-1,-lean),p,q,thick,roll,room);
+      if(weight.y>0.0)ray+=weight.y*facetRay(slopes.y*vec2(1,lean),p,q,thick,roll,room);
+      if(weight.z>0.0)ray+=weight.z*facetRay(slopes.z*normalize(vec2(rake,-1)),p,q,thick,roll,room);
+      if(weight.w>0.0)ray+=weight.w*facetRay(slopes.w*normalize(vec2(1.19,1)),p,q,thick,roll,room);
+      float arc=bell((q.y-0.191*tumble-0.21*q.x+0.071)/0.311);
+      float high=bell((q.y-0.217*m.x+0.193*lift)/0.113);
+      float gleam=0.173+0.693*arc+0.671*high+0.319*peak3(ray);
+      // Penumbra filters the profile at opticalPixel(). Place its
+      // maximum on the inside of the bevel, clear of the silhouette.
+      float rim=penumbra(edgeDist-0.737*px,0.0021+focus)*0.0021/(0.0021+focus);
+      float ghost=penumbra(edgeDist-0.013,0.0031+focus)*0.0031/(0.0031+focus)*u_complexity;
+      // A sliver of the soft box along a ridge. The eye follows it
+      // into the colour, then back out as the lamp slides across.
+      vec4 profile=smoothstep(vec4(0),(0.0041+1.39*px)*(slopes+1.23),delta);
+      float ridge=1.0-2.0/(1.0+dot(vec4(1.0)-profile,vec4(1.0)));
+      float path=q.y-0.091*q.x+0.371*m.y-0.437*seed.x+0.519*lift;
+      float glow=0.029+0.391*bell(path/0.239)+1.691*bell((path+0.037)/0.073);
+      float bloom=bell((path+0.037)/0.183);
+      float fire=bell((q.x-0.217*q.y+0.019*roll)/0.169)*bloom;
+      float lip=0.0041/(0.0041+px);
+      vec3 facet=mix(iris,gold,point)*0.171*ghost+mix(dyeRay,white,0.41)*(1.031*rim+1.519*lip*ridge*glow);
+      facet+=dyeRay*0.141*bell(edgeDist/(0.023+focus));
+      facet+=mix(dyeRay,white,0.21)*fire*(0.219+0.173*roll);
+      float signal=cover*depth;
+      ray*=0.957+0.043*grainField(q,137.31);
+      float film=0.391+0.877*smoothstep(0.013,0.53,peak3(ray));
+      c=mix(c,ray*film+c*0.19,signal);
+      // Transmit the low-frequency room light through the next
+      // crystal. Strongly attenuate the crisp rims behind the cut.
+      shine=shine*(1.0-0.981*cover*smoothstep(0.0,0.827,depth))+facet*gleam*signal;
     }
-    float veil=aperture(fn);
-    return negativeLight(c*veil,shine*veil,fn);
+    float gate=aperture(fn);
+    return negativeLight(c*gate,shine*gate,fn);
   }
 `;
 
@@ -203,18 +195,47 @@ export const SHARDS = SOFT_BOX + glsl`
 // depends on distance through its coating. Catch the strip box again
 // in the polished lip a few millimetres below the first reflection.
 export const PLANES = SOFT_BOX + glsl`
+  // Rays from the moving sheets pass through a single lamp house.
+  // Outside its aperture let the signal fade to black; a hard clamp
+  // would extrude the end of the source into the edge of the stage.
+  vec3 reflectorAt(vec2 p,float focus,float spread) {
+    vec2 size=vec2(textureSize(u_material,0));
+    vec2 st=p*vec2(size.y/size.x,-1.0);
+    float fall=1.0-smoothstep(0.37,0.497,max(abs(st.x),abs(st.y)));
+    float radius=length(vec2(size.y*0.931*opticalPixel(),size.y*focus+spread));
+    float lod=log2(max(1.0,0.571*radius));
+    vec2 a=radius*vec2(0.369,0.137)/size,b=radius*vec2(0.137,-0.369)/size;
+    vec3 light=textureLod(u_material,0.5+st+a,lod).rgb+textureLod(u_material,0.5+st-a,lod).rgb;
+    light+=textureLod(u_material,0.5+st+b,lod).rgb+textureLod(u_material,0.5+st-b,lod).rgb;
+    return light*(0.25*fall);
+  }
   vec3 renderLook(vec2 uv,vec2 fn){
     float t=lightPhase(),travel=boundedTravel(1.231,1.067);
     vec2 m=lampOrbit(u_seed.y+2.591,t,travel);
     vec2 n=lampOrbit(u_seed.w+1.217,-t,travel);
-    vec2 p=boxOrbit(fn);
+    float ar=u_resolution.x/u_resolution.y;
+    float span=max(0.0,ar-1.89);
+    float wide=smoothstep(1.91,4.79,ar);
+    float tall=1.0-smoothstep(0.49,1.37,ar);
+    float zoom=(1.0+0.29*tall)/(1.0+0.137*span);
+    vec2 p=framePoint(fn)*zoom;
     vec3 violet=gel(u_pal[1]),copper=gel(u_pal[2]);
     vec3 blue=dispersed(u_pal[1],-0.991),pale=lampColour();
     float roof=spot((p-vec2(-0.39+0.271*m.y,0.517))*vec2(2.53,4.913));
     float bed=spot((p-vec2(0.531+0.311*n.y,-0.493))*vec2(2.17,3.971));
     vec3 c=blue*(0.017+0.139*roof)+copper*(0.019+0.219*bed);
+    vec3 film=gel(u_pal[3]);
+    vec2 world=framePoint(fn);
+    // The unfocused sources are wider than the texture filter. Use
+    // their optical profiles directly to keep long diagonals smooth.
+    float pool=bell((world.x+0.79+0.417*span+0.21*m.x)/(0.517+0.11*span));
+    float shaft=world.y-0.277*p.x-0.119*n.y-0.171;
+    float side=bell((world.y+0.391*p.x+0.27*m.y-0.171)/0.213);
+    vec3 wing=stripLight(shaft,0.061,blue,copper,mix(pale,blue,0.719*wide));
+    c+=pool*(wing*(0.237+0.157*wide)+mix(violet,film,0.31)*side*(0.171+0.107*wide));
+    c+=mix(copper,violet,0.471)*bell((world.y-0.119*p.x+0.197*m.x)/0.231)*0.039;
     vec3 caustic=vec3(0);
-    float aa=0.917*opticalPixel();
+    float aa=0.917*opticalPixel()*zoom;
     float scale=u_p.x*(0.793+0.411*u_complexity)/3.0;
     for(int i=0;i<7;i++){
       float k=float(i),z=k/6.0,hand=i%2==0?1.0:-1.0;
@@ -224,26 +245,53 @@ export const PLANES = SOFT_BOX + glsl`
       vec2 q=turn(axis+0.13*m.y*z)*(p-camera);
       float lift=0.147*sin(phase+0.671*m.y)+0.057*n.x;
       float gap=0.279+0.393*z;
-      float y=q.y-hand*(lift+gap/scale);
+      // Two more distant panes cross the opposite wing of the stage.
+      float sideMount=(i==1||i==2)?-hand:hand;
+      float y=q.y-sideMount*(lift+gap/scale);
       float width=(0.291+0.137*sin(phase+0.317*m.y))*u_p.y;
       float d=abs(y)-width;
-      float focus=0.031*pow(1.0-z,3.0);
+      if(d>0.527)continue;
+      float focus=0.017*pow(1.0-z,3.0);
       float px=aa+focus;
       float mask=1.0-smoothstep(-px,px,d);
       float sweep=q.x+hand*y*0.873+0.171*k+0.591*m.x-0.37+0.371*n.y;
+      sweep+=wide*(0.179+0.331*hand);
       float key=bell(sweep/0.171);
       float warm=0.5+0.49*sin(phase-0.719*n.x);
       vec3 tint=i%2==0?dye(blue,violet,warm):dye(copper,violet,0.271*warm);
       vec3 glass=stripLight(sweep,focus,tint,blue,pale);
       float oblique=0.511+0.347*sin(phase+0.39*m.x);
       float thickness=0.017+0.019*oblique;
+      // Sample in the local plane of each polished face. Its return
+      // is offset by twice the depth, with opposite handedness.
+      float loc=q.x/zoom;
+      // Offset the source on the two remote panels as the frame
+      // broadens. Avoid scaling the reflection along a single axis.
+      float gate=hand*(k-1.71)*0.037*span;
+      if(i==1||i==2)gate-=0.47*span;
+      float place=sin(1.217*k+0.713*n.y);
+      float index=0.37*oblique+0.13*z;
+      vec2 rack=vec2(0.231*n.x+0.17*hand-0.137*place,0.037*m.y);
+      vec2 plane=vec2((loc-gate)*0.551,y*(0.571+0.317*z)/zoom);
+      vec2 ray=turn(hand*(0.337+0.273*place))*plane+rack;
+      vec3 spotLight=reflectorAt(ray,focus,0.719);
+      vec3 backLight=reflectorAt(ray*vec2(1.0,-1.0)+vec2(index,-2.0*thickness),focus,2.39);
+      float image=luma709(spotLight);
+      float specular=smoothstep(0.139,0.717,image);
+      float scattered=luma709(backLight);
+      vec3 amber=mix(film,tint,0.391);
+      vec3 violetRay=mix(blue,violet,0.31+0.37*warm);
+      vec3 reflectionColour=dye(violetRay,amber,0.5+0.713*(spotLight.r-spotLight.b));
       float edge=1.0-smoothstep(0.0,thickness+px,abs(d));
       float density=0.731+0.211*y/width;
       float reflection=bell((d+0.141*width)/(0.731*width));
       vec3 transmission=exp(-max(0.0,density)*(vec3(1.0)-tint)*(0.453+1.239*oblique));
       vec3 flag=c*transmission*0.891;
       flag+=tint*(0.009+0.103*reflection+0.051*key);
-      flag+=glass*(0.331+0.217*edge+0.231*oblique);
+      flag+=glass*(0.213+0.217*edge+0.131*oblique);
+      flag+=reflectionColour*image*(0.191+0.617*oblique);
+      flag+=mix(blue,tint,0.31)*backLight.b*0.113;
+      flag+=mix(copper,amber,0.29)*backLight.r*0.171;
       float rim=penumbra(d+0.003,0.0027+focus);
       float ghost=penumbra(d+thickness,0.0023+focus);
       float shine=0.117+0.871*key+0.393*bell((sweep-0.237)/0.37);
@@ -252,9 +300,30 @@ export const PLANES = SOFT_BOX + glsl`
       lip+=mix(copper,tint,warm)*ghost*shine*area*0.437;
       lip+=tint*edge*shine*(0.171+0.557*oblique);
       lip+=glass*bell((d-0.017)/(0.051+focus))*0.171;
+      float returnRim=penumbra(d+0.91*thickness,0.00139+focus);
+      float seam=penumbra(d+0.617*thickness,0.271*thickness+focus);
+      float facet=clamp(-d/thickness,0.0,1.0);
+      float outer=1.0-smoothstep(0.0,px,abs(d+0.53*thickness)-0.471*thickness);
+      float glint=bell((loc-0.53*n.x+0.71*hand+0.37*k-1.171+0.23*span)/0.227);
+      float prism=bell((sweep-0.177-0.371*z)/0.091);
+      float edgeKey=0.091+0.43*glint+0.41*key+0.27*prism+0.39*scattered;
+      vec3 lightCut=mix(tint,pale,0.13+0.719*pow(facet,4.0));
+      flag=mix(flag,lightCut*(0.037+edgeKey*(0.39+0.53*facet)),area*outer*0.79);
+      flag*=1.0-0.451*seam*area;
+      float edgeScatter=0.021+0.739*specular+1.117*scattered;
+      vec3 rimHue=mix(tint,film,0.179+0.417*image);
+      lip+=rimHue*(rim*0.717+edge*0.317+1.431*returnRim)*edgeScatter*area;
+      lip+=mix(reflectionColour,pale,0.319)*mask*(0.027+0.713*key)*specular;
+      lip+=amber*area*scattered*bell((d+0.31*thickness)/(0.171*thickness+px))*0.71;
+      float echo=penumbra(d+1.39*thickness,0.0016+0.271*focus);
+      float score=penumbra(d-0.001,0.00119+0.417*focus);
+      lip+=lightCut*echo*area*edgeKey*0.547;
+      lip+=mix(film,pale,0.49)*score*area*(0.213+1.419*prism+1.31*edgeKey);
+      lip+=pale*returnRim*area*glint*(0.617+0.713*image);
+      lip+=tint*0.29*specular*key*mask;
       float dust=1.0+0.071*grainField(vec2(q.x,y),181.0);
       c=mix(c,flag*dust,mask);
-      caustic=mix(caustic,caustic*transmission,mask)+lip;
+      caustic=mix(caustic,caustic*transmission*0.861,mask)+lip;
     }
     float veil=aperture(fn);
     return negativeLight(0.87*c*veil,caustic*veil*veil,fn);

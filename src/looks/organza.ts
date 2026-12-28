@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 import { TEXTILE } from './textile.js';
 
 // Backlit veils of fine organza. One breeze pulls at a group of loose
 // hems. A fold scatters most when it turns edge-on. The rest passes
 // the light from the thinner fabric behind it.
-export const ORGANZA = TEXTILE + glsl`
+export const ORGANZA = TEXTILE + LIGHT_THROW + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=(fn-0.5)*gateSpan();
     if(u_p.z>0.5) p.y=-p.y;
     float span=clothScale();
     float px=filmPixel();
     float t=lightPhase();
-    float travel=lightTravel(1.17);
+    float travel=lightThrow(1.17,1.49);
     float slide=breath(1.173,t,travel);
     float arc=breath(3.273,t,travel);
     float x=p.x/span;

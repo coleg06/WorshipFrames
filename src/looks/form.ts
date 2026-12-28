@@ -7,7 +7,7 @@ import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
 import { ARC_SOURCE } from './brass-arc.js';
 
 export const FORM_LOOKS: readonly LookManifest[] = [
-  {
+  stillLife({
     id: 11,
     slug: 'arc',
     name: 'Arc',
@@ -32,7 +32,7 @@ export const FORM_LOOKS: readonly LookManifest[] = [
     fragmentSource: ARC_SOURCE,
     provenance: BEAM_SHADER_PROVENANCE,
     tags: ['geometry', 'architectural', 'christmas', 'ultrawide', 'brass', 'reflection'],
-  },
+  }, 'planished', 'metal'),
   stillLife({
     id: 12,
     slug: 'nave',

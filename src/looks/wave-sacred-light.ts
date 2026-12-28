@@ -321,7 +321,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: NIGHT_NAVE, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['candles', 'christmas-eve', 'nave', 'vigil'],
-  }, 'chapel', 'architecture', 4),
+  }, 'chapel', 'architecture', 5),
   stillLife({
     id: 51, slug: 'sunburst-horizon', name: 'Sunburst Horizon', family: 'form',
     version: 2, composition: 'horizon', channels: ['E', 'W'],

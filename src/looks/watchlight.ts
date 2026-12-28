@@ -43,6 +43,16 @@ export const WATCH_LIGHT = WICK + glsl`
     return (flame*shell*fade+vec3(0.489,0.049,0.004)*ember)*b.heat;
   }
 
+  // A short hold samples a small change in the existing window haze.
+  // Keep the full drift on longer takes, independently of wick flutter.
+  float windowAir(vec2 p,vec2 travel,float start) {
+    float haze=stream(p,travel,u_phase*max(1.0,u_osc)+start);
+    if(u_loopSec*u_speed<20.0 && u_phase>0.0) {
+      haze=roomCycle(haze,stream(p,travel,start));
+    }
+    return haze;
+  }
+
   vec3 renderLook(vec2 uv,vec2 fn) {
     float aspect=u_resolution.x/u_resolution.y;
     float wide=smoothstep(1.79,4.01,aspect);
@@ -88,10 +98,10 @@ export const WATCH_LIGHT = WICK + glsl`
     float energy=0.844*envelope.heat+0.156*b.heat;
     vec3 c=roomLight(plate,0.213);
     // Cool light from outside the window is independent of the wick.
-    float wind=stream(p*vec2(0.0027,0.0043)+u_seed.xy,vec2(1.63,0.29),u_phase*max(1.0,u_osc));
+    float wind=windowAir(p*vec2(0.0027,0.0043)+u_seed.xy,vec2(1.63,0.29),0.0);
     float windowLight=(1.0-jamb)*(1.0-smoothstep(391.0,729.0,p.x));
     c+=windowLight*(plate*(0.465+1.18*wind)+wall*u_p.z*(0.016+0.014*wind));
-    float mist=stream(p*vec2(0.0023,0.0039)+u_seed.zw,vec2(-0.34,-1.061),u_phase*max(1.0,u_osc)+0.371);
+    float mist=windowAir(p*vec2(0.0023,0.0039)+u_seed.zw,vec2(-0.34,-1.061),0.371);
     float transfer=exp2(1.09*mist);
     // The moving pool rakes the grain across the sill. The tank
     // shields the lower part of the base, leaving the top shoulder lit.

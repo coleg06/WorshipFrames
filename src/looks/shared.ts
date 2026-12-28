@@ -42,8 +42,8 @@ export function param(
 }
 
 /** Strips leading indentation so shader sources read cleanly in compile logs. */
-export function glsl(strings: TemplateStringsArray): string {
-  const raw = strings.raw.join('');
+export function glsl(strings: TemplateStringsArray, ...sections: string[]): string {
+  const raw = String.raw(strings, ...sections);
   const lines = raw.replace(/^\n/, '').split('\n');
   const indents = lines.filter((l) => l.trim().length > 0).map((l) => /^ */.exec(l)![0].length);
   const cut = indents.length ? Math.min(...indents) : 0;

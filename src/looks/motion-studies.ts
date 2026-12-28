@@ -96,9 +96,9 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('shafts', 'Light shafts', 0, 1.4, 0.85, false),
     ],
     ...DAYBREAK,
-  }, 'cascades', 'landscape'),
+  }, 'cascades', 'landscape', 3),
   {
-    ...motion, version: 2, id: 377, slug: 'footlight-mist', name: 'Footlight Mist',
+    ...motion, version: 3, id: 377, slug: 'footlight-mist', name: 'Footlight Mist',
     defaultFinishId: 6, defaultFinishParams: Object.freeze([64, 81, 72]),
     family: 'haze', composition: 'horizon', defaultPaletteId: 114,
     tags: ['stage', 'lights', 'beams', 'haze', 'reflection', 'concert'],
@@ -147,7 +147,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('gold', 'Gold light', 0.1, 1.8, 0.96, false),
     ],
     fragmentSource: LAST_LIGHT,
-  }, 'embersea', 'landscape'),
+  }, 'embersea', 'landscape', 3),
   {
     ...motion, version: 2, id: 381, slug: 'daylight-leak', name: 'Daylight Leak',
     family: 'haze', composition: 'field', defaultPaletteId: 125,
@@ -171,7 +171,7 @@ export const MOTION_STUDIES: readonly LookManifest[] = Object.freeze([
       param('shafts', 'Shafts', 0.12, 2.3, 1.18, false),
     ],
     lightSource: CEDARS, fragmentSource: SUNLIT_GROVE,
-  }, 'redwood', 'landscape'),
+  }, 'redwood', 'landscape', 3),
   stillLife({
     ...motion, id: 383, slug: 'orbital-dawn', name: 'Orbital Dawn',
     defaultFinishId: 6, defaultFinishParams: Object.freeze([47, 102, 76]),

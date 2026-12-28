@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { RADIANCE } from './radiance.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { FILM_PIXEL } from './film-gate.js';
 import { glsl } from './shared.js';
 
 // Resolve a thick oil ground at two scales. The broad underside of
 // a knife stroke is dark, while the lifted crest catches the narrow
 // light. The pigment remains registered to the ridges in the paint.
-export const IMPASTO = RADIANCE + LIGHT_MOTION + FILM_PIXEL + glsl`
+export const IMPASTO = RADIANCE + LIGHT_MOTION + LIGHT_THROW + FILM_PIXEL + glsl`
   float ridge(vec2 st,float mip) {
     return log2(0.079+textureLod(u_material,st,mip).g);
   }
@@ -36,7 +36,7 @@ export const IMPASTO = RADIANCE + LIGHT_MOTION + FILM_PIXEL + glsl`
     vec2 slope=knife*0.417+bristle*(0.313+0.617*detail);
     vec3 normal=normalize(vec3(-weight*slope,1.0));
     vec2 p=(pos-0.5*size)/size.y;
-    float t=lightPhase(),travel=lightTravel(1.131);
+    float t=lightPhase(),travel=lightThrow(1.131,1.49);
     float slide=swingAt(0.417,t,travel);
     float shift=swingAt(2.017,t,travel);
     float tilt=swingAt(4.31,2.0*t,travel);

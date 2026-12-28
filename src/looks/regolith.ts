@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 import { ORBITAL_LENS } from './orbital-optics.js';
 
-export const GRAZING_LIGHT = ORBITAL_LENS + glsl`
+export const GRAZING_LIGHT = ORBITAL_LENS + LIGHT_THROW + glsl`
   // Orthographic disk sample on the visible hemisphere. The moving
   // terminator comes from the light direction and the surface normal.
   vec3 basalt(vec2 xy,float pixel) {
@@ -18,7 +19,7 @@ export const GRAZING_LIGHT = ORBITAL_LENS + glsl`
     vec2 q=(fn-center)*vec2(aspect,1.0);
     float aa=opticalPixel();
     float t=lightPhase();
-    float span=min(1.0,lightTravel(1.0));
+    float span=lightThrow(1.0,1.087);
     float drift=swingAt(0.47,t,span);
     float tilt=swingAt(0.11,t+0.613*(1.0-cos(t)),span);
     float angle=0.061*tilt+0.173;

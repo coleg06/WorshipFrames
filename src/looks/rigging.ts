@@ -8,7 +8,7 @@ import { LIGHT_MOTION } from './light-motion.js';
 // Work in the plane of a single flown lighting bridge. The camera
 // resolves four steel chords, the lacing between them and the cables
 // on top. The rear face sits higher when seen from the auditorium.
-export const RIGGING = STILL_LIFE + LIGHT_MOTION + glsl`
+export const LAMP_HARDWARE = glsl`
   float cover(float distance,float r,float aa) {
     return min(1.0,r/aa)*(1.0-smoothstep(r-aa,r+aa,abs(distance)));
   }
@@ -87,7 +87,9 @@ export const RIGGING = STILL_LIFE + LIGHT_MOTION + glsl`
     enamel+=tint*power*(0.113+0.073*slats)*cover(width-r+0.0027,0.0013,aa);
     return mix(c,enamel,drum);
   }
+`;
 
+export const RIGGING = STILL_LIFE + LIGHT_MOTION + LAMP_HARDWARE + '\n' + glsl`
   float lampPower(float index,float phase,float travel) {
     float pulse=swingAt(index*1.713+u_seed.w,phase,travel);
     return 0.063+0.923*smoothstep(-0.73,1.0,pulse);

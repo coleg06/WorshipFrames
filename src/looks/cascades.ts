@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
-const WEATHER = LOCATION + glsl`
+const WEATHER = WIND_LOCATION + glsl`
   float lens(float aspect){ return (1.018+0.71*(u_p.y-0.09))*coverage(aspect); }
   vec2 summit(float aspect){
     float x=0.5+u_p.x*(aspect/gate)/lens(aspect);
@@ -28,16 +28,16 @@ const INVERSION = WEATHER + glsl`
     float aspect=u_resolution.x/u_resolution.y;
     vec2 q=vista(fn,aspect);
     vec2 p=metres(q);
-    float upper=airAt(p*vec2(2.39,6.31),1.22);
-    float low=airAt(p*vec2(3.68,12.6)+upper*0.71+u_seed.zw,2.21);
-    float fine=airAt(p*vec2(10.43,33.1)+vec2(0.71*upper,0.94*low),4.17);
+    float upper=windAt(p*vec2(2.39,6.31),1.22);
+    float low=windAt(p*vec2(3.68,12.6)+upper*0.71+u_seed.zw,2.21);
+    float fine=windAt(p*vec2(10.43,33.1)+vec2(0.71*upper,0.94*low),4.17);
     vec2 sun=summit(aspect);
     vec2 ray=metres(q-sun);
     vec2 dir=ray*inversesqrt(dot(ray,ray)+0.0036);
     float arc=dir.x+0.34*dir.y;
     float phase=cycle();
-    float shadow=stream(vec2(arc*4.71,u_seed.y),vec2(0.77,0.142),phase);
-    float detail=stream(vec2(arc*9.16,u_seed.x),vec2(2.27,0.29),phase);
+    float shadow=windStream(vec2(arc*4.71,u_seed.y),vec2(0.77,0.142),phase);
+    float detail=windStream(vec2(arc*9.16,u_seed.x),vec2(2.27,0.29),phase);
     float density=0.23*upper+0.64*low+0.31*fine;
     return clamp(0.5+vec3(0.43*upper,0.61*density,0.363*shadow+0.136*detail),0.0,1.0);
   }

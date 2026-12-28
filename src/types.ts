@@ -12,7 +12,7 @@
  *   uniform float u_theta;         // 2.0 * PI * u_phase
  *   uniform float u_loopSec;       // loop duration D in seconds
  *   uniform float u_complexity;   // 0..1; 0.5 balanced
- *   uniform float u_speed;         // user speed multiplier in [0, 2] (0.0 = exact freeze)
+ *   uniform float u_speed;         // user speed multiplier in [0, 4] (0.0 = exact freeze)
  *   uniform float u_R;             // E-channel anchored torus radius = s * rho0 * D / (2*PI)
  *   uniform float u_wind;          // W-channel integer winding count per loop
  *   uniform float u_osc;           // O-channel integer oscillation harmonic per loop

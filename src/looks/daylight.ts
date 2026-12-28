@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { LOCATION } from './location.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 
 // The weave and the mineral aggregate are part of the surface. A moving
 // light can change their contrast, but their positions stay fixed.
-const DAY = LOCATION + LIGHT_MOTION + glsl`
+const DAY = LOCATION + LIGHT_MOTION + LIGHT_THROW + glsl`
   // Vary the gust across speed settings without letting a long loop
   // double the arc of a bough or carry a window across the wall.
   float breezeTravel(float cadence){
-    float d=lightTravel(cadence);
+    float d=lightThrow(cadence,1.49);
     return d*1.28/(1.0+0.563*d);
   }
 `;

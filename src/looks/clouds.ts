@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
-const ABOVE = LOCATION + glsl`
+const ABOVE = WIND_LOCATION + glsl`
   const float horizon=0.322;
   float skyFraction(){ return 0.312-0.508*(u_p.x+0.1); }
   float crop(float aspect){
@@ -25,8 +25,8 @@ export const CLOUD_BANKS = ABOVE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 q=flightGate(fn);
     vec2 p=metres(q-vec2(0.5,horizon));
-    float tuft=airAt(p*vec2(1.79,6.69),0.93);
-    float wisps=airAt(p*vec2(3.69,13.13)+vec2(-0.319,0.896)*tuft,1.63);
+    float tuft=windAt(p*vec2(1.79,6.69),0.93);
+    float wisps=windAt(p*vec2(3.69,13.13)+vec2(-0.319,0.896)*tuft,1.63);
     float downhill=p.y+0.067*tuft+0.014*wisps;
     float cover=0.0, glow=0.0;
     float level=smoothstep(-0.014,0.203,downhill);
@@ -40,12 +40,12 @@ export const CLOUD_BANKS = ABOVE + glsl`
         float h=0.126+0.568*z;
         vec2 st=dir*h*1.587;
         float wind=1.293-0.671*z;
-        float swell=airAt(st,wind);
-        float curl=airAt(st*2.613+vec2(0.31,0.417)*swell+0.471*z,wind*2.37);
-        float fringe=airAt(5.369*st+0.47*curl+0.36*swell,wind*5.17);
+        float swell=windAt(st,wind);
+        float curl=windAt(st*2.613+vec2(0.31,0.417)*swell+0.471*z,wind*2.37);
+        float fringe=windAt(5.369*st+0.47*curl+0.36*swell,wind*5.17);
         float footprint=length(dir)*resolution*47.9;
         float detail=0.146*fringe*(1.0-smoothstep(0.19,0.85,footprint));
-        float windward=airAt(st+towardSun*0.139,wind);
+        float windward=windAt(st+towardSun*0.139,wind);
         float depth=0.638*swell+0.316*curl+detail;
         float elevation=0.399-1.573*u_p.y*depth-0.18*wisps;
         float density=smoothstep(-0.067,0.17,z-elevation)*exp(-3.24*z);
@@ -56,7 +56,7 @@ export const CLOUD_BANKS = ABOVE + glsl`
       }
       cover=1.0-visibility;
     }
-    float cloud=0.29*tuft+0.38*wisps+0.219*airAt(p*vec2(10.1,23.9),2.63);
+    float cloud=0.29*tuft+0.38*wisps+0.219*windAt(p*vec2(10.1,23.9),2.63);
     return clamp(vec3(level*cover,level*glow,0.5+0.41*cloud),0.0,1.0);
   }
 `;
@@ -103,7 +103,7 @@ export const CLOUD_SEA = ABOVE + glsl`
   }
 `;
 
-const PARISH = LOCATION + glsl`
+const PARISH = WIND_LOCATION + glsl`
   const vec2 daybreak=vec2(0.128,0.196);
   const vec2 steeple=vec2(0.181,0.471);
   // At extreme widths keep the church, the shaft of low light and
@@ -161,8 +161,8 @@ export const DAWN_BANKS = PARISH + glsl`
       float edge=0.036*sin(p.x*(8.17-2.11*k)+2.34*k)+0.034*p.x;
       vec2 parcel=vec2(p.x*4.79,(p.y-level-edge)*19.49)*dist;
       float flow=1.37+0.61*k;
-      float cloud=airAt(parcel+3.49*k,flow);
-      float eddy=airAt(parcel*2.69+vec2(-0.76,0.63)*cloud+8.37*k,flow*2.24);
+      float cloud=windAt(parcel+3.49*k,flow);
+      float eddy=windAt(parcel*2.69+vec2(-0.76,0.63)*cloud+8.37*k,flow*2.24);
       float height=p.y-level-edge+0.047*cloud+0.019*eddy;
       float envelope=bell(height*(19.97-1.93*k));
       float density=cloud+0.49*eddy+0.127;
@@ -186,7 +186,7 @@ export const DAWN = PARISH + glsl`
     float fill=air.g-0.5;
     float d=length(p);
     float dawn=exp(-3.81*d);
-    float gust=airAt(p*vec2(2.74,6.73),1.03);
+    float gust=windAt(p*vec2(2.74,6.73),1.03);
     float sun=exp2(1.41*gust-0.63*fog);
     vec3 gold=mix(vec3(1.0,0.548,0.163),gel(u_pal[3]),0.091);
     vec3 blue=mix(vec3(0.247,0.441,0.792),gel(u_pal[1]),0.213);

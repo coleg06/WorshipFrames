@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
 import { RADIANCE } from './radiance.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 
 // Two overprinted inks on a tinted ground. A large unbroken disc
 // sets off the thinner knife marks in the water. Dot gain follows
 // the paper tooth and fades into the mean at projection distance.
-export const DAYMARK = RADIANCE + LIGHT_MOTION + glsl`
+export const DAYMARK = RADIANCE + LIGHT_MOTION + LIGHT_THROW + glsl`
   float stipple(vec2 p,float amount,float aa){
     vec2 q=turn(0.317)*p*137.0;
     float opening=0.11+0.367*amount;
@@ -21,7 +21,7 @@ export const DAYMARK = RADIANCE + LIGHT_MOTION + glsl`
   }
   vec3 renderLook(vec2 uv,vec2 fn) {
     float phase=lightPhase();
-    float travel=min(1.193,lightTravel(1.131));
+    float travel=lightThrow(1.131,1.193);
     float breeze=swingAt(0.79+u_seed.z,phase,travel);
     float tide=swingAt(2.17+u_seed.x,phase,travel);
     float rise=swingAt(1.419+u_seed.y,phase,travel);

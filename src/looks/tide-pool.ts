@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 import { glsl } from './shared.js';
 
 // Look straight through the surface of a shallow rock pool. Work in
 // the plane of the water, in units of one film-gate height.
-const BASIN = LOCATION + glsl`
+const BASIN = WIND_LOCATION + glsl`
   const float eta=1.0/1.333;
   float lens(float aspect) {return 1.081*coverage(aspect);}
   vec2 shore(vec2 fn) {
@@ -142,7 +142,7 @@ export const TIDE_POOL_SOURCE = BASIN + glsl`
     vec3 jade=mix(vec3(0.019,0.293,0.371),gel(u_pal[1]),0.17);
     vec3 sky=mix(vec3(0.137,0.429,0.837),gel(u_pal[2]),0.21);
     vec3 transmission=exp(-depth*vec3(1.047,0.13,0.39));
-    float flicker=airAt(p*vec2(3.19,2.77)+0.71*slope,1.347);
+    float flicker=windAt(p*vec2(3.19,2.77)+0.71*slope,1.347);
     float wash=smoothstep(-0.19,0.739,flicker+0.071+0.719*abs(q.x-0.5));
     vec3 direct=mix(sun,vec3(1.0,0.791,0.494),0.473)*(0.313+1.481*wash)*irradiance;
     vec3 c=skylight(floorColor,0.091)*transmission*(0.514+u_p.z*direct);

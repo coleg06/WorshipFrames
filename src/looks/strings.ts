@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
 import { RADIANCE } from './radiance.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { BOUNDED_LIGHT } from './light-motion.js';
 
 // Three banks of luminous optical fibres in a black room. A shallow-focus
 // lens sees the whole band at a distance and the individual filaments
 // along the near edge. Preserve the light integral through a twist.
-export const LIGHT_STRINGS = RADIANCE + LIGHT_MOTION + glsl`
+export const LIGHT_STRINGS = RADIANCE + BOUNDED_LIGHT + glsl`
   float streak(float y,float width,float radius){
     float lens=length(vec2(width,radius));
     return width/lens*bell(y/lens);
@@ -27,7 +27,7 @@ export const LIGHT_STRINGS = RADIANCE + LIGHT_MOTION + glsl`
   }
   vec3 renderLook(vec2 uv,vec2 fn){
     float phase=lightPhase();
-    float travel=min(1.17,lightTravel(1.071));
+    float travel=boundedTravel(1.071,1.409);
     // Two offset cohorts. Each resets where its weight and slope are
     // zero. At one turn they coincide. Short loops travel only a short
     // segment with no reversal. Frame zero always sees the first cohort.
@@ -42,6 +42,7 @@ export const LIGHT_STRINGS = RADIANCE + LIGHT_MOTION + glsl`
     float pixel=opticalPixel();
     float x=p.x,drop=0.151+0.329*u_p.x;
     vec3 primary=gel(u_pal[1]),accent=gel(u_pal[2]),tip=gel(u_pal[3]);
+    vec3 arch=mix(accent,gel(u_pal[0]),0.137);
     vec3 ambient=primary*0.009;
     float intensity=0.193+1.273*u_p.y;
     vec3 colour=vec3(0);
@@ -60,14 +61,14 @@ export const LIGHT_STRINGS = RADIANCE + LIGHT_MOTION + glsl`
       float centre=drop*(0.837*sin(arc)+0.191*cos(tension))+0.083*layer-0.133;
       float slope=drop*(0.837*reach*cos(arc)-1.039*sin(tension));
       float radius=0.197+0.071*cos(2.131*x+layer+0.391*offset);
-      float span=radius*(0.673+0.31*cos(roll));
+      float span=radius*(0.743+0.31*cos(roll));
       float dy=p.y-centre;
       float side=dy/span;
       // The longitudinal glow crosses an edge-on twist smoothly.
       // No extrapolation of the end fibres across the rest of the lens.
       float u=clamp(side,-1.0,1.0);
       float dz=radius*u*sin(roll)+0.227*layer+0.167*sin(arc+2.091*k);
-      float blur=0.021*dz*dz+0.00031;
+      float blur=0.031*dz*dz+0.00039;
       float tangent=slope-u*(0.31*radius*turnRate*sin(roll)+0.1513*sin(2.131*x+layer+0.391*offset)*(0.673+0.31*cos(roll)));
       float spread=span;
       float distance=abs(dy)-spread;
@@ -81,12 +82,12 @@ export const LIGHT_STRINGS = RADIANCE + LIGHT_MOTION + glsl`
       float pitch=spread/density;
       tangent-=pitch*(0.731627*cos(g)-0.20413*sin(h));
       float growth=length(vec2(1.0,tangent/lens));
-      float filterSize=growth*length(vec2(0.951*pixel,blur));
+      float filterSize=growth*length(vec2(1.073*pixel,blur));
       float face=1.0-smoothstep(-filterSize,filterSize,distance);
       float wire=(0.000631+0.000297*cos(3.73*u+lead))*growth;
       float lane=0.5*u*n+0.371*k+bend;
       float filaments=filamentArray(lane,pitch,wire,filterSize);
-      float coherence=smoothstep(2.31,4.51,pitch/filterSize);
+      float coherence=smoothstep(2.67,4.87,pitch/filterSize);
       float id=floor(lane+0.5);
       vec2 key=hash22(vec2(id+0.213*u_seed.y,k+u_seed.w));
       float front=2.271*x+0.89*k+0.179*offset+0.217;
@@ -101,12 +102,36 @@ export const LIGHT_STRINGS = RADIANCE + LIGHT_MOTION + glsl`
       float medium=streak(dy,0.069,spread+filterSize);
       float edge=streak(distance,0.0011*growth,filterSize);
       float variation=mix(0.491,0.041+key.x*key.x*1.479,coherence);
+      // Carry a luminous fibre bundle along the midline of each fold.
+      // Its pitch follows the compressed side of the twist. The lens
+      // integrates individual cores before they collapse into one.
+      float lift=0.071*sin(2.31*x+0.91*k)+0.039*offset;
+      vec2 st=vec2(0.5+0.301*x+0.071*layer,0.5+0.391*u+0.051*layer+0.013*bend);
+      st.x+=lift;
+      vec2 size=vec2(textureSize(u_material,0));
+      float footprint=0.391*filterSize*size.y/span;
+      float lod=log2(max(1.0,max(0.53*size.x*pixel/lens,footprint)));
+      vec3 guide=textureLod(u_material,st,lod).rgb;
+      float train=tracer((0.81*front+0.19*u+0.31*layer)*2.37,19.1,shift,blend);
+      float thread=0.71*luma709(guide)+0.29*guide.b;
       float beam=filaments*face*variation;
       float sharp=filaments*face*coherence*flare;
       float scatter=light*(0.073*halo+0.371*medium);
       ambient+=mix(primary,accent,0.5*k)*0.051*glow*streak(dy,0.291,spread+pixel);
       vec3 bundle=spectral*(0.0021*face+0.217*scatter);
-      bundle+=lamp*(1.031*beam+0.029*edge)*glow;
+      vec3 jacket=mix(spectral,tip,smoothstep(0.079,0.487,guide.b));
+      float backlight=0.13+0.617*depth+0.719*train;
+      float opening=face*smoothstep(1.19,4.31,span/filterSize)*(0.79+0.181*depth);
+      float highlight=bell((u-0.73-0.191*cos(tension))*8.13);
+      float cusp=smoothstep(0.167,0.37,abs(cos(roll)));
+      float returnRay=bell((front-0.83*layer-0.19*offset+0.53*u)*2.971);
+      float band=0.591+0.39*cos(6.71*u+roll+0.31*offset);
+      float gleam=backlight*(0.471+1.17*light+1.357*returnRay);
+      float coreLight=pow(max(thread,0.0),0.773);
+      bundle+=jacket*coreLight*opening*gleam*(0.713+1.03*band);
+      bundle+=mix(arch,spectral,0.5+0.5*layer)*opening*(0.009+0.051*band+0.087*returnRay);
+      bundle+=mix(spectral,tip,0.297)*opening*highlight*(0.013+0.17*cusp*returnRay);
+      bundle+=lamp*(0.53*beam+0.043*edge)*glow;
       // The projected point travels along the centre of a fibre.
       // Its halo widens as it falls out of the focal plane.
       float alongLane=abs(lane-id)*pitch;
@@ -115,13 +140,14 @@ export const LIGHT_STRINGS = RADIANCE + LIGHT_MOTION + glsl`
       float sparkFalloff=1.0-smoothstep(0.259,0.5,abs(lane-id));
       float pointSpread=bell(alongLane/(flareR+0.001))*sparkFalloff;
       float glint=coherence*flare*face*sparkFalloff;
-      bundle+=tip*(sharp*3.17+glint*(2.771*core+0.413*pointSpread));
+      bundle+=tip*(sharp*2.317+glint*(2.17*core+0.357*pointSpread));
       colour*=1.0-0.297*min(1.0,beam);
       colour+=bundle*(0.63+0.37*depth);
     }
-    vec3 c=u_pal[0]+intensity*(colour+0.417*ambient);
+    float border=smoothstep(0.161,0.569,length((fn-0.5)*vec2(1.03,1.769)));
+    vec3 c=u_pal[0]+intensity*(colour*(0.237+0.859*border)+0.417*ambient);
     float highlight=smoothstep(0.133,1.773,peak3(colour));
-    float white=0.133+0.657*highlight;
+    float white=0.11+(0.113+0.577*border)*highlight;
     float level=max(0.283*peak3(c),luma709(c));
     return c*inversesqrt(1.0+level*level/(white*white));
   }

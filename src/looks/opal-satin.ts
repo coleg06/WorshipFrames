@@ -2,6 +2,7 @@
 // Copyright 2026 Beam Networks — Worship Frames Engine
 import { glsl } from './shared.js';
 import { SILK_LIGHT } from './spectral-light.js';
+import { WOVEN_LIGHT } from './woven-light.js';
 
 // A shallow opal pool. Deflect light over a continuous surface.
 // A tangential current turns the flow fastest near the centre of
@@ -53,55 +54,101 @@ export const LIQUID_POOL = SILK_LIGHT + glsl`
   }
 `;
 
-// Directional sheen. Bend the warp threads with the drape and use
-// the tangent of each roll to find the softbox in reflection. The
-// narrow glints should slide at a different rate to the underlying dye.
-export const SATIN_WAVE = SILK_LIGHT + glsl`
+// A continuous length of shot satin. Long threads sweep around a
+// shoulder in the cloth. Follow the warp to keep the weave attached
+// as the folds draw together and the softbox passes over them.
+export const SATIN_WAVE = WOVEN_LIGHT + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float t=lightPhase(),travel=boundedTravel(1.511,1.049);
     vec2 m=lampOrbit(u_seed.z+0.517,t,travel);
     vec2 n=lampOrbit(u_seed.y+1.967,-t,travel);
     vec2 p=turn(0.839*u_p.x-0.173*m.y)*gelPoint(fn);
+    float px=opticalPixel();
     float x=p.x+0.27*m.x;
     float angle=3.913*x+0.37*m.y;
-    float profile=sin(angle)+0.23*sin(1.731*angle+0.51*n.x);
-    float wave=u_p.y*profile;
-    float y=p.y-wave*0.693-0.11*n.x;
-    float k=0.5+0.5*cos(angle-0.391*m.x);
-    float w=u_p.z*(0.991-0.419*k);
+    float echo=1.731*angle+0.51*n.x;
+    float wave=u_p.y*(sin(angle)+0.23*sin(echo));
+    // Approximate the arc length of the main wave by integrating the
+    // squared slope. Anchor it to the cloth as the wave travels through.
+    float slope=0.693*3.913*u_p.y;
+    float lengthwise=p.x+0.25*slope*slope*(p.x+sin(2.0*angle)/(2.0*3.913));
+    float baseSlope=slope*(cos(angle)+0.23*1.731*cos(echo));
+    float y=p.y-0.693*wave-0.11*n.x;
+    float gather=(x+0.369*m.y-0.231)*1.913;
+    float draw=bell(gather);
+    float widthSlope=0.47*u_p.z*2.0*1.913*gather*draw;
+    float w=u_p.z*(1.071-0.47*draw);
     float d=y/w;
-    float billow=sin(1.19*d-1.031+0.31*m.y);
-    float shade=bell(d*0.53);
-    float ribbon=0.5+0.5*billow;
+    float falloff=1.0/(1.0+0.131*d*d);
     vec3 wine=dispersed(u_pal[1],-0.713);
     vec3 rose=gel(u_pal[1]),copper=gel(u_pal[2]);
     vec3 gold=gel(u_pal[3]);
-    vec3 silk=mix(rose,copper,smoothstep(-2.71,1.39,d+0.71*m.x));
-    vec3 c=wine*(0.017+0.097*spot((p-0.319*n)*1.791));
-    c+=silk*shade*(0.047+0.237*ribbon);
-    c+=rose*grazing(d+1.37,1.131,0.53)*(0.107+0.17*k);
-    float roll=y+w*(0.313+0.73*k+0.211*n.x);
-    float roll2=y-w*(1.19+0.513*ribbon-0.491*m.y);
-    float beam=bell(1.973*x+0.391*m.y+0.219*n.x);
-    float turnBack=bell(2.313*x-0.99+0.39*n.y);
-    float lustre=grazing(roll,0.191*w,0.891*w);
-    float light=grazing(roll2,w*0.519,w*0.197);
-    vec3 hot=dye(rose,copper,0.691*k)*lustre*(0.033+0.39*beam);
-    hot+=dye(rose,copper,0.77+0.21*ribbon)*light*(0.031+0.291*turnBack);
-    hot+=dye(copper,gold,0.21)*penumbra(roll,0.193*w)*beam*beam*0.123*k;
-    hot+=dye(copper,gold,0.61)*penumbra(roll2,0.171*w)*turnBack*0.127;
-    float graze=penumbra(roll+0.59*w-0.137*wave,0.21*w);
-    hot+=copper*graze*0.213*turnBack;
-    // Let the complexity slider open a second soft pleat as well
-    // as the weave. Fine fibres alone disappear at preview sizes.
-    float tuck=roll+0.917*w-0.159*wave;
-    float pleat=grazing(tuck,0.197*w,0.439*w)*(0.29+0.71*turnBack);
-    float stitch=penumbra(tuck+0.139*w,0.113*w);
-    hot+=dye(rose,gold,0.31)*u_complexity*(0.173*pleat+0.073*stitch*beam);
-    float grain=grainField(vec2(0.117*x,y),141.3)*u_complexity;
-    float spec=penumbra(roll2-0.021,0.027)*bell((x-0.439+0.193*n.y)*9.19);
-    float bounce=penumbra(roll,0.019)*bell((x+0.251+0.311*m.y)*10.17);
-    vec3 reflection=gold*spec*0.413+dye(rose,copper,0.81)*bounce*0.391;
-    return silkPrint(c*(0.291+0.731*u_p.w),hot*u_p.w*(1.0+0.137*grain),fn)+glintExposure(reflection*u_p.w,fn);
+    float air=0.613+0.347*billow(2.31*p+u_seed.xz+0.137*n);
+    vec3 c=wine*(0.019+0.079*spot((p-0.319*n)*1.791))*air;
+    vec3 hot=vec3(0);
+    float shoulder=bell((x-0.491-0.319*n.x)*1.917);
+    float lean=0.37*sin(3.139*x-0.297*n.y);
+    float edge=smoothstep(0.129,0.513,length((fn-0.5)*vec2(0.817,1.31)));
+    for(int i=0;i<4;i++){
+      float l=float(i)-1.5;
+      float spin=3.131*l+2.31*x-0.69*n.y;
+      float ripple=x*6.49+3.913*l+0.173*m.y;
+      float lift=0.437*cos(spin)+0.171*sin(ripple);
+      float centre=1.691*l+0.217*m.x+lift+lean*l;
+      float reach=0.73+0.097*sin(spin-1.731)+0.047*l;
+      float s=(d-centre)/reach;
+      float bias=s-0.391*cos(spin);
+      float nearEdge=1.317-s;
+      float stretch=0.673+0.137*abs(s);
+      float defocus=0.00027+0.00153*bell(2.71*(x+0.47*l));
+      float pixel=length(vec2(px*stretch,defocus));
+      float blur=pixel/(w*reach);
+      float face=smoothstep(-1.31*blur,1.31*blur,nearEdge);
+      float broad=bell(0.87*bias);
+      float crest=grazing(bias,0.931,0.267);
+      float signLight=0.5+0.5*cos(spin+0.731*s);
+      float weight=0.41+0.73*signLight;
+      float spec=bell((bias+0.093)/(0.159+0.571*blur));
+      float lip=bell((nearEdge-0.031)/(0.103+blur));
+      // Hold the transverse yarn at a fixed point within each fold.
+      // Its tangent follows y = base + w * (centre + s * reach).
+      float rise=-0.437*2.31*sin(spin)+0.171*6.49*cos(ripple)
+                +l*0.37*3.139*cos(3.139*x-0.297*n.y);
+      float reachSlope=0.097*2.31*cos(spin-1.731);
+      float tangent=baseSlope+widthSlope*d+w*(rise+s*reachSlope);
+      vec2 clothUV=vec2(0.837*lengthwise,0.119*s+0.231*l);
+      float grazingView=abs(tangent);
+      float lightness=luma709(textile(clothUV,1.17+defocus*317.0+0.21*grazingView));
+      float silk=clamp(3.619*(lightness-0.311),-0.63,0.731);
+      float ridge=bell((bias+0.217+0.071*sin(3.171*spin))/(0.083+blur));
+      float tint=smoothstep(-1.391,2.13,l+0.53*s+0.719*n.x);
+      vec3 cloth=mix(rose,copper,tint);
+      vec3 dyeTip=mix(cloth,gold,0.169+0.471*shoulder);
+      float fill=0.079+0.521*draw;
+      vec3 dyeLight=mix(wine,cloth,0.691+0.271*signLight);
+      vec3 body=dyeLight*(0.031+0.317*broad+0.153*crest)*weight;
+      float rim=0.237*lip+0.437*spec+0.271*ridge;
+      vec3 normal=normalize(vec3(0.291*sin(spin),0.831*bias,1.0));
+      vec3 warp=yarnTangent(normal,normalize(vec2(1.0,tangent)));
+      vec3 lamp=normalize(vec3(0.211*m.y,-0.217+0.179*n.x,1.0));
+      float gloss=silkLobe(normal,warp,lamp,vec2(0.39,0.081));
+      vec3 glimmer=dyeTip*(0.313*crest+rim)*fill;
+      glimmer+=mix(cloth,gold,0.63)*(0.21+0.61*u_complexity)*gloss;
+      float fibres=1.0+silk*(0.763+0.929*u_complexity);
+      body*=max(0.17,0.41+0.59*fibres);
+      glimmer*=max(0.27,0.539+0.461*fibres);
+      float occlude=face*smoothstep(-2.613,-0.991,s);
+      float trough=bell((s+1.131)*2.91);
+      c*=1.0-0.853*trough;
+      hot*=1.0-0.77*trough;
+      c=mix(c,body,occlude);
+      hot=mix(hot,glimmer,occlude);
+    }
+    float centre=bell((fn.y-0.5)*3.437)*bell((fn.x-0.5)*1.791);
+    float key=(0.347+1.13*edge)*(1.0-0.411*centre);
+    vec3 body=c*(0.271+0.671*u_p.w)*(0.247+0.753*falloff);
+    float top=smoothstep(0.181,0.479,abs(fn.y-0.5));
+    vec3 sheen=hot*u_p.w*(0.683+1.231*top);
+    return negativeLight(body*key,sheen*key,fn);
   }
 `;

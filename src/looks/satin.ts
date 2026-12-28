@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { FILM_PIXEL } from './film-gate.js';
 import { RADIANCE } from './radiance.js';
 import { glsl } from './shared.js';
@@ -7,7 +7,7 @@ import { glsl } from './shared.js';
 // The grain was brushed along each turned band. A long highlight runs
 // across the machining marks. A cut face, a rolled lip and the adjacent
 // fillet all see the same moving light through their own normals.
-export const BRONZE = RADIANCE + LIGHT_MOTION + FILM_PIXEL + glsl`
+export const BRONZE = RADIANCE + LIGHT_MOTION + LIGHT_THROW + FILM_PIXEL + glsl`
   float lobe(vec3 halfWay,vec3 tangent,vec3 across,vec3 n,vec2 roughness){
     float nh=max(0.0,dot(n,halfWay));
     vec2 v=vec2(dot(tangent,halfWay),dot(across,halfWay))/roughness;
@@ -57,7 +57,7 @@ export const BRONZE = RADIANCE + LIGHT_MOTION + FILM_PIXEL + glsl`
     vec3 n=vec3(radial*sin(slope),lift);
     vec3 across=cross(n,tangent);
     vec3 view=normalize(vec3(-p,2.413));
-    float t=lightPhase(),speed=lightTravel(1.117);
+    float t=lightPhase(),speed=lightThrow(1.117,1.49);
     float range=1.277*speed/(1.0+0.417*speed);
     float swing=swingAt(0.71,t,range);
     float shift=swingAt(2.193,t,range);

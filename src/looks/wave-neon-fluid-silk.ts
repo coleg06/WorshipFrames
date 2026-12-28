@@ -89,7 +89,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['scale', 'Bloom scale', 0.65, 1.75, 1.08],
       ['richness', 'Pigment depth', 0.55, 1.4, 1.05],
     ],
-    MARBLING, 3, MARBLE_FIELD,
+    MARBLING, 4, MARBLE_FIELD,
   ),
   stillLife(fluidLook(
     323,
@@ -140,7 +140,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['warmth', 'Sky warmth', 0.35, 1.45, 0.98],
       ['mist', 'Atmospheric mist', 0.4, 1.3, 0.88],
     ],
-    CLOUD_SEA, 5, CLOUD_BANKS,
+    CLOUD_SEA, 6, CLOUD_BANKS,
   ), 'stratus', 'landscape'),
   stillLife(fluidLook(
     326,
@@ -157,7 +157,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['caustics', 'Caustic shimmer', 0.15, 1.2, 0.82],
       ['coral', 'Shelf highlights', 0.2, 1.35, 0.92],
     ],
-    REEF, 4, REEF_WAVES,
+    REEF, 5, REEF_WAVES,
   ), 'reef', 'landscape'),
   stillLife(fluidLook(
     327,
@@ -174,7 +174,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['drift', 'Firelight flicker', 0.06, 0.38, 0.2],
       ['warmth', 'Velvet backdrop', 0.45, 1.4, 0.98],
     ],
-    HEARTHSIDE, 3,
+    HEARTHSIDE, 4,
   ), 'garland', 'still-life'),
   stillLife(fluidLook(
     328,

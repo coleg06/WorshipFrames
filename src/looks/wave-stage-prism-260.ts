@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks
 
-import {
-  DUAL_HORIZON, PRISM_CURTAIN, PRISM_DAWN,
-  SILK_HALO, SONIC_RIBBON,
-} from './spectral-stage.js';
+import { PRISM_CURTAIN, SONIC_RIBBON } from './spectral-stage.js';
+import { DUAL_HORIZON, SILK_HALO } from './silk-curtains.js';
+import { PRISM_DAWN } from './prism-dawn.js';
 import { FANLIGHT } from './fanlight.js';
 import { SILVERPOOL } from './silverpool.js';
 import { ILLUMINATION } from './illumination.js';
@@ -17,7 +16,6 @@ import { NAVE_SKY, RIB_VAULT } from './nave.js';
 import { stillLife } from './still-life.js';
 import { AURORA_PRISM } from './prismatic-gradient.js';
 import { CUT_CRYSTAL, GLASS_FINS } from './stage-optics.js';
-import { STUDIO_LIGHT } from './glass.js';
 import { WAVE_REBUILD_MILESTONE_F_LOOKS } from './wave-rebuild-milestone-f.js';
 import type { LookManifest } from '../types.js';
 import { BEAM_SHADER_PROVENANCE, param } from './shared.js';
@@ -71,30 +69,30 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
     params: [param('pitch','Helix pitch',2.8,8,5.4,true),param('radius','Coil radius',0.08,0.36,0.22,true),
       param('gauge','Beam gauge',0.008,0.032,0.018,false),param('bridges','Cross links',0,1,0.66,false)],
   }, { fragment: SPIRAL_BEAMS }), 'loft', 'stage'),
-  look({
+  stillLife(look({
     id: 247, slug: 'sonic-wave-ribbon', name: 'Sonic Wave Ribbon', family: 'current',
     composition: 'horizon', defaultPaletteId: 48, tags: ['current','kinetic','worship'],
     params: [param('amplitude','Crest height',0.06,0.29,0.17,true),param('harmonic','Overtone spacing',2.5,9,5.2,true),
       param('spread','Voice spacing',0.014,0.095,0.055,false),param('wire','Filament glow',0.15,1.25,0.8,false)],
-  }, { fragment: SONIC_RIBBON }),
+  }, { fragment: SONIC_RIBBON }), 'lightguide', 'fibre-optics'),
   stillLife(look({
     id: 248, slug: 'orbital-ribbon-sling', name: 'Orbital Ribbon Sling', family: 'form',
     composition: 'field', defaultPaletteId: 53, tags: ['form','kinetic','bold', 'satin'],
     params: [param('reach','Orbital reach',0.35,0.9,0.70,true),param('lift','Sling height',0.12,0.42,0.295,true),
       param('weave','Loop separation',0.1,0.65,0.37,false),param('gauge','Ribbon gauge',0.007,0.026,0.014,false)],
   }, { fragment: RIBBON_SLING }), 'charmeuse', 'fabric'),
-  look({
+  stillLife(look({
     id: 249, slug: 'prism-wave-curtain', name: 'Prism Wave Curtain', family: 'current',
-    composition: 'columns', defaultPaletteId: 48, tags: ['current','gradient','stage'],
+    composition: 'columns', defaultPaletteId: 48, tags: ['current','gradient','stage','glass','pleated','dichroic'],
     params: [param('pleats','Pleat spacing',0.13,0.42,0.245,true),param('sway','Curtain sway',0.018,0.14,0.08,true),
       param('bias','Bias cut',-0.4,0.4,0.12,false),param('edge','Selvedge width',0.01,0.055,0.019,false)],
-  }, { fragment: PRISM_CURTAIN, lightSource: STUDIO_LIGHT }),
-  look({
+  }, { fragment: PRISM_CURTAIN }), 'dichroism', 'glass'),
+  stillLife(look({
     id: 250, slug: 'horizon-ribbon-sweep', name: 'Horizon Ribbon Sweep', family: 'current',
-    composition: 'horizon', defaultPaletteId: 58, tags: ['current','gradient','modern'],
+    composition: 'horizon', defaultPaletteId: 58, tags: ['current','gradient','modern','organza','gold','ribbon'],
     params: [param('opening','Stage opening',0.16,0.43,0.31,true),param('arc','Ribbon bow',0.025,0.18,0.105,true),
       param('silk','Silk width',0.008,0.044,0.024,false),param('offset','Hem offset',0.013,0.075,0.042,false)],
-  }, { fragment: DUAL_HORIZON }),
+  }, { fragment: DUAL_HORIZON }), 'organdy', 'textile'),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 251),
   stillLife(look({
     id: 252, slug: 'celtic-knot-light', name: 'Celtic Knot Light', family: 'form',
@@ -128,16 +126,16 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
       param('twist','Skyward twist',0.1,1.1,0.62,false),param('silvery','Ray glint',0.15,1.2,0.88,false)],
   }, { fragment: AURORA_PRISM }),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 258),
-  look({
+  stillLife(look({
     id: 259, slug: 'silk-halo-pulse', name: 'Silk Halo Pulse', family: 'current',
-    composition: 'field', defaultPaletteId: 60, tags: ['current','gradient','modern'],
+    composition: 'field', defaultPaletteId: 60, tags: ['current','gradient','modern','silk','halos','weave'],
     params: [param('spacing','Halo spacing',0.15,0.48,0.31,true),param('oval','Silk aspect',0.5,1.55,0.95,true),
       param('width','Halo width',0.018,0.105,0.057,false),param('offset','Edge offset',-0.2,0.28,0.04,false)],
-  }, { fragment: SILK_HALO }),
-  look({
+  }, { fragment: SILK_HALO }), 'changeant', 'textile'),
+  stillLife(look({
     id: 260, slug: 'sanctuary-prism-dawn', name: 'Sanctuary Prism Dawn', family: 'haze',
-    composition: 'horizon', defaultPaletteId: 48, tags: ['haze','gradient','dawn'],
-    params: [param('radius','Sun radius',0.17,0.49,0.32,true),param('height','Horizon height',-0.37,-0.06,-0.24,true),
+    composition: 'horizon', defaultPaletteId: 48, tags: ['haze','gradient','dawn','landscape','lake','island','church','mountains'],
+    params: [param('radius','Sun glow radius',0.17,0.49,0.32,true),param('height','Horizon height',-0.37,-0.06,-0.24,true),
       param('spread','Spectral spacing',0.014,0.07,0.039,false),param('mirror','Water reflection',0.1,1,0.63,false)],
-  }, { fragment: PRISM_DAWN }),
+  }, { fragment: PRISM_DAWN }), 'pieve', 'chapel'),
 ]);

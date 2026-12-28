@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 import { LOOM_PROFILE, TEXTILE } from './textile.js';
 
@@ -9,11 +10,11 @@ const BIAS = glsl`
   mat2 bias(){ return turn(0.491+0.149*sin(u_seed.z)); }
   float pitch(){ return clothScale()*u_p.x/(0.727+0.547*u_complexity); }
 `;
-export const SWELLS = LOOM_PROFILE + BIAS + glsl`
+export const SWELLS = LOOM_PROFILE + LIGHT_THROW + BIAS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 p=bias()*((fn-0.5)*warpSpan(pitch()))/pitch();
     float t=lightPhase();
-    float travel=lightTravel(1.173);
+    float travel=lightThrow(1.173,1.49);
     float lift=breath(p.x*1.631+u_seed.z,t,travel);
     float sway=breath(p.x*2.37-1.173,t,travel*0.871);
     float pull=breath(2.331-1.937*p.x,2.0*t,0.719*travel);
@@ -33,7 +34,7 @@ export const SWELLS = LOOM_PROFILE + BIAS + glsl`
     return survey(z,0.5+0.591*gather);
   }
 `;
-export const SILK = TEXTILE + BIAS + glsl`
+export const SILK = TEXTILE + LIGHT_THROW + BIAS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float scale=pitch();
     vec2 p=(fn-0.5)*gateSpan()/scale;
@@ -44,7 +45,7 @@ export const SILK = TEXTILE + BIAS + glsl`
     vec2 slope=clothSlope(sampleAt,max(1.19*filmPixel(),0.0017*scale),scale);
     vec2 dir=transpose(bias())*vec2(1,0);
     float t=lightPhase();
-    float travel=lightTravel(1.113);
+    float travel=lightThrow(1.113,1.49);
     float sweep=breath(0.791,t,travel);
     float tilt=breath(2.213,t,travel);
     float glow=breath(-1.073,2.0*t,travel);

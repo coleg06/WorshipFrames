@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { STILL_LIFE } from './still-life.js';
+import { CANDLE_ROOM } from './still-life.js';
 import { glsl } from './shared.js';
 
-export const WICK = STILL_LIFE + glsl`
+export const WICK = CANDLE_ROOM + glsl`
   struct Burn {
     float lean;
     float curl;
@@ -12,7 +12,7 @@ export const WICK = STILL_LIFE + glsl`
   // A draft can reach several flames together. Each wick has its own
   // faster, phase-modulated response. Whole harmonics close at the seam,
   // including on short loops where rounding to a fixed 20 s rate aliases.
-  Burn draft(float n, float amount, float time, float duration) {
+  Burn ignite(float n, float amount, float time, float duration) {
     float s=dot(u_seed.zw,vec2(0.077,0.19))+n*2.372;
     float breeze=sin(time+0.16*u_seed.x);
     float gust=sin(time*max(1.0,floor(0.41*duration+0.5))+s+0.73*breeze);
@@ -23,6 +23,29 @@ export const WICK = STILL_LIFE + glsl`
     float curl=(0.025*sway-0.017*gust+0.012*flick)*amount;
     float heat=(0.103*gust+0.094*sway+0.051*tremor+0.024*flick)*amount;
     return Burn(tilt,curl,1.0+heat*0.39+0.027*amount*tremor,1.0+heat);
+  }
+  Burn draft(float n, float amount, float time, float duration) {
+    // Preserve ordinary flame motion. At high speed the fastest tip
+    // harmonic would otherwise cross 12 Hz and beat against the frame
+    // rate. Round the softened rates in ignite so every wick still loops.
+    float knee=1.47*u_loopSec;
+    float reserve=0.71*u_loopSec;
+    float extra=max(0.0,duration-knee);
+    float exposure=min(duration,knee)+reserve*extra/(reserve+extra);
+    Burn fire=ignite(n,amount,time,exposure);
+    if ((u_speed==1.0 && duration>=2.0) || time==0.0) return fire;
+    // A very slow draft has less sway between the same whole harmonics.
+    // Limit the extra lean in a strong draft. Warmth, reflected light
+    // and the image of the flame all follow the same response.
+    Burn rest=ignite(n,amount,0.0,exposure);
+    float change=(u_speed-1.0)/(1.0+2.61*u_speed);
+    // A short take still has at least one gust and four flicks.
+    // Their angular excursion shrinks with the time available.
+    change+=(1.0+change)*min(0.0,0.5*duration-1.0);
+    return Burn(fire.lean+change*(fire.lean-rest.lean),
+                fire.curl+change*(fire.curl-rest.curl),
+                fire.rise+change*(fire.rise-rest.rise),
+                fire.heat+change*(fire.heat-rest.heat));
   }
 `;
 
@@ -103,6 +126,7 @@ export const ADVENT_RING = WAX + glsl`
     vec3 plate=roomAt(p,plateFootprint(scale),vec3(0.28,0.44,0.73),WINDOW_LEFT);
     float time=u_theta;
     float daylight=sin(time+u_seed.y*0.14)+0.29*sin(3.0*time+u_seed.x);
+    daylight=roomCycle(daylight,sin(u_seed.y*0.14)+0.29*sin(u_seed.x));
     vec3 c=roomLight(plate,0.32)*(0.82+0.047*daylight);
     vec3 warm=fireLight();
     vec3 fire=vec3(0);
@@ -171,7 +195,7 @@ export const CANDLELIGHT = WAX + glsl`
     vec2 well=(p-vec2(1116,611))/325.0;
     float through=spot(well*vec2(1.82,2.27));
     float key=b.heat*(0.45+0.66*u_p.w);
-    c*=0.60+0.046*sin(time+0.3*u_seed.y);
+    c*=0.60+0.046*roomCycle(sin(time+0.3*u_seed.y),sin(0.3*u_seed.y));
     c+=body*vec3(0.71,0.52,0.27)*key*through;
     c+=warm*mask*through*key*(0.12+0.55*body.r);
     vec2 reflection=p-vec2(1112.0+14.0*b.lean,623);

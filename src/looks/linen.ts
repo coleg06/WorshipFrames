@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
 import { STILL_LIFE } from './still-life.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 
 // A camera looking down at hanging linen. A ray meets each pleat at
 // its projected position, while the yarn stays in cloth coordinates.
 // The steep flanks foreshorten and shadow the neighbouring valleys.
-export const LINEN_FOLD = STILL_LIFE + LIGHT_MOTION + glsl`
+export const LINEN_FOLD = STILL_LIFE + LIGHT_MOTION + LIGHT_THROW + glsl`
   struct Drop {
     float period;
     float phase;
@@ -106,7 +106,7 @@ export const LINEN_FOLD = STILL_LIFE + LIGHT_MOTION + glsl`
     float scale=min(0.971,2.139/a);
     vec2 q=turn(0.391)*(scale*vec2(a,-1.0)*(fn-0.5));
     float t=lightPhase();
-    float travel=min(1.0,lightTravel(1.17));
+    float travel=lightThrow(1.0,1.079);
     Drop fabric=drape(q.y,t,travel);
     vec2 hit=intersectCloth(q.x,fabric);
     vec2 st=vec2(hit.x,q.y);

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
 // Horizon and source of specular reflections measured in the unprojected
 // sky. Changing the pitch changes both at once, never their separation.
-const SKY_DOME = LOCATION + glsl`
+const SKY_DOME = WIND_LOCATION + glsl`
   float seaLevel(){
     if(place==0)return 0.5+u_p.y;
     if(place==1)return 0.542;
@@ -84,8 +84,8 @@ const SKY_DOME = LOCATION + glsl`
     vec2 r=(p-lantern())/filmScale();
     float d=length(r);
     vec2 wind=metres(q)*vec2(2.971,9.13);
-    float weather=airAt(wind,1.23);
-    float drift=airAt(wind*2.71+vec2(0.671,0.513)*weather,2.19);
+    float weather=windAt(wind,1.23);
+    float drift=windAt(wind*2.71+vec2(0.671,0.513)*weather,2.19);
     float bank=0.42+0.733*weather+0.413*drift;
     float shield=exp2(-0.883*bank);
     float salt=exp(-p.y*10.41);
@@ -302,7 +302,7 @@ const SEAS = glsl`
     float span=opticalPixel()*frequency;
     float keep=1.0-smoothstep(0.25,0.77,span);
     vec2 travel=vec2(0.23,1.0)*driftSpeed;
-    return keep*stream(p+u_seed.xy,travel,flow);
+    return keep*windStream(p+u_seed.xy,travel,flow);
   }
   vec3 distant(vec2 p,float depth,float height){
     float angle=atan(p.x,1.37*filmScale());

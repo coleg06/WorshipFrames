@@ -6,19 +6,39 @@ import { glsl } from './shared.js';
 // the eye meets the horizontal water plane, reflects around the local
 // normal, and hits the vertical bank. A flat surface projects exactly to
 // (x, 2*bank - y). Displacement vanishes at the waterline.
-export const SHALLOWS = glsl`
+const BANK = glsl`
   struct MirrorRay {
     vec2 hit;
     float fresnel;
     float foam;
     float rough;
   };
+`;
+
+const FETCH = glsl`
   // Wind moves in one direction. Two staggered patches exchange
   // weight when the older patch has travelled through the frame.
   float catspaw(vec2 p,vec2 velocity,vec2 ages,vec2 weights){
     return dot(weights,vec2(brush(p-velocity*ages.x+vec2(17.4,2.8)),
                             brush(p-velocity*ages.y)));
   }
+`;
+
+const SHELTERED_FETCH = glsl`
+  // Oil-smooth patches between capillary waves follow the same wind as
+  // the mist above the water. Keep the swell frequency independent.
+  float catspaw(vec2 p,vec2 velocity,vec2 ages,vec2 weights){
+    vec4 path=windPath(cycle());
+    vec2 flow=velocity*windTravel();
+    return dot(windWeights(path),vec2(brush(p-flow*path.x+vec2(17.4,2.8)),
+                                      brush(p-downwind(flow,path))));
+  }
+`;
+
+// The free-running ocean and sheltered banks share projection and
+// filtering. Only sheltered water couples its swell to the local wind.
+function surface(sheltered: boolean) {
+  return glsl`
   MirrorRay poolRay(vec2 q,float bank,float rise,float pitch,float strength,float speed,
                     float reach,float worldScale,bool fullPeriod) {
     float horizon=bank-rise;
@@ -55,7 +75,7 @@ export const SHALLOWS = glsl`
       // Very short loops still have a one-cycle carrier. Vary the
       // shorter capillary response continuously with available travel.
       float impulse=lengthSec/(lengthSec+3.7);
-      eddy+=(0.039+0.219*impulse)*breeze;
+${sheltered ? '      breeze*=min(1.0,lengthSec/3.7);\n' : ''}      eddy+=(0.039+0.219*impulse)*breeze;
     }
     for(int i=0;i<7;i++) {
       float k=float(i);
@@ -67,11 +87,20 @@ export const SHALLOWS = glsl`
       float amplitude=inversesqrt(1.0+2.32*filterWidth*filterWidth);
       float rate=sqrt(freq)*speed*0.088*lengthSec;
       float wave=TAU*freq*dot(view+eddy*(0.0191-0.0081*reach),direction)+u_seed.w*(k+0.236);
-      wave+=0.81*sin(1.29*freq*dot(view,direction.yx)+phase+k);
+${sheltered ? `      float still=wave+0.81*sin(1.29*freq*dot(view,direction.yx)+k);
+` : ''}      wave+=0.81*sin(1.29*freq*dot(view,direction.yx)+phase+k);
       wave-=swellPhase*max(1.0,floor(rate+0.5));
       float height=sin(wave);
       amplitude*=0.846+0.258*dot(direction,eddy);
-      slope+=direction*amplitude*cos(wave);
+${sheltered ? `      // Long gravity waves must keep their opening tilt when the
+      // take is too short for even one crest to pass.
+      float tilt=cos(wave);
+      float change=min(0.0,max(rate,lengthSec/20.0)-1.0);
+      if (change<0.0 && u_phase!=0.0) {
+        tilt+=change*(tilt-cos(still));
+        height+=change*(height-sin(still));
+      }
+      slope+=direction*amplitude*tilt;` : '      slope+=direction*amplitude*cos(wave);'}
       foam+=amplitude*height;
     }
     // Independent wind patches break the ordered wave train into
@@ -109,3 +138,7 @@ export const SHALLOWS = glsl`
     return poolRay(q,bank,rise,pitch,strength,speed,reach,worldScale,false);
   }
 `;
+}
+
+export const SHALLOWS = BANK + FETCH + surface(false);
+export const WIND_SHALLOWS = BANK + SHELTERED_FETCH + surface(true);

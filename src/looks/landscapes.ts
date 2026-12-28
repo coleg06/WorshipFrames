@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 import { glsl } from './shared.js';
 
 // Three layers, projected at different depths. The faster, finer eddies
 // follow the bends of the lower layer as they pass through the valley.
 // Cache in scene space so edges survive portrait and panoramic crops.
-export const RIDGE_WEATHER = LOCATION + glsl`
+export const RIDGE_WEATHER = WIND_LOCATION + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 p=metres(fn);
-    float high=airAt(p*vec2(2.18,4.02)+u_seed.wy,1.49);
-    float low=airAt(p*vec2(3.19,11.14)+vec2(0.39,0.73)*high,2.21);
+    float high=windAt(p*vec2(2.18,4.02)+u_seed.wy,1.49);
+    float low=windAt(p*vec2(3.19,11.14)+vec2(0.39,0.73)*high,2.21);
     vec2 ripple=p*vec2(9.61,33.7)+vec2(0.59*low,0.73*low+0.41*high);
-    float wisps=airAt(ripple+u_seed.xy,4.91);
+    float wisps=windAt(ripple+u_seed.xy,4.91);
     return clamp(vec3(0.5)+vec3(high,low,wisps)*0.427,0.0,1.0);
   }
 `;
 
-const RANGE = LOCATION + glsl`
+const RANGE = WIND_LOCATION + glsl`
   struct View {
     vec2 uv;
     vec3 rock;
@@ -171,19 +171,19 @@ export const MOONLIT_CANYON_MIST = RANGE + glsl`
 // Wind follows the slope. Different heights travel at different speeds.
 // Attenuation and forward scattering are accumulated back to front so
 // that a denser billow can pass in front of a sunlit one.
-export const CLOUD_BANK = LOCATION + glsl`
+export const CLOUD_BANK = WIND_LOCATION + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 p=turn(0.214)*metres(fn);
     float speed=0.19+1.61*u_p.y;
-    float wide=airAt(p*vec2(2.38,4.93),1.34*speed);
-    float roll=airAt(p*vec2(3.76,8.17)+wide*vec2(0.54,0.94),2.67*speed);
+    float wide=windAt(p*vec2(2.38,4.93),1.34*speed);
+    float roll=windAt(p*vec2(3.76,8.17)+wide*vec2(0.54,0.94),2.67*speed);
     float v=0.0,light=0.0;
     for(int i=0;i<3;i++){
       float k=float(i);
       float s=1.0+0.64*k;
       vec2 wind=p*s*vec2(5.37,10.36)+k*vec2(37.48,21.94);
       wind+=vec2(0.61*wide-0.53*roll,0.43*wide+0.33*roll);
-      float neck=airAt(wind,2.78*s*speed);
+      float neck=windAt(wind,2.78*s*speed);
       float density=0.17*wide+0.41*roll+neck*0.37;
       float opacity=0.71*smoothstep(-0.18+0.038*k,0.43,density);
       v=mix(v,1.0,opacity);

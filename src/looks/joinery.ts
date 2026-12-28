@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { LOCATION } from './location.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { FINE_DUST } from './still-life.js';
 import { glsl } from './shared.js';
 
 // A bright garden beyond a bank of walnut shutters. Dappled shade is
 // resolved separately, in degrees of sky and without the sharp timber.
-const DAY = LOCATION + LIGHT_MOTION + glsl`
+const DAY = LOCATION + LIGHT_MOTION + LIGHT_THROW + glsl`
   float travelAt(float speed) {
-    float d=lightTravel(speed);
+    float d=lightThrow(speed,1.49);
     return 1.33*d/(1.0+0.59*d);
   }
 `;

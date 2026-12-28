@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 import { STARLIGHT } from './starlight.js';
 
-const HEAVENS = LOCATION + STARLIGHT + glsl`
+const HEAVENS = WIND_LOCATION + STARLIGHT + glsl`
   // Thin tropospheric clouds drift through a fixed celestial field.
   // Project them onto a lower plane, rather than moving any stars.
   float vapour(vec2 p,float t){
     vec2 track=turn(0.231)*p;
     vec2 q=track*vec2(1.473,3.917)+u_seed.xw;
-    float lift=airAt(q*0.781,1.391);
-    float column=airAt(q+vec2(0.531,0.119)*lift,1.791);
-    float wisps=airAt(q*vec2(1.947,2.913)+0.473*column,2.61);
+    float lift=windAt(q*0.781,1.391);
+    float column=windAt(q+vec2(0.531,0.119)*lift,1.791);
+    float wisps=windAt(q*vec2(1.947,2.913)+0.473*column,2.61);
     float trails=brush(q*vec2(4.07,9.17)+0.891*wisps+0.371*orbit(2.0*t));
     float fine=0.31+0.373*u_complexity;
     float weather=column+0.743*lift+fine*(wisps+0.319*trails);
@@ -74,7 +74,7 @@ export const GALAXY = HEAVENS + glsl`
     float shadow=exp(-1.739*cover);
     c*=shadow;
     vec3 night=mix(vec3(0.113,0.179,0.479),gel(u_pal[1]),0.261);
-    float airglow=airAt(p*vec2(1.19,2.713),0.831);
+    float airglow=windAt(p*vec2(1.19,2.713),0.831);
     c+=night*(0.009+0.014*low+0.019*cover)*exp2(0.611*airglow);
     c+=blush*0.014*low*cover;
     c+=violet*0.111*cover*max(vec3(0),field)*visible;
@@ -162,7 +162,7 @@ export const CRESCENT = HEAVENS + glsl`
     float dawn=0.697+0.213*cos(t+0.473*u_seed.w);
     vec3 c=skylight(landscape,0.287)*vec3(0.241,0.361,0.504);
     c*=0.681+0.249*dawn+0.411*glow;
-    float shore=airAt(ground*vec2(4.617,38.7),1.63);
+    float shore=windAt(ground*vec2(4.617,38.7),1.63);
     float fog=bell((q.y-0.876+0.017*shore)*16.71)*smoothstep(0.029,0.169,landscape.g);
     c+=vec3(0.913,0.416,0.319)*0.147*fog*glow*dawn;
     c+=silver*fog*exp2(shore)*0.061;
@@ -183,7 +183,7 @@ export const CRESCENT = HEAVENS + glsl`
     c+=silver*(halo+crescent)*bounce;
     if(disc>0.0)c+=moon(location,aa/size,sun)*disc*exp(-2.93*mist);
     c+=tint*(0.013+0.016*mist)*altitude;
-    float front=airAt(p/zoom*vec2(3.719,21.91)+0.619*weather,1.71);
+    float front=windAt(p/zoom*vec2(3.719,21.91)+0.619*weather,1.71);
     float cirrus=mist*(0.749+0.293*front);
     c=mix(c,silver*(0.074+0.296*halo)+c*0.379,cirrus);
     return c;

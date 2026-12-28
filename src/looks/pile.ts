@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { LOCATION } from './location.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 
 // Heavy velvet is suspended by a row of gathers. The head stays put
 // while each hanging strip catches a travelling draft at a different
 // time. A napped material scatters most at grazing incidence.
-export const PORTIERE = LOCATION + LIGHT_MOTION + glsl`
+export const PORTIERE = LOCATION + LIGHT_MOTION + LIGHT_THROW + glsl`
   struct Hem {
     float height;
     float yarn;
@@ -70,7 +70,7 @@ export const PORTIERE = LOCATION + LIGHT_MOTION + glsl`
     vec2 p=framePoint(fn)/scale;
     float pitch=u_p.x*(1.147-0.243*u_complexity);
     float t=lightPhase();
-    float rate=lightTravel(1.051);
+    float rate=lightThrow(1.051,1.49);
     float span=1.417*rate/(1.0+0.573*rate);
     float wind=swingAt(1.753,t,span);
     float draw=swingAt(0.313,t,span);

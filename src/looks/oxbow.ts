@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
-import { SHALLOWS } from './shallows.js';
+import { WIND_LOCATION } from './location.js';
+import { WIND_SHALLOWS } from './shallows.js';
 
-export const RIVER_REFLECTIONS_SOURCE = LOCATION + SHALLOWS + glsl`
+export const RIVER_REFLECTIONS_SOURCE = WIND_LOCATION + WIND_SHALLOWS + glsl`
   float channel(vec2 q,vec3 film){
     // Steel-blue open water forks around overhanging grasses. Use the
     // blue to red ratio for the fine edges and the bank for the deep
@@ -73,8 +73,8 @@ export const RIVER_REFLECTIONS_SOURCE = LOCATION + SHALLOWS + glsl`
     float aa=filmPixel()/focal;
     vec3 plate=landscapeAt(q,aa*941.0);
     vec2 p=metres(q);
-    float veil=airAt(p*vec2(3.1,12.14),0.897);
-    float cloud=airAt(p*vec2(6.73,26.38)+0.723*veil,1.67);
+    float veil=windAt(p*vec2(3.1,12.14),0.897);
+    float cloud=windAt(p*vec2(6.73,26.38)+0.723*veil,1.67);
     float reach=0.319+0.13*q.x+0.037*veil;
     float fog=bell((q.y-reach)*16.31)*exp2(1.79*veil+0.697*cloud);
     float canopy=bell((q.y-0.231-0.031*cloud)*9.1);

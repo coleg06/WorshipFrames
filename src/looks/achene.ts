@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
+import { WIND_LOCATION } from './location.js';
 
-export const DANDELION_AIR_SOURCE = LOCATION + glsl`
+export const DANDELION_AIR_SOURCE = WIND_LOCATION + glsl`
   // A bristle is usually finer than a pixel. Use a normalised line
   // spread function so all parts of the crown survive a change of focus.
   float fibre(vec2 p,vec2 a,vec2 b,float radius,float aperture) {
@@ -104,8 +104,8 @@ export const DANDELION_AIR_SOURCE = LOCATION + glsl`
     vec2 plate=clamp(q,0.0,1.0);
     plate.y-=0.13*outside.y*sign(q.y-0.5);
     vec3 photo=landscapeAt(plate,941.0*aa+149.0*roll*roll);
-    float cloud=airAt(d*vec2(1.96,3.26),-3.741);
-    float sway=airAt(2.13*vec2(d.x-0.45*d.y,d.y)+u_seed.yx,-4.14);
+    float cloud=windAt(d*vec2(1.96,3.26),-3.741);
+    float sway=windAt(2.13*vec2(d.x-0.45*d.y,d.y)+u_seed.yx,-4.14);
     vec3 bounce=mix(vec3(0.347,0.396,0.073),gel(u_pal[1]),0.127);
     float part=exp2(1.73*cloud+0.81*sway);
     vec3 backdrop=skylight(photo,0.276)*(0.73+0.261*sway);

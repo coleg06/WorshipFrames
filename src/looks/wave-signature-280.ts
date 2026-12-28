@@ -49,17 +49,17 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('arch', 'Horizon curve', 0, 0.33, 0.16, false),
     ],
   }, { fragmentSource: CATHEDRAL_DAWN, lightSource: VALE }), 'matins', 'architecture'),
-  look({
+  stillLife(look({
     id: 262, slug: 'velvet-aurora-curves', name: 'Velvet Aurora Curves',
     family: 'current', composition: 'field', defaultPaletteId: 68,
-    tags: ['current', 'gradient', 'aurora'],
+    tags: ['current', 'gradient', 'aurora', 'velvet', 'folds'],
     params: [
       param('bend', 'Ribbon curvature', 0.025, 0.15, 0.085, true),
       param('velvet', 'Ribbon softness', 0.012, 0.06, 0.031, true),
       param('fold', 'Fold depth', 0.01, 0.085, 0.045, false),
       param('light', 'Silk glint', 0.18, 1.18, 0.76, false),
     ],
-  }, { fragmentSource: VELVET_AURORA }),
+  }, { fragmentSource: VELVET_AURORA }), 'mohair', 'textile'),
   look({
     id: 263, version: 3, slug: 'prism-corner-bloom', name: 'Prism Corner Bloom',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
@@ -170,7 +170,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('halo', 'Halo diffusion', 0.15, 1.0, 0.55, false),
       param('sway', 'Lantern sway', 0.0, 0.14, 0.047, false),
     ],
-  }, { fragmentSource: LANTERN_DRIFT }), 'loy', 'landscape'),
+  }, { fragmentSource: LANTERN_DRIFT }), 'loy', 'landscape', 4),
   stillLife(look({
     id: 274, slug: 'stained-chevron-glass', name: 'Stained Chevron Glass',
     family: 'pane', composition: 'columns', defaultPaletteId: 72,
@@ -203,7 +203,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('sweep', 'Aurora sweep', 0.04, 0.21, 0.13, false),
       param('stars', 'Starlight', 0.2, 1.4, 0.81, false),
     ],
-  }, STARLIT_ALPINE), 'bivouac', 'landscape'),
+  }, STARLIT_ALPINE), 'bivouac', 'landscape', 4),
   stillLife(look({
     id: 277, slug: 'moonbeam-lake-ripples', name: 'Moonbeam Lake Ripples',
     family: 'current', composition: 'horizon', defaultPaletteId: 65,
@@ -214,7 +214,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('spread', 'Moonbeam spread', 0.15, 0.64, 0.40, false),
       param('drift', 'Water drift', 0.04, 0.31, 0.18, false),
     ],
-  }, { fragmentSource: MOONLIT_LOCH, lightSource: LAKE_WEATHER }), 'loch', 'landscape'),
+  }, { fragmentSource: MOONLIT_LOCH, lightSource: LAKE_WEATHER }), 'loch', 'landscape', 4),
   ...WAVE_REBUILD_CHRISTMAS_LOOKS.filter(look => look.id === 278),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 279),
   ...WAVE_REBUILD_MILESTONE_F_LOOKS.filter(look => look.id === 280),

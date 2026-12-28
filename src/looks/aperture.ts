@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LOCATION } from './location.js';
+import { GUSTS } from './location.js';
 import { glsl } from './shared.js';
 
 // Out-of-focus points stay anchored to the world. A marginal ray
 // can see only the intersection of the pupil and the barrel, giving
 // highlights away from the optical axis their characteristic shape.
-const APERTURE = LOCATION + glsl`
+const APERTURE = GUSTS + glsl`
   vec3 pupil(vec2 p,vec2 centre,float size,float softness,float rim,float aa) {
     vec2 d=(p-centre)/size;
     if(dot(d,d)>7.0)return vec3(0);
@@ -42,11 +42,16 @@ export const CANOPY_BOKEH_SOURCE = APERTURE + glsl`
     vec2 offset=(j-0.5)*0.361;
     float t=phase+TAU*h.x+u_seed.z;
     vec2 wind=vec2(sin(t),cos(t*2.0+k))+0.31*sin(3.0*t+j.x);
+    float rest=TAU*h.x+u_seed.z;
+    vec2 initial=vec2(sin(rest),cos(rest*2.0+k))+0.31*sin(3.0*rest+j.x);
+    wind+=gustChange()*(wind-initial);
     offset+=wind*(0.047*motion);
     vec2 centre=p-(fract(cell)-0.5-offset)*pitch;
     float r=size*pitch*(0.049+0.081*h.y);
     float soft=0.069+0.273*j.y*j.y;
     float incidence=0.561+0.321*sin(phase*3.0+17.3*j.x+1.87*cos(t))+0.119*sin(7.0*t);
+    float sun=0.561+0.321*sin(17.3*j.x+1.87*cos(rest))+0.119*sin(7.0*rest);
+    incidence=windBend(incidence,sun,min(0.0,gustChange()));
     float intensity=pow(incidence*incidence+0.001,blink);
     vec3 image=pupil(p,centre,r,soft,edge,aa);
     float fade=1.0-smoothstep(0.411,0.497,max(abs(fract(cell.x)-0.5),abs(fract(cell.y)-0.5)));
@@ -71,8 +76,8 @@ export const CANOPY_BOKEH_SOURCE = APERTURE + glsl`
     // Moving gaps high in the canopy sweep the nearby leaves with
     // sunlight. Veins and insect damage stay fixed as the light moves.
     vec2 bough=p*vec2(3.73,6.71)+u_seed.zw;
-    float breeze=airAt(bough+0.39*orbit(t),1.27);
-    float rustle=airAt(bough*1.97+0.471*breeze-0.291*orbit(3.0*t),2.46);
+    float breeze=windAt(bough+0.39*gustOrbit(t,0.0),1.27);
+    float rustle=windAt(bough*1.97+0.471*breeze-0.291*gustOrbit(3.0*t,0.0),2.46);
     float opening=smoothstep(-0.413,0.63,breeze+0.43*rustle);
     float skim=smoothstep(0.067,0.781,0.639*rustle+0.539*breeze+0.91*flash);
     vec3 green=mix(vec3(0.523,0.881,0.289),gel(u_pal[1]),0.177);
@@ -122,6 +127,8 @@ export const HEARTHSIDE = APERTURE + glsl`
       float r=(0.027+0.011*bulb.z+0.003*h.y)*u_p.x;
       float phase=t*float(2+i%3)+h.x*TAU;
       float flicker=sin(phase+0.861*sin(t+7.91*h.y));
+      float first=sin(h.x*TAU+0.861*sin(7.91*h.y));
+      flicker=windBend(flicker,first,min(0.0,gustChange()));
       float lamp=exp2(0.497*flicker+1.91*(h.y-0.67));
       // Light interleaved sections of the string. Use the wiring order,
       // not a random threshold that can switch every bulb on by halfway.
@@ -146,12 +153,18 @@ export const HEARTHSIDE = APERTURE + glsl`
     float red=smoothstep(0.001,0.137,plate.r-2.47*plate.g);
     float glare=smoothstep(0.021,0.447,plate.g);
     float central=1.0-smoothstep(0.169,0.457,length(fn-0.5));
-    float duration=u_loopSec*u_speed/max(1.0,u_wind);
-    float fire=t*max(1.0,floor(0.471*duration+0.5));
-    float fan=t*max(2.0,floor(1.131*duration+0.5));
+    float high=max(0.0,u_speed-1.39);
+    float duration=u_loopSec*(min(u_speed,1.39)+1.31*high/(1.31+high));
+    float fire=(TAU*u_phase)*max(1.0,floor(0.471*duration+0.5));
+    float fan=(TAU*u_phase)*max(2.0,floor(1.131*duration+0.5));
     float draft=sin(2.0*t+u_seed.y)+0.39*sin(3.0*t+u_seed.x);
+    float rest=sin(u_seed.y)+0.39*sin(u_seed.x);
+    draft=windBend(draft,rest,gustChange());
     float flame=0.791*sin(fire+u_seed.w+draft)+0.473*sin(fan+0.53*draft);
-    float spark=airAt(p*vec2(3.73,2.71)+0.741*orbit(fire),3.61);
+    float initial=0.791*sin(u_seed.w+rest)+0.473*sin(0.53*rest);
+    float change=gustChange();
+    flame=windBend(flame,initial,min(0.0,change)+0.63*max(0.0,change));
+    float spark=windAt(p*vec2(3.73,2.71)+0.741*gustOrbit(fire,0.0),3.61);
     float flicker=0.163+4.173*u_p.z;
     float warm=exp2(flicker*(0.276*flame+0.143*draft+0.231*spark));
     float flare=smoothstep(0.673,0.961,q.x)*smoothstep(0.321,0.789,q.y);
@@ -168,7 +181,7 @@ export const HEARTHSIDE = APERTURE + glsl`
     c*=1.0+(u_p.w-0.889)*red;
     c+=velvet*nap*red*0.129*u_p.w*warm;
     c+=gold*(glare*0.079+0.029*berries)*(0.273+warm)*u_p.w;
-    float twinkle=airAt(p*vec2(11.31,7.23),3.11);
+    float twinkle=windAt(p*vec2(11.31,7.23),3.11);
     c+=pearl*amber*glare*(0.247+0.171*twinkle)*u_p.y;
     // The bright lamps bloom onto velvet and into the lens even
     // when the garland itself lies outside a portrait crop.
@@ -184,7 +197,7 @@ export const HEARTHSIDE = APERTURE + glsl`
     float glow=spot((fn-vec2(1.037,0.031))*vec2(7.3,4.07));
     float crop=max(1.0-smoothstep(0.791,1.627,aspect),smoothstep(1.9,3.431,aspect));
     vec2 seat=vec2((fn.x-1.041)*aspect,fn.y+0.013);
-    float air=stream(seat*vec2(9.311,5.01)+u_seed.xy,vec2(-0.471,6.09),cycle());
+    float air=windStream(seat*vec2(9.311,5.01)+u_seed.xy,vec2(-0.471,6.09),cycle());
     float flutter=exp2(flicker*(0.617*air+0.39*spark+0.273*flame));
     c+=gold*glow*(0.179*crop+0.051*warm)*flutter;
     c+=gold*firebox*(0.039+0.283*glare)*warm*flutter;

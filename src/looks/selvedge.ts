@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LIGHT_THROW } from './light-motion.js';
 import { glsl } from './shared.js';
 import { TEXTILE } from './textile.js';
 
 // A ribbon is ruled in three dimensions. At a fixed position down
 // the roll the camera sees one cross-section. Tension holds a
 // little width at each turn. Use the same restraint on its derivative.
-export const FOLDED_RIBBON = TEXTILE + glsl`
+export const FOLDED_RIBBON = TEXTILE + LIGHT_THROW + glsl`
   struct Roll {
     float y;
     float tilt;
@@ -43,7 +44,7 @@ export const FOLDED_RIBBON = TEXTILE + glsl`
     float px=filmPixel()/scale;
     vec2 p=turn(0.293+0.127*sin(u_seed.w))*((fn-0.5)*gateSpan()/scale);
     float t=lightPhase();
-    float travel=lightTravel(1.17);
+    float travel=lightThrow(1.17,1.49);
     float pan=breath(0.61,t,travel);
     float tilt=breath(1.89,t,travel);
     vec3 shade=gel(u_pal[1]),body=gel(u_pal[2]),white=gel(u_pal[3]);

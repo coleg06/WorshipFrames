@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { LIGHT_MOTION, LIGHT_THROW } from './light-motion.js';
 import { RADIANCE } from './radiance.js';
 
 // Wet marbling. Work backwards from the printing surface to the tray.
 // Each swirl is a rotation on concentric rings, transporting colour
 // and the suspended metallic specks without changing their local area.
-export const EBRU = RADIANCE + LIGHT_MOTION + glsl`
+export const EBRU = RADIANCE + LIGHT_MOTION + LIGHT_THROW + glsl`
   vec2 swirl(vec2 p,vec2 c,float radius,float spin) {
     vec2 d=p-c;
     float r=dot(d,d)/(radius*radius);
@@ -21,7 +21,7 @@ export const EBRU = RADIANCE + LIGHT_MOTION + glsl`
   }
   vec3 renderLook(vec2 uv,vec2 fn){
     float phase=lightPhase();
-    float travel=min(1.13,lightTravel(1.017));
+    float travel=lightThrow(1.017,1.13);
     float a=swingAt(0.51+u_seed.z,phase,travel);
     float b=swingAt(u_seed.w-2.131,phase,travel);
     float c=swingAt(u_seed.x,phase*2.0,travel);

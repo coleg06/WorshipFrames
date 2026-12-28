@@ -13,7 +13,7 @@ export const HAZE_LOOKS: readonly LookManifest[] = [
     slug: 'lantern',
     name: 'Lantern',
     family: 'haze',
-    version: 2,
+    version: 3,
     composition: 'field',
     channels: ['E', 'O'],
     nativeRate: 0.16,

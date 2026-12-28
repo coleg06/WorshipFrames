@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
-import { SHALLOWS } from './shallows.js';
+import { WIND_LOCATION } from './location.js';
+import { WIND_SHALLOWS } from './shallows.js';
 
 // The film gate favours the source on a tall display and the impact
 // pool on a wide wall. Both passes use the same lens and bank position.
-const GORGE = LOCATION + glsl`
+const GORGE = WIND_LOCATION + glsl`
   const float bank=0.769;
   float lens(float aspect){ return (1.001+0.116*(u_p.x-0.08)/0.22)*coverage(aspect); }
   vec2 cascade(vec2 fn,float aspect){
@@ -62,8 +62,8 @@ export const FALLS_MIST = GORGE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     vec2 q=cascade(fn,u_resolution.x/u_resolution.y);
     vec2 spray=metres(q-vec2(0.664,0.755));
-    float noise=airAt(spray*vec2(4.21,7.63),1.41);
-    float mist=airAt(spray*vec2(14.9,18.2)+0.48*noise+u_seed.wx,2.33);
+    float noise=windAt(spray*vec2(4.21,7.63),1.41);
+    float mist=windAt(spray*vec2(14.9,18.2)+0.48*noise+u_seed.wx,2.33);
     float h=clamp((q.y-0.094)/0.655,0.0,1.0);
     float y=age(h);
     float x=(q.x-axisAt(y))/(0.47+0.53*y);
@@ -81,7 +81,7 @@ export const FALLS_MIST = GORGE + glsl`
   }
 `;
 
-export const WATERFALL_SILK_VEIL = GORGE + SHALLOWS + glsl`
+export const WATERFALL_SILK_VEIL = GORGE + WIND_SHALLOWS + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float aspect=u_resolution.x/u_resolution.y;
     vec2 q=cascade(fn,aspect);
@@ -169,7 +169,7 @@ export const WATERFALL_SILK_VEIL = GORGE + SHALLOWS + glsl`
     vec2 vapor=metres(q-vec2(0.664,0.751));
     float plumeMotion=0.62*field.b+0.38*field.g;
     float lift=max(0.034,0.088+0.086*plumeMotion);
-    float boil=airAt(vapor*vec2(18.17,31.6)+field.bg*0.79,7.437);
+    float boil=windAt(vapor*vec2(18.17,31.6)+field.bg*0.79,7.437);
     vapor+=vec2(0.053*field.b,0.023*plumeMotion);
     float cloud=spot((vapor+boil*vec2(0.028,0.033))/vec2(0.21+0.17*veil,lift))*(1.0-smoothstep(0.757,0.816,q.y));
     cloud*=0.91+0.47*boil;

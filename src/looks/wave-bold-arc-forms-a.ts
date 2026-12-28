@@ -24,7 +24,7 @@ const MOTION = {
 } as const;
 
 export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     ...MOTION,
     version: 3,
     id: 121,
@@ -41,10 +41,10 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: VAULT_CHOIR,
     tags: ['geometry', 'architectural', 'bold', 'multicolor', 'arc', 'ultrawide'],
-  },
+  }, 'calcite', 'architecture'),
   {
     ...MOTION,
-    version: 3,
+    version: 4,
     id: 122,
     slug: 'orbit-braid',
     name: 'Orbit Braid',
@@ -60,7 +60,7 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: ORBIT_BRAID,
     tags: ['geometry', 'orbital', 'braid', 'bold', 'multicolor', 'arc'],
   },
-  {
+  stillLife({
     ...MOTION,
     version: 3,
     id: 123,
@@ -77,8 +77,8 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: PRISM_FAN,
     tags: ['geometry', 'prism', 'faceted', 'bold', 'multicolor', 'rays'],
-  },
-  {
+  }, 'dichroism', 'glass'),
+  stillLife({
     ...MOTION,
     version: 3,
     id: 124,
@@ -95,8 +95,8 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: SPIROGRAPH_HALO,
     tags: ['geometry', 'spirograph', 'rosette', 'bold', 'multicolor', 'halo'],
-  },
-  {
+  }, 'causticfield', 'glass'),
+  stillLife({
     ...MOTION,
     version: 3,
     id: 125,
@@ -113,7 +113,7 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: HARMONIC_BANDS,
     tags: ['ribbons', 'harmonic', 'bold', 'multicolor', 'sweeping', 'ultrawide'],
-  },
+  }, 'grosgrain', 'textile'),
   stillLife({
     ...MOTION,
     id: 126,
@@ -131,7 +131,7 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: ROSETTE,
     tags: ['stained-glass', 'rosette', 'rose-window', 'bold', 'multicolor', 'pane'],
   }, 'enamel', 'glass'),
-  {
+  stillLife({
     ...MOTION,
     version: 3,
     id: 127,
@@ -148,8 +148,8 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: KINETIC_RINGS,
     tags: ['geometry', 'kinetic', 'rings', 'bold', 'multicolor', 'arc'],
-  },
-  {
+  }, 'retaining', 'instrument'),
+  stillLife({
     ...MOTION,
     version: 3,
     id: 128,
@@ -166,8 +166,8 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: LIGHT_RIBS,
     tags: ['geometry', 'architectural', 'gothic', 'vault', 'bold', 'multicolor'],
-  },
-  {
+  }, 'limestone', 'architecture'),
+  stillLife({
     ...MOTION,
     version: 3,
     id: 129,
@@ -184,8 +184,8 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: WAVE_ARCHES,
     tags: ['arches', 'ripples', 'interference', 'bold', 'multicolor', 'arc'],
-  },
-  {
+  }, 'spatula', 'relief'),
+  stillLife({
     ...MOTION,
     version: 3,
     id: 130,
@@ -202,5 +202,5 @@ export const WAVE_BOLD_ARC_A_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     fragmentSource: VESICA_LATTICE,
     tags: ['lattice', 'sacred-geometry', 'interlace', 'bold', 'multicolor', 'pane'],
-  },
+  }, 'flint', 'glass'),
 ] satisfies LookManifest[]);

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { LOCATION } from './location.js';
-import { SHALLOWS } from './shallows.js';
+import { WIND_LOCATION } from './location.js';
+import { WIND_SHALLOWS } from './shallows.js';
 
 // Cache the wind field in the landscape's own coordinates. Even on
 // asymmetric screens the reflected mist now follows the same bank and
 // the same instant as the clouds above it, with one low-resolution pass.
-export const LAKE_WEATHER = LOCATION + glsl`
+export const LAKE_WEATHER = WIND_LOCATION + glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     vec2 p=metres(fn);
-    float air=airAt(p*vec2(2.47,4.27)+u_seed.zy,1.58);
-    float veil=airAt(p*vec2(3.86,16.71)+air*0.41,1.89);
-    float v=airAt(p*vec2(11.15,47.05)+0.62*veil+u_seed.yz,3.09);
+    float air=windAt(p*vec2(2.47,4.27)+u_seed.zy,1.58);
+    float veil=windAt(p*vec2(3.86,16.71)+air*0.41,1.89);
+    float v=windAt(p*vec2(11.15,47.05)+0.62*veil+u_seed.yz,3.09);
     return clamp(0.5+0.398*vec3(air,veil,v),0.0,1.0);
   }
 `;
@@ -19,7 +19,7 @@ export const LAKE_WEATHER = LOCATION + glsl`
 // Ray trace the bank and the sky independently at every sample. The
 // horizontal line in the material locates the foot of the cliffs. Its
 // existing reflection is excluded so the moving water has one image.
-const LAKE = LOCATION + SHALLOWS + glsl`
+const LAKE = WIND_LOCATION + WIND_SHALLOWS + glsl`
   struct Coast {
     vec2 samplePoint;
     float footprint;
@@ -220,7 +220,7 @@ export const ICE_WALL = LAKE + glsl`
     c*=1.0-0.247*spot((q-vec2(0.561,0.474))*vec2(2.79,3.72));
     // Evening light across the far slopes beneath the ceiling of cloud.
     float air=smoothstep(0.209,0.901,q.x);
-    float drift=airAt(q*vec2(6.03,9.93)+field.xy*0.572,1.48);
+    float drift=windAt(q*vec2(6.03,9.93)+field.xy*0.572,1.48);
     float edge=q.y-0.346-0.093*q.x+0.153*field.x+0.091*drift;
     float mist=bell(edge*(10.7+2.19*field.z))*smoothstep(-0.547,0.267,drift);
     c=mix(c,sky*0.142,air*mist*smoothstep(-0.317,0.613,field.y)*0.487);

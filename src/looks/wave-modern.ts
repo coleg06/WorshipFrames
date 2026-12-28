@@ -34,7 +34,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     lightSource: BADLANDS_AIR, fragmentSource: BADLANDS, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['modern', 'landscape', 'parallax', 'prayer', 'mountains', 'ridges'],
   }, 'badlands', 'landscape'),
-  {
+  stillLife({
     id: 26, slug: 'light-bars', name: 'Kinetic Lightbars', family: 'form',
     version: 3, composition: 'columns', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
@@ -47,10 +47,10 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     lightSource: HOUSE_AIR, fragmentSource: LIGHT_BARS, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['praise', 'kinetic', 'led', 'modern'],
-  },
+  }, 'soundstage', 'stage'),
   stillLife({
     id: 27, slug: 'contour-lines', name: 'Topographic Drift', family: 'material',
-    version: 2, composition: 'field', channels: ['E', 'W'],
+    version: 3, composition: 'field', channels: ['E', 'W'],
     nativeRate: 0.045, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.1, boilThreshold: 1.5, bitrateBoost: 1.15,
     defaultPaletteId: 126, defaultFinishId: 0,
@@ -65,7 +65,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   }, 'hanji', 'texture'),
   stillLife({
     id: 28, slug: 'brushed-bronze', name: 'Brushed Metal', family: 'material',
-    version: 2, composition: 'field', channels: ['W'],
+    version: 3, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 27, defaultFinishId: 0,
@@ -79,7 +79,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   }, 'sateen', 'texture'),
   stillLife({
     id: 29, slug: 'folded-paper', name: 'Paper Folds', family: 'material',
-    version: 2, composition: 'columns', channels: ['O'],
+    version: 3, composition: 'columns', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.1,
     defaultPaletteId: 33, defaultFinishId: 0,
@@ -93,7 +93,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   }, 'deckle', 'texture'),
   stillLife({
     id: 30, slug: 'spectral-curtain', name: 'Velvet Curtain', family: 'current',
-    version: 2, composition: 'columns', channels: ['E', 'O'],
+    version: 3, composition: 'columns', channels: ['E', 'O'],
     nativeRate: 0.035, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.08, boilThreshold: 1.5, bitrateBoost: 1.2,
     defaultPaletteId: 29, defaultFinishId: 0,
@@ -107,7 +107,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   }, 'mohair', 'textile'),
   stillLife({
     id: 31, slug: 'aurora-ribbon', name: 'Soft Ribbon', family: 'current',
-    version: 2, composition: 'horizon', channels: ['O'],
+    version: 3, composition: 'horizon', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 124, defaultFinishId: 0,
@@ -121,7 +121,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
   }, 'plisse', 'textile'),
   stillLife({
     id: 32, slug: 'eclipse-rim', name: 'Soft Rim', family: 'form',
-    version: 2, composition: 'field', channels: ['W'],
+    version: 3, composition: 'field', channels: ['W'],
     nativeRate: 0, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.2, boilThreshold: 1.8, bitrateBoost: 1.2,
     defaultPaletteId: 32, defaultFinishId: 0,
@@ -147,7 +147,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     fragmentSource: CLOISTER, lightSource: WINDOW_AIR, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['cloister', 'architectural', 'sanctuary', 'warm'],
   }, 'loggia', 'architecture', 4),
-  {
+  stillLife({
     id: 34, slug: 'prism-flutes', name: 'Beveled Glass', family: 'pane',
     version: 3, composition: 'columns', channels: ['O'],
     nativeRate: 0, nativeWinding: 0, nativeOsc: 1,
@@ -160,7 +160,7 @@ export const WAVE_MODERN_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
     lightSource: CABINET_LIGHT, fragmentSource: POLISHED, provenance: BEAM_SHADER_PROVENANCE,
     tags: ['glass', 'beveled', 'architectural', 'modern'],
-  },
+  }, 'dichroism', 'glass'),
   stillLife({
     id: 35, slug: 'rain-glass', name: 'Quiet Rain', family: 'pane',
     version: 2, composition: 'field', channels: ['W'],

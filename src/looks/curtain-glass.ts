@@ -3,51 +3,100 @@
 import { glsl } from './shared.js';
 import { SILK_LIGHT } from './spectral-light.js';
 
-// A folded strip lit from behind. The projected width narrows as it
-// turns edge-on. Occlude the more distant strip before adding glints,
-// so two crossing bands do not combine into an overexposed knot.
+// Two rolls of interference film. Follow the turning face of each
+// strip across the frame. Its reflection sees the studio through
+// the rubbed outer face, then through the folded side of the film.
 export const CHROMATIC_RIBBON = SILK_LIGHT + glsl`
+  vec3 coat(vec2 q,float slope,float roughness) {
+    vec2 room=0.5+0.461*sin(q+vec2(0.741,0.39)*slope);
+    float span=float(textureSize(u_material,0).y);
+    float lod=log2(max(1.0,span*roughness));
+    return textureLod(u_material,room,lod).rgb;
+  }
+  // A broad band with two narrower inlays on either side. Keep each
+  // edge integral when the film turns or crosses a small preview pixel.
+  float stria(float d,float width,float softness){
+    float cone=length(vec2(width,softness));
+    return width*bell(d/cone)/cone;
+  }
   vec3 renderLook(vec2 uv,vec2 fn) {
     float t=lightPhase(),travel=boundedTravel(1.51,1.031);
     vec2 m=lampOrbit(u_seed.y+1.373,t,travel);
     vec2 n=lampOrbit(u_seed.x+2.617,t*2.0,travel);
-    vec2 p=(fn-0.5)*vec2(1.61,1.0);
+    vec2 p=gelPoint(fn);
     float x=p.x+u_p.z*(0.69*m.x+0.31*n.x);
+    float vx=opticalPixel();
+    float fill=0.71+0.319*billow(p*2.73+u_seed.xz+0.271*n);
     float light=brush(vec2(1.417*x,1.973*p.y)+u_seed.wz+0.113*n);
     vec3 red=gel(u_pal[1]),saffron=gel(u_pal[2]),gold=gel(u_pal[3]);
     vec3 dusk=dispersed(u_pal[1],-1.261);
-    vec3 c=dusk*(0.029+0.061*spot(vec2(x+0.319,p.y)*2.113));
+    vec3 c=dusk*(0.011+0.097*spot(vec2(x+0.319,p.y)*2.113));
+    float wing=smoothstep(0.173,0.539,length((fn-0.5)*vec2(0.931,1.31)));
+    c+=saffron*spot((p-vec2(0.519,0.63)+0.173*n)*1.71)*0.171;
+    c=c*fill+red*0.011;
     vec3 hot=vec3(0.0);
     for(int i=0;i<2;i++){
       float side=2.0*float(i)-1.0;
-      float arc=3.317*x+side*(0.913+0.57*m.y)+0.197*light;
+      float arc=3.317*x+side*(0.913+0.57*m.y)+0.073*light;
       float fold=sin(arc)+0.291*sin(1.71*arc-0.67*n.y);
       float bend=0.231+0.49*u_p.z;
-      float y=p.y-0.073-side*0.819*u_p.y-0.273*x-bend*fold*0.583;
+      float y=p.y-0.049-side*0.831*u_p.y-0.241*x-bend*fold*0.617;
       float angle=arc*0.71+0.51*fold+side+0.49*n.y;
       float facing=sin(angle);
-      float open=sqrt(0.041+facing*facing);
-      float width=u_p.x*open;
+      float open=length(vec2(0.181,facing));
+      float width=u_p.x*(0.387+1.041*open);
       float d=y/width;
-      float edge=cos(angle);
-      float skirt=y-width*edge;
-      float core=grazing(y,width*0.791,width*1.79);
-      float wrap=1.0-smoothstep(0.491,1.037,abs(d));
+      float u=clamp(d,-1.0,1.0);
       float key=bell(2.03*x+side*0.719-0.791*m.y);
-      vec3 inner=mix(dusk,red,0.567+0.297*edge);
-      vec3 outer=mix(saffron,gold,smoothstep(-0.81,0.87,side*facing));
-      vec3 hue=mix(inner,outer,smoothstep(-0.41,1.21,d+side*0.51));
-      float veil=0.781*wrap*(0.61+0.39*open);
-      c=c*(1.0-veil)+hue*core*(0.141+0.481*key);
-      hot*=1.0-veil;
-      c+=inner*penumbra(y+side*0.93*width,0.47*width)*0.197;
-      float crest=grazing(skirt,0.41*width,0.139*width);
-      hot+=outer*crest*(0.091+0.487*key);
-      hot+=mix(outer,lampColour(),0.49)*u_complexity*key
-          *penumbra(skirt-0.019*width,0.063*width)*(0.173+0.369*edge*edge);
-      c+=red*penumbra(y-0.513*width,2.51*u_p.x)*0.071;
+      float shear=0.831*cos(angle)+0.217*sin(arc);
+      float rho=u-0.713*shear;
+      float slope=angle+0.973*u+0.273*sin(4.13*rho+0.31*m.y);
+      float lip=width-abs(y);
+      float spread=vx*length(vec2(1.31,1.137*cos(arc)+0.217));
+      float mask=smoothstep(-spread,spread,lip);
+      float pitch=spread/width;
+      float shine=bell(2.93*sin(slope+0.39*m.x));
+      float curl=grazing(y-width*0.713*shear,0.271*width,0.073*width);
+      float bead=penumbra(lip,0.0037);
+      float rim=penumbra(lip-0.137*width,0.013*width);
+      float trim=abs(u)-0.817+0.031*cos(arc+2.31*facing);
+      float span=length(vec2(0.53*fwidth(d),pitch));
+      float teeth=0.519*stria(trim+0.13,0.057,span)
+                 +0.83*stria(trim-0.017,0.021,span)
+                 +0.43*stria(trim-0.077,0.039,span);
+      float satin=0.491+0.321*brush(vec2(1.713*x,7.73*u)+u_seed.wy)
+                             *bell(5.73*span);
+      vec3 hue=mix(dusk,red,smoothstep(-0.91,0.913,facing+0.43*u));
+      vec3 lustre=mix(saffron,gold,smoothstep(-0.713,0.93,side*facing));
+      vec3 clear=mix(hue,lustre,smoothstep(-0.731,0.91,u-0.331*side));
+      vec2 axis=vec2(x*1.493+0.19*n.y,1.173*u+0.491*shear);
+      vec3 film=coat(axis,slope,0.087+0.373*span+0.041*(1.0-open));
+      float rainbow=luma709(film);
+      float gloss=0.43+0.39*cos(3.11*u-1.131*angle)+0.147*satin;
+      float vein=0.11+0.89*u_complexity;
+      vec3 iris=rainbow*mix(clear,mix(hue,lustre,smoothstep(-0.11,0.117,film.r-film.b)),0.631);
+      vec3 spec=mix(clear,lampColour(),0.593);
+      vec3 foil=clear*(0.031+0.519*gloss*gloss)*(0.517+0.57*key);
+      foil+=hue*(0.029+0.093*open)+iris*(0.63+0.719*key);
+      vec3 beam=lustre*curl*(0.091+0.419*key);
+      beam+=spec*(0.43+0.57*gold)*shine*(0.069+0.329*key);
+      float groove=bell(trim*3.97);
+      beam+=lustre*groove*teeth*vein*(0.179+0.29*key);
+      float flash=bell((rho-0.317-0.061*sin(arc))/(0.187+span));
+      beam+=mix(clear,lampColour(),0.47)*flash*(0.079+0.39*rainbow)*vein;
+      // A sheet takes light from the one behind it. The trailing
+      // rim picks up the colour of the illuminated underside.
+      float shade=bell((y+0.071)/width*0.641);
+      c*=1.0-shade*0.571;
+      hot*=1.0-shade*0.77;
+      c+=hue*penumbra(y,width*2.1)*(0.041+0.071*shine);
+      c=mix(c,foil,mask);
+      hot=mix(hot,beam,mask);
+      hot+=mix(clear,lampColour(),0.49)*(0.29*rim*vein+0.43*bead)*(0.31+0.69*shine);
     }
-    return silkPrint(c*(0.31+0.739*u_p.w),hot*u_p.w,fn);
+    float lyric=bell((fn.y-0.5)*3.719)*bell((fn.x-0.5)*2.13);
+    float room=(0.47+0.613*wing)*(1.0-0.31*lyric);
+    return silkPrint(c*(0.31+0.739*u_p.w)*room,hot*room*u_p.w,fn);
   }
 `;
 

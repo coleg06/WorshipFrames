@@ -36,6 +36,20 @@ export const CABINET_LIGHT = STAND + glsl`
     c+=light*(streak*1.317+vein*0.931);
     float reflector=bell((bounce.y+0.277)/(0.031+blur))*bell(bounce.x*1.23);
     c+=glass*(reflector*0.91+0.073*spot(key*1.731));
+    // The camera sees the diffuser through the mitres and again
+    // off the silvered return. Keep the light fixed in the cabinet.
+    vec2 at=0.5+vec2(0.393,-0.671)*(turn(0.237+0.073*sway)*(p-vec2(0.213*slide,0.193*lift)));
+    vec2 margin=min(at,1.0-at);
+    float fade=smoothstep(0.011,0.123,min(margin.x,margin.y));
+    vec3 film=texture(u_material,at).rgb;
+    vec3 pale=mix(light,vec3(1.0,0.657,0.339),0.457);
+    vec3 silver=mix(glass,light,0.371);
+    float glimmer=0.331+0.511*bell(horizon/0.317)+0.671*bell((bounce.x-0.119)/0.31);
+    c=c*0.479+0.009*ink;
+    vec3 edge=mix(ink,silver,0.319);
+    vec3 crown=film*0.731+edge*film.b*1.67+pale*film.r*2.73;
+    float shutter=smoothstep(-0.271,0.437,abs(key.x-0.37)-0.39);
+    c+=fade*glimmer*crown*(0.119+0.731*shutter+1.391*film.g);
     return wfPackRadiance(c);
   }
 `;
@@ -43,6 +57,10 @@ export const CABINET_LIGHT = STAND + glsl`
 // Polished bars, each bevelled on the long edges and mitred across
 // its short end. The joints remain fixed as the lamps pass behind.
 export const POLISHED = OPTICAL_BENCH + glsl`
+  float lineAtCut(float d,float width,float pixel){
+    float span=length(vec2(width,pixel));
+    return bell(d/span)*(width/span);
+  }
   vec3 facetAt(vec2 p,float px,vec2 fn,mat2 mount,out vec2 stepAcross) {
     float pitch=u_p.x/(0.69+0.631*u_complexity);
     vec2 plate=mount*p;
@@ -65,6 +83,11 @@ export const POLISHED = OPTICAL_BENCH + glsl`
     float span=max(seam,1.5*px);
     float across=2.0*smoothstep(-span,span,end)-1.0;
     vec2 slope=mix(vec2(sign(face),0.0),-across*crossCut,corner);
+    // A mitre joins two polished slopes. Keep the length of their
+    // gradients where opposing directions cancel at an acute corner.
+    // Ease back to the flat normal across the gap itself.
+    float overlap=smoothstep(0.271,0.931,abs(across))*smoothstep(seam,seam+px,gap);
+    slope=mix(slope,slope/max(length(slope),0.317),overlap);
     vec2 facet=transpose(mount)*slope;
     // An edge refracts a long strip of the room into a narrow line.
     // Integrate across its steepest slope, including the mitred ends.
@@ -94,11 +117,12 @@ export const POLISHED = OPTICAL_BENCH + glsl`
     vec3 front=fieldAt(vec2(-p.x,p.y)*0.61+0.757*ray.xy);
     vec3 tint=gel(u_pal[1]),blue=gel(u_pal[2]),white=gel(u_pal[3]);
     float view=reflectionAt(-dot(eye,normal));
-    float spec=u_p.z;
+    float spec=u_p.z*(0.67+0.33*smoothstep(0.13,0.437,abs(fn.y-0.5)));
     vec3 c=mix(refracted,inner,reflectance);
     c*=mix(vec3(1.0),tint,0.431+0.393*roll);
     vec3 ghost=prismAt((start+0.421*direct)-0.537*shift,-0.797*spread);
-    c=mix(c,front*(0.471+3.791*spec),view)+blue*0.003;
+    vec3 antique=mix(white,vec3(1.0,0.671,0.291),0.617);
+    c=mix(c,front*(0.617+4.617*spec),view)+blue*0.003;
     c+=ghost*(0.013+roll*0.31)+inner*(0.037+0.193*shoulder);
     // Return from the front face of the mitre and from the brighter
     // shoulder. The lamp is narrow enough to break across the corner.
@@ -118,11 +142,34 @@ export const POLISHED = OPTICAL_BENCH + glsl`
     float glint=fillet*key*(0.117+1.237*lamp)+lip*(0.031+0.73*key+0.37*lamp);
     float width=length(vec2(0.137,1.51*px/cut));
     float focus=bell((roll-0.517)/width)*(0.137/width)*shoulder*lamp;
-    c+=mix(blue,white,0.713)*(bar*(0.067+0.179*shoulder)+glint+focus*2.317)*spec;
+    float rake=bell((p.x-0.773*p.y+0.271*sway+0.381*lift)/0.293);
+    float sunset=bell((plate.y-0.417*h.y-0.313*sway)/0.197);
+    float lightwell=lineAtCut(gap-0.73*cut,0.057*cut,px);
+    c+=mix(blue,white,0.631)*(bar*(0.093+0.217*shoulder)+glint+focus*2.517)*spec;
+    vec2 glintAt=0.5+vec2(0.289,-0.271)*(ray.xy+0.43*p+vec2(0.21*lift,0.119*sway));
+    float rough=px*float(textureSize(u_material,0).y)*(0.71+0.493*roll/cut);
+    vec3 sheen=textureLod(u_material,glintAt,log2(max(1.0,rough))).rgb;
+    vec3 glancing=mix(blue,antique,smoothstep(0.013,0.197,sheen.r));
+    float window=0.317+0.831*smoothstep(0.139,0.521,sheen.g+0.719*sheen.r);
+    c*=0.57+0.39*sunset+0.213*key;
+    c+=glancing*(0.093+spec*2.731)*(0.591*shoulder+view)*window*luma709(sheen);
+    c+=antique*spec*(0.139+1.791*rake+0.937*sunset)*(lightwell+0.731*lip);
+    c+=mix(tint,blue,0.671)*front*(0.091+0.329*spec)*rake;
     // No surface reflection inside the open joint between prisms.
     c=mix(0.071*soft+0.003*tint,c,aperture);
+    // A broad front fill keeps the long seams from cutting dark
+    // bars through the center. Let the edges retain their hard glints.
+    float room=1.0-smoothstep(0.137,0.53,length((fn-0.5)*vec2(1.0,1.67)));
+    vec3 fill=0.157*soft+0.033*tint;
+    c=mix(c,fill,room*(0.331+0.21*roll));
     c*=exp2(0.113*grainField(plate,413.0));
-    return printGlass(0.917*c,fn,min(1.0,spec*aperture*(glint*lamp+1.271*focus)));
+    float strength=spec*aperture*(glint*lamp+1.271*focus);
+    float outside=smoothstep(0.213,0.493,abs(fn.y-0.5));
+    float wing=smoothstep(0.173,0.511,abs(fn.x-0.5));
+    float limit=0.139+0.457*outside*outside+0.017*wing;
+    vec3 color=balanceGel(c,blue,fn)*(0.719+0.437*wing+0.793*outside+0.413*strength);
+    float y=luma709(color)/limit;
+    return color*inversesqrt(1.0+y*y)+0.071*u_pal[0];
   }
   vec3 renderLook(vec2 uv,vec2 fn) {
     float aspect=u_resolution.x/u_resolution.y;

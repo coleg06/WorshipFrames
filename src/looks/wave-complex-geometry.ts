@@ -159,7 +159,7 @@ const MOTION = {
 } as const;
 
 export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freeze([
-  {
+  stillLife({
     ...MOTION,
     version: 3,
     id: 171,
@@ -176,7 +176,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     ],
     fragmentSource: CONCENTRIC_ARC_ARRAY,
     tags: ['geometry', 'arc', 'architectural', 'bold', 'multicolor', 'kinetic', 'ultrawide'],
-  },
+  }, 'planished', 'metalwork'),
   stillLife({
     ...MOTION,
     id: 172,
@@ -228,7 +228,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     fragmentSource: ORBITAL_COMPASS,
     tags: ['geometry', 'precision', 'dial', 'compass', 'multicolor', 'kinetic', 'bold', 'navigation', 'brass'],
   }, 'gimbal', 'instrument'),
-  {
+  stillLife({
     ...MOTION,
     version: 3,
     id: 175,
@@ -245,7 +245,7 @@ export const WAVE_COMPLEX_GEOMETRY_LOOKS: readonly LookManifest[] = Object.freez
     ],
     fragmentSource: TESSELLATED_PRISM,
     tags: ['geometry', 'lattice', 'prism', 'triangles', 'bold', 'multicolor', 'kinetic'],
-  },
+  }, 'nacre', 'glass'),
   stillLife({
     ...MOTION,
     id: 176,

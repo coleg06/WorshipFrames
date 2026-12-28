@@ -1,181 +1,209 @@
 // SPDX-License-Identifier: Apache-2.0
-import { RADIANCE, LIGHT_RESPONSE } from './radiance.js';
-import { LENS } from './lens.js';
+// Copyright 2026 Beam Networks — Worship Frames Engine
 import { glsl } from './shared.js';
+import { FILM_PIXEL } from './film-gate.js';
+import { SPECTRAL_LIGHT, RETURN_LIGHT } from './spectral-light.js';
 
-export { FIELD_WIND, HARVEST } from './wheat.js';
-
-// Each lane has a fixed phase offset. Its ID repeats after an integer
-// number of rows so particles travel in one direction through the wrap.
-const PROCESSION = LENS + glsl`
-  vec2 lane(vec2 q,float rows,float seed,out vec2 h){
-    q.y+=hash12(vec2(floor(q.x),seed)+u_seed.xy);
-    vec2 id=vec2(floor(q.x),mod(floor(q.y),rows));
-    h=hash22(id+u_seed.zy+seed);
-    return fract(q)-0.5-0.47*(hash22(id.yx+u_seed.yw+seed)-0.5);
+// A row of pendant lamps hung on braided cable in a dark concert hall.
+// All measurements in a lamp's own frame use the radius of the globe.
+// The wire, holder, loop of tungsten and glass turn about the same pin.
+export const LAMP_CURTAIN = SPECTRAL_LIGHT + RETURN_LIGHT + FILM_PIXEL + glsl`
+  float rimOfLamp(float x,float w,float aa){
+    return smoothstep(-w-aa,-w+aa,x)-smoothstep(w-aa,w+aa,x);
   }
-`;
-
-export const SPARK_DRIFT = PROCESSION + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn) {
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 c=velvet(p,fn,0.91,0.94);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),gold=gel(u_pal[3]);
-    for(int i=0;i<6;i++){
-      float k=float(i),z=k*0.2;
-      float pitch=19.41*exp(-1.96*z);
-      float count=13.0-k;
-      vec2 q=p*pitch+u_seed.wz+1.82*k;
-      q.y+=count*drift();
-      q.x+=u_p.x*(0.84*sin(3.17*p.y+t+1.24*k)+0.26*cos(2.0*t+1.86*p.y));
-      vec2 h;
-      vec2 d=lane(q,count,k,h);
-      float spin=t*(1.0+mod(k,2.0))+5.42*h.x;
-      vec2 v=turn(spin+0.45*sin(t+8.21*h.y))*d;
-      float fold=cos(2.0*spin+u_p.w*4.11*sin(t+h.y)+0.86*v.y);
-      float size=(0.047+0.094*u_p.y)*(0.63+0.47*h.y);
-      vec2 rect=abs(v)-size*vec2(0.079+0.33*abs(fold),1.0);
-      float aa=(0.69+z*z)*opticalPixel()*pitch+0.024*z*z;
-      float tile=1.0-smoothstep(-aa,aa,max(rect.x,rect.y));
-      float activePaper=smoothstep(0.93,1.07,h.x+0.094+0.47*u_complexity);
-      float gate=1.0-smoothstep(0.19,0.26,length(d));
-      float flash=bell((fold-0.36)*4.41)*u_p.z;
-      vec3 foil=mix(a,b,h.y)*(0.14+0.13*fold)+gold*flash*0.74;
-      c+=activePaper*(foil*tile+gold*flash*0.19*spot(v*8.23))*gate;
+  float fineLine(float d,float radius,float footprint){
+    float r=inversesqrt(radius*radius+footprint*footprint);
+    return radius*r*bell(d*r);
+  }
+  // The brass, glass stem and wire cage share a material atlas. The
+  // socket rotates with the cable, the filament sits behind the front
+  // surface and the two glass highlights face the room, not the cable.
+  vec3 bulbAt(vec2 q,float lod) {
+    vec2 pixel=vec2(511.0,1047.0)+q*vec2(419.0,-419.0);
+    return textureLod(u_material,pixel/vec2(1024,1536),lod).rgb;
+  }
+  vec3 wallReflections(vec3 r,float footprint,vec3 trim){
+    float edge=0.023+1.391*footprint;
+    float wall=1.0-smoothstep(-0.11,0.51,r.z);
+    float bars=0.673+0.319*sin(31.1*r.x+7.321*r.y)*exp(-8.31*footprint);
+    float a=rimOfLamp(r.x+0.923,0.061,edge)*rimOfLamp(r.y-0.217,0.239,edge);
+    float b=rimOfLamp(r.x-0.903,0.073,edge)*rimOfLamp(r.y-0.331,0.227,edge);
+    float strip=fineLine(r.x+0.831,0.021,edge)*rimOfLamp(r.y-0.137,0.337,edge);
+    float kick=fineLine(r.y+0.673,0.093,edge)*rimOfLamp(r.x-0.357,0.273,edge);
+    float softbox=0.237+0.763*bell((r.y-0.177)*7.91);
+    return wall*(vec3(0.793,0.871,1.0)*(0.537*a*bars*softbox+0.613*strip)+trim*(0.319*b*bars+0.153*kick));
+  }
+  void brassPendant(inout vec3 c,vec2 p,vec2 pin,float span,vec2 axis,float radius,
+                    vec3 brass,vec3 lamp,float gain,float weight,float px,float hand) {
+    vec2 d=p-pin;
+    vec2 ray=vec2(dot(d,vec2(axis.y,-axis.x)),dot(d,axis)+span);
+    vec2 q=ray/radius;
+    float aa=px/radius;
+    float line=0.041*weight;
+    float cap=smoothstep(2.117-aa,2.263+aa,q.y);
+    float cord=rimOfLamp(q.x,line,aa)*cap;
+    float edge=fineLine(q.x+0.713*line,0.31*line,aa);
+    float braid=0.71+0.27*sin(41.1*q.y+0.57*sin(91.3*q.x))*exp(-31.7*aa);
+    c=mix(c,brass*(0.009+0.081*edge)*braid,cord);
+    if(max(abs(q.x),abs(q.y))>5.0)return;
+    float lod=log2(max(1.0,473.0*aa));
+    float r=length(q);
+    vec3 heat=gain*lamp;
+    if(q.y>0.907-aa && q.y<2.341+aa && abs(q.x)<0.5+aa){
+      // A turned, fluted socket, two knurled rings and a rolled lip.
+      float neck=0.139-0.039*smoothstep(2.097,2.247,q.y);
+      float w=mix(0.357,0.191,smoothstep(1.881,2.047,q.y));
+      w=mix(w,neck,smoothstep(2.073,2.109,q.y));
+      w=mix(w,0.067,smoothstep(2.201,2.291,q.y));
+      w+=0.034*rimOfLamp(q.y-1.273,0.437,aa);
+      w+=0.073*rimOfLamp(q.y-1.127,0.057,aa);
+      float housing=rimOfLamp(q.x,w,aa)*smoothstep(1.073-aa,1.097+aa,q.y);
+      float top=1.0-smoothstep(2.213,2.309,q.y);
+      float neckGlass=rimOfLamp(q.x,0.357,aa)*rimOfLamp(q.y-1.019,0.088,aa);
+      vec3 metal=bulbAt(q*vec2(hand,1),lod);
+      float spec=bell((q.x+0.147+axis.x*0.61)*17.17);
+      c*=1.0-0.959*housing*top;
+      c+=max(neckGlass,housing)*top*metal*(brass*0.557+vec3(0.139+0.739*spec)+heat*0.171);
     }
-    c+=stars(p+0.036*orbit(t),16.9,8.41,t,0.61,0.64,gold);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const BUBBLES = PROCESSION + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 c=velvet(p,fn,1.63,1.28);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),lamp=gel(u_pal[3]);
-    c+=bulbs(p,fn,1.26,0.81,0.56,0.19,0.41,false)*0.56;
-    for(int i=0;i<5;i++){
-      float k=float(i),z=k*0.25;
-      float pitch=7.69*exp(-1.64*z);
-      float count=6.0-k;
-      vec2 q=p*pitch+u_seed.yw+5.27*k;
-      q.y-=count*drift();
-      q.x+=u_p.y*0.43*cos(2.43*p.y+t+2.31*k);
-      vec2 h;
-      vec2 d=lane(q,count,k,h);
-      float size=(0.077+0.137*u_p.x)*(0.48+0.64*h.y);
-      vec2 uvw=d/size;
-      float aa=0.57*opticalPixel()*pitch/size;
-      float radius=length(uvw);
-      vec2 axis=uvw/max(0.001,radius);
-      float edge=radius-0.92;
-      float rim=bell(edge/(0.031+aa))*0.071/(0.071+aa);
-      float split=u_p.z*0.086;
-      float iridescence=0.5+0.47*cos(dot(axis,vec2(4.61,1.35))+t+8.73*h.x);
-      vec3 tint=mix(a,b,iridescence);
-      float shine=spot((uvw-vec2(-0.39,0.66))*vec2(3.41,6.31));
-      float spark=spot((uvw-vec2(0.54,-0.42))*8.7);
-      vec3 shell=tint*(0.28*rim+0.061*bell(edge*4.28));
-      shell+=a*0.177*bell((edge+split)/(0.044+aa));
-      shell+=lamp*(0.56*shine+0.29*spark+0.16*rim)*u_p.w;
-      float visible=smoothstep(0.96,1.03,h.x+0.18+0.62*u_complexity);
-      c+=shell*visible*(1.0-smoothstep(0.206,0.261,length(d)));
+    if(r<1.0+3.07*aa){
+      // View and normal in the fixed stage frame.
+      vec2 globe=(d+axis*span)/radius;
+      vec3 n=normalize(vec3(globe,sqrt(max(0.00001,1.0-r*r))));
+      vec3 eye=normalize(vec3(-0.571*p,1.0));
+      vec3 ref=reflect(-eye,n);
+      vec3 back=reflect(-eye,vec3(-n.xy,n.z));
+      float fresnel=pow(1.0-clamp(dot(n,eye),0.0,1.0),3.0);
+      float front=1.0-smoothstep(1.0-aa,1.0+aa,r);
+      float rim=fineLine(r-0.959,0.019,aa);
+      float caustic=fineLine(r-0.919,0.029,aa);
+      vec3 room=wallReflections(ref,aa,brass)+0.31*wallReflections(back,aa*1.47,brass);
+      c*=1.0-front*(0.171+0.493*fresnel);
+      c+=room*front*(0.391+1.317*fresnel);
+      c+=rim*brass*(0.079+0.439*max(0.0,n.x-0.391*n.y));
+      c+=heat*vec3(1.0,0.53,0.21)*(caustic*0.137+rim*0.719)*max(0.0,-n.y);
+      // The view through the shell shifts the far wires relative to
+      // the front. Filament emission follows the wound copper detail.
+      vec3 through=refract(-eye,n,0.683);
+      vec2 slip=0.079*(through.xy+eye.xy)*(1.0-n.z);
+      vec2 inner=q+vec2(dot(slip,vec2(axis.y,-axis.x)),dot(slip,axis));
+      float cage=(1.0-smoothstep(0.377,0.523,abs(inner.x)))*smoothstep(-0.727,-0.631,inner.y);
+      float wire=cage*rimOfLamp(inner.y,0.541,0.073);
+      vec2 glass=inner*vec2(hand,1);
+      vec3 stem=bulbAt(glass,lod);
+      vec3 diffusion=bulbAt(glass,max(lod+0.771,4.47));
+      cage*=1.0-smoothstep(0.891,0.977,inner.y);
+      vec3 warm=vec3(1.0,0.611,0.173);
+      float current=max(0.0,stem.r-0.571*stem.b);
+      c+=stem*cage*(0.53+0.61*max(0.0,axis.x+0.317));
+      float halo=max(0.0,diffusion.r-0.571*diffusion.b);
+      c+=wire*current*heat*mix(warm,vec3(1.0),0.317)*4.071;
+      c+=halo*cage*heat*warm*1.219;
+      c+=wire*pow(current,1.83)*mix(lamp,vec3(1),0.717)*gain*5.271;
+      float lampCore=spot((inner+vec2(0.0,0.07))*vec2(2.11,1.693));
+      c+=warm*heat*lampCore*0.237*front;
     }
-    return u_pal[0]+exposeLight(c,fn);
+    float y=length(vec2(q.x,q.y+0.117));
+    c+=heat*vec3(1,0.239,0.049)*(0.127*bell(y*1.313)+0.063*bell(y*0.713)+0.021*bell(y*0.493));
   }
-`;
 
-export const STREAMERS = LENS + LIGHT_RESPONSE + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
+    float t=lightPhase(),travel=boundedTravel(1.217,1.13);
+    vec2 draft=lampOrbit(u_seed.x,t,travel);
+    vec2 sway=lampOrbit(u_seed.y+1.19,returnPhase(t),travel);
     vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 c=velvet(p,fn,0.76,0.96);
-    float aa=opticalPixel();
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),tip=gel(u_pal[3]);
-    for(int i=0;i<11;i++){
-      float k=float(i),z=k/10.0;
-      float h=hash12(vec2(k,u_seed.y));
-      float phase=p.y*(4.46+8.83*u_p.z)+t+5.6*h;
-      float wave=cos(phase);
-      float base=(h-0.5)*u_resolution.x/u_resolution.y;
-      float swing=0.34*u_p.y*sin(t+2.3*p.y+4.28*k);
-      float x=p.x-base+swing+0.034*sin(phase);
-      float w=(0.012+0.077*u_p.x)*(0.61+0.59*z);
-      float d=abs(x)-w*(0.053+0.947*abs(wave));
-      float mask=1.0-smoothstep(-aa,aa,d);
-      float face=0.51+0.46*wave;
-      float spec=bell((x/w+0.43*sin(phase))*4.61);
-      float edge=bell(d/(0.00123+aa));
-      float visible=smoothstep(k-1.0,k,3.61+6.46*u_complexity);
-      vec3 satin=mix(a,b,h)*(0.041+0.26*face+0.13*spec);
-      c*=1.0-0.43*visible*exp(-abs(d)*39.32);
-      c=mix(c,satin,mask*visible);
-      c+=tip*(0.117+0.43*face)*u_p.w*edge*visible;
-    }
-    c+=stars(p+0.041*orbit(t),17.2,2.14,t,0.37,0.87,tip);
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const ARCADE = RADIANCE + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    float width=0.099+0.31*u_p.x;
-    float id=floor(p.x/width+0.5);
-    float u=fract(p.x/width+0.5)-0.5;
-    float pitch=(0.081+0.158*u_p.y)*(1.16-0.57*u_complexity);
-    float y=p.y+abs(u)*pitch*(0.42+0.91*u_p.y);
-    float z=y/pitch+u_seed.y+1.73*id-drift()*2.0;
-    float v=fract(z)-0.5;
-    float aa=opticalPixel();
-    float d=abs(v)*pitch;
-    float w=(0.019+0.151*u_p.z)*pitch;
-    float tube=1.0-smoothstep(w-aa,w+aa,d);
-    float fade=1.0-smoothstep(0.34,0.48,abs(u));
-    float pulse=bell((sin(3.71*p.y+t+2.63*id)-0.66)*2.37);
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),light=gel(u_pal[3]);
-    vec3 tint=mix(a,b,0.5+0.49*cos(id*1.62+u_seed.z));
-    vec3 c=tint*(0.014+0.041*fade*bell(v*3.5));
-    c+=tint*fade*tube*(0.097+0.44*pulse);
-    c+=light*fade*bell(d/(0.00162+aa))*u_p.w*pulse*0.67;
-    c+=tint*0.149*bell(d*38.2)*fade*pulse;
-    return u_pal[0]+exposeLight(c,fn);
-  }
-`;
-
-export const LAMP_CURTAIN = LENS + LIGHT_RESPONSE + glsl`
-  vec3 renderLook(vec2 uv,vec2 fn){
-    vec2 p=framePoint(fn);
-    float t=TAU*drift();
-    vec3 a=gel(u_pal[1]),b=gel(u_pal[2]),light=gel(u_pal[3]);
-    vec3 c=velvet(p,fn,0.86,0.91);
-    float aa=opticalPixel();
+    float aspect=u_resolution.x/u_resolution.y;
+    float fit=min(1.0,0.771*aspect);
+    float px=0.811*opticalPixel();
+    float pitch=3.19+6.119*u_p.y;
+    float weight=0.539+1.297*u_p.z;
+    float swing=(0.047+0.133*u_p.x)*fit;
+    float power=0.231+1.413*u_p.w;
+    vec3 teal=gel(u_pal[1]),blue=gel(u_pal[2]);
+    vec3 key=lampColour();
+    vec3 hot=mix(key,vec3(1,0.511,0.17),0.817);
+    vec3 brass=mix(blue,vec3(1,0.371,0.107),0.847);
+    float edge=smoothstep(0.071,0.481,abs(fn.x-0.5));
+    float fog=brush(2.413*p+draft*0.331+u_seed.zy);
+    float balance=0.5+0.417*sin(p.x*3.19-1.77+0.519*sway.x);
+    vec3 tint=mix(teal,blue,balance);
+    float loft=brush(p*vec2(5.139,2.39)+u_seed.xz);
+    vec3 ambient=vec3(0.117*bell(1.71+3.91*p.x)+0.041*bell(1.311-4.37*p.x));
+    ambient*=exp2(1.317*loft+0.817*fog);
+    vec3 c=u_pal[0]*0.279+tint*(0.007+0.017*edge)*exp2(fog*1.53);
+    c+=(0.079+0.327*edge)*ambient*mix(tint,hot,0.317);
+    c+=teal*0.027*spot((p-vec2(0.231*draft.x,0.49))*vec2(1.31,4.7));
+    // Resolve the nearest suspension in each plane by projecting
+    // back to the pin rail. No cable slides over its pivot.
     for(int i=0;i<4;i++){
-      float k=float(i);
-      float pitch=(3.51+u_p.y*7.43)*(1.0+0.19*k)*(0.78+0.56*u_complexity);
-      float swing=sin(t+0.49*k+1.71*p.x+u_seed.y);
-      float x=p.x+(0.028+0.073*u_p.x)*swing*(0.51-p.y);
-      float id=floor(x*pitch+0.5);
-      float h=hash12(vec2(id,u_seed.y+k));
-      float u=x-id/pitch;
-      float y=p.y+0.41-0.19*k-0.24*h-0.083*sin(3.46*x+t+k);
-      float width=0.00043+0.00184*u_p.z;
-      float stem=bell(u/(aa+width))*width/(aa+width)*smoothstep(-0.001,0.017,y);
-      float focus=bell((k-2.81)*0.93);
-      float w=(0.009+0.019*h)*(1.4-0.87*focus);
-      vec2 q=vec2(u,y);
-      float lamp=pupil(q/w,fn-0.5,0.46-0.34*focus);
-      float halo=spot(q/(w*2.38));
-      float brightness=0.49+0.44*cos(t+k+TAU*h);
-      float gate=1.0-smoothstep(0.34,0.5,abs(u)*pitch);
-      vec3 metal=mix(a,b,h);
-      c+=metal*stem*(0.17+0.27*brightness);
-      c+=metal*0.031*bell(u*71.3)*smoothstep(0.0,0.063,y);
-      c+=gate*brightness*u_p.w*(light*lamp*0.94+metal*0.37*halo);
+      float j=float(i);
+      float frequency=pitch*(0.511+0.231*j)*(0.673+0.713*u_complexity);
+      float width=1.0/frequency;
+      float phase=u_seed.z+1.751*j;
+      float angle=swing*(0.461+0.133*j)*swingAt(phase,t,travel);
+      vec2 axis=vec2(sin(angle),cos(angle));
+      float pinY=0.673+0.071*j;
+      float x=p.x-(p.y-pinY)*axis.x/axis.y;
+      float id=floor(x*frequency-phase+0.5);
+      vec2 pin=vec2((id+phase)*width,pinY);
+      vec2 data=hash22(vec2(id,phase)+u_seed.yz);
+      float span=pinY+0.411-0.791*data.y-0.079*smoothstep(0.071,0.481,abs(pin.x)/aspect)*data.y;
+      vec2 d=p-pin;
+      float u=dot(d,vec2(axis.y,-axis.x));
+      float v=dot(d,axis)+span;
+      float focus=0.007+0.0097*j;
+      float radius=min(0.243*width,focus*(0.679+0.831*data.x));
+      float blur=(0.107+0.139*data.x)*radius+px;
+      float stem=fineLine(u,weight*0.000713,blur*0.619)*smoothstep(-blur,blur,v);
+      float r=length(vec2(u,v));
+      float cat=length(vec2(u,v)+radius*0.437*vec2(fn.x-0.5,p.y));
+      r=max(r,cat-0.031*radius);
+      float disc=1.0-smoothstep(radius-blur,radius+blur,r);
+      float iris=fineLine(r-0.83*radius,0.159*radius,0.53*blur);
+      float pulse=0.55+0.391*swingAt(phase+5.13*data.y,t,travel);
+      float mount=1.0-smoothstep(0.411,0.473,abs(u)/width);
+      float intensity=power*(0.197+0.831*edge)*(0.279+0.813*pulse)*(0.237+0.911*data.x*data.x);
+      vec3 colour=mix(mix(blue,teal,data.y),hot,smoothstep(0.671,0.937,data.x));
+      c+=mount*intensity*colour*(0.071*stem+0.411*disc+0.177*iris+0.101*bell(1.223*r/radius));
     }
-    return u_pal[0]+exposeLight(c,fn);
+    for(int i=0;i<6;i++){
+      float j=float(i),wing=mod(j,2.0)*2.0-1.0;
+      float row=floor(j*0.5);
+      vec2 seed=hash22(vec2(j+3.71,u_seed.x+1.01)+u_seed.zy);
+      float enter=smoothstep(0.017,0.307,row*0.341+0.649*u_p.y+0.47*u_complexity-0.417+0.133*(seed.x-0.5));
+      if(enter==0.0)continue;
+      float r=(0.041+0.027*row+0.023*seed.x)*fit;
+      float off=0.213+0.083*row+0.027*(seed.x-0.5)-0.013*wing;
+      float span=0.461+0.417*seed.y+0.137*wing+0.121*sin(j*1.817);
+      // Fade a whole row in at its own depth. Even a partially
+      // populated rail needs room for the socket and a full swing.
+      float shortest=0.207+2.473*r;
+      span=mix(shortest,clamp(span,shortest,1.153-r),0.317+0.683*enter);
+      vec2 pin=vec2(wing*aspect*off,0.673);
+      float space=max(0.0,aspect*(0.497-off)-1.097*r);
+      float phase=2.19*j+0.79*u_seed.w;
+      float angle=swing*(0.51*swingAt(phase,t,travel)+0.419*draft.y+0.177*sway.x);
+      angle/=max(sqrt(0.537+0.511*span),1.287*0.18*fit*abs(span)/max(space,0.0001));
+      vec2 axis=vec2(sin(angle),cos(angle));
+      vec3 metal=mix(brass,blue,0.033+0.057*seed.y);
+      float glow=0.81+0.277*swingAt(phase+0.73,t,travel);
+      vec3 lamp=mix(hot,key,0.217*seed.y);
+      // Focus on the nearest rail. The blur follows the distance in
+      // depth, widening both the brass highlights and the filament.
+      float focus=1.0-smoothstep(0.0,2.0,row);
+      float aperture=(0.147-0.041*row)*focus+0.013*(1.0-wing)*0.5+0.007*seed.y;
+      float footprint=length(vec2(px,r*aperture));
+      vec3 behind=c;
+      brassPendant(c,p,pin,span,axis,r,metal,lamp,power*glow*(1.293-0.57*focus),weight,footprint,mod(j+row,2.0)*2.0-1.0);
+      c=mix(behind,c,enter);
+    }
+    float rim=smoothstep(0.173,0.419,abs(fn.x-0.5))+smoothstep(0.23,0.43,abs(p.y));
+    // Open the shoulder for the smallest highlights. Keep defocused
+    // images and the lyric area on the wider, lower exposure curve.
+    float heat=smoothstep(0.571,1.917,peak3(c));
+    float clear=smoothstep(0.231,0.373,abs(fn.x-0.5));
+    float ceiling=0.109+0.043*min(1.0,rim)+0.511*smoothstep(0.277,0.493,abs(p.y));
+    ceiling+=0.741*clear*heat;
+    float exposure=luma709(c)/ceiling;
+    return c*inversesqrt(1.0+exposure*exposure);
   }
 `;
