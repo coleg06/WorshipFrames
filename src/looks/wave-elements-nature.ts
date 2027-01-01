@@ -97,7 +97,7 @@ export const WAVE_ELEMENTS_NATURE_LOOKS: readonly LookManifest[] = Object.freeze
     ],
     source: NORTHERN_CURTAINS.fragmentSource, lightSource: NORTHERN_CURTAINS.lightSource,
     lightProfileRows: NORTHERN_CURTAINS.lightProfileRows, tags: ['aurora', 'ribbons', 'night', 'sky'],
-  }), 'sund', 'landscape', 4),
+  }), 'sund', 'landscape', 5),
   stillLife(natureLook({
     id: 74, slug: 'gentle-snowfall', name: 'Gentle Snowfall', family: 'haze',
     composition: 'field', defaultPaletteId: 22, rate: 0.075, winding: 0.65,

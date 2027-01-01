@@ -111,3 +111,63 @@ export const RETURN_LIGHT = glsl`
     return -key+multi*lag;
   }
 `;
+
+// Attach derivative-based filters only to the projected surfaces that need them.
+export const EDGE_FILTER = glsl`
+  // Filter a curved edge perpendicular to the fold. Measuring the
+  // projected distance here includes the bend, surface noise and the
+  // display aspect. opticalPixel handles camera mode and super-sampling.
+  float surfaceScale(float d){
+    vec2 gradient=vec2(dFdx(d),dFdy(d))*u_resolution.y;
+    return inversesqrt(max(0.281,dot(gradient,gradient)));
+  }
+  float edgeBloom(float d,float focus,float tail,float scale){
+    // Preserve integrated light on both sides of the crest. When
+    // the narrow lip is smaller than a pixel, the resolved tail
+    // still carries its share of the light (and the occlusion).
+    float pixel=0.91*opticalPixel()/scale;
+    vec2 widths=vec2(focus,tail);
+    vec2 spread=widths*widths+pixel*pixel;
+    vec2 filtered=sqrt(spread);
+    float gain=(focus+tail)/(filtered.x+filtered.y);
+    return gain*exp(-d*d/(d<0.0?spread.x:spread.y));
+  }
+  // Offset fringes of the same edge have a common footprint.
+  float edgeBloom(float d,float focus,float tail){
+    return edgeBloom(d,focus,tail,surfaceScale(d));
+  }
+  float edgeCore(float d,float width,float scale){
+    return penumbra(d*scale,width*scale);
+  }
+  float edgeCore(float d,float width){
+    return edgeCore(d,width,surfaceScale(d));
+  }
+  float groundDetail(vec2 p,float frequency){
+    // Project the actual coordinate field. A shaft that looks broad
+    // at the foot can cover many threads per pixel at the aperture.
+    float area=max(length(dFdx(p)),length(dFdy(p)))*u_resolution.y;
+    return 1.0-smoothstep(0.42,1.66,frequency*area*opticalPixel());
+  }
+  float projectedBrush(vec2 p){
+    return groundDetail(p,1.0)*brush(p);
+  }
+  float projectedGrain(vec2 p,float frequency){
+    return groundDetail(p,frequency)*brush(p*frequency+u_seed.xw)*0.81;
+  }
+`;
+
+// Give the source and its reflection a common shoulder on the
+// negative. Avoid flattening the whole wash when a caustic becomes
+// very bright. Leave room for highlights above and below the lyric band.
+export const PROJECTED_LIGHT = LANTERN_LIGHT + glsl`
+  vec3 projectGlint(vec3 wash,vec3 glint,vec2 fn){
+    vec3 c=wash+glintExposure(glint,fn);
+    float high=smoothstep(0.287,0.493,abs(fn.y-0.5));
+    float latitude=0.059+0.851*high;
+    float y=luma709(c);
+    float extra=max(0.0,y-0.117);
+    float slope=extra/latitude;
+    float density=extra*(1.0-inversesqrt(1.0+slope*slope));
+    return c*(1.0-density/max(0.0001,y));
+  }
+`;

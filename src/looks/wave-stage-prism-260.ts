@@ -120,7 +120,7 @@ export const WAVE_STAGE_PRISM_LOOKS: readonly LookManifest[] = Object.freeze([
       param('travel','Fixture sweep',0.03,0.25,0.11,false),param('dust','Dust light',0.15,1.25,0.80,false)],
   }, { fragment: VELVET_SPOTS, lightSource: CROSS_HAZE }), 'diagonals', 'stage'),
   look({
-    id: 257, version: 3, slug: 'aurora-prism-veil', name: 'Aurora Prism Veil', family: 'haze',
+    id: 257, version: 4, slug: 'aurora-prism-veil', name: 'Aurora Prism Veil', family: 'haze',
     composition: 'columns', defaultPaletteId: 53, tags: ['haze','aurora','gradient'],
     params: [param('fold','Veil fold',2.7,7.4,4.8,true),param('fall','Veil fall',0.09,0.43,0.26,true),
       param('twist','Skyward twist',0.1,1.1,0.62,false),param('silvery','Ray glint',0.15,1.2,0.88,false)],

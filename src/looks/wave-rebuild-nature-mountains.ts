@@ -71,7 +71,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 119,
-    version: 5,
+    version: 6,
     nativeWinding: 1,
     slug: 'aurora-over-peaks',
     name: 'Aurora Over Peaks',
@@ -189,7 +189,7 @@ export const WAVE_REBUILD_NATURE_MOUNTAINS_LOOKS: readonly LookManifest[] = Obje
   stillLife({
     ...BASE_NATURE_LOOK,
     id: 190,
-    version: 5,
+    version: 6,
     nativeWinding: 1,
     slug: 'northern-pines-aurora',
     name: 'Northern Pines Aurora',

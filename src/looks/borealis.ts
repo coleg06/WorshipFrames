@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { glsl } from './shared.js';
-import { STARLIGHT } from './starlight.js';
+import { AURORA_STARS } from './starlight.js';
 import { GUSTS } from './location.js';
 import type { LookManifest } from '../types.js';
 
@@ -9,24 +9,24 @@ import type { LookManifest } from '../types.js';
 // path let a single view ray pass through several folds at different depths.
 const arcs = [
   [
-    [-.27,.518, .079,.712, .216,.685, .359,.612, .619,.487, .83,.584, .659,.647, 1.29,.614],
-    [-.28,.749, .193,.819, .417,.746, .59,.641, .58,.567, .339,.338, .378,.173, .704,-.302],
+    [-.217,.281, .071,.631, .193,.687, .371,.577, .613,.317, .729,.427, .831,.48, 1.241,.191],
+    [-.28,.721, .093,.779, .291,.731, .523,.541, .539,.423, .391,.279, .463,.119, .737,-.271],
   ],
   [
-    [.186,-.24, .21,.203, .451,.532, .647,.628, .668,.503, .53,.48, .652,.312, 1.113,.253],
-    [-.13,.161, .145,.476, .421,.729, .339,.557, .386,.557, .517,.703, .845,.809, 1.161,.814],
+    [-.117,.349, .181,.439, .413,.291, .457,.171, .683,.273, .719,.626, .913,.531, 1.211,.187],
+    [.079,.931, .217,.687, .391,.714, .551,.637, .41,.431, .261,.577, .183,.311, .337,.081],
   ],
   [
-    [-.27,.688, .151,.641, .289,.601, .417,.574, .572,.528, .727,.421, .84,.204, 1.126,-.094],
-    [-.22,.64, .033,.452, .08,.425, .179,.354, .083,.183, .37,.127, .457,.037, .64,-.31],
+    [-.27,.583, .051,.659, .239,.553, .427,.387, .681,.263, .844,.379, .979,.51, 1.197,.681],
+    [-.263,.177, -.017,.241, .161,.331, .24,.359, .263,.311, .481,.397, .871,.241, 1.121,.437],
   ],
   [
-    [-.216,.239, .097,.394, .284,.526, .481,.568, .674,.507, .787,.406, .757,.207, 1.18,-.028],
-    [-.196,.654, .096,.537, .281,.368, .397,.35, .274,.458, .472,.584, .868,.574, 1.17,.353],
+    [-.23,.638, .097,.603, .267,.663, .381,.591, .531,.647, .627,.579, .837,.537, 1.231,.339],
+    [-.227,.369, .031,.169, .187,.313, .346,.39, .294,.267, .371,.191, .673,.131, 1.117,-.137],
   ],
   [
-    [-.27,.757, .052,.67, .26,.549, .437,.593, .623,.6, .777,.53, .928,.337, 1.28,-.127],
-    [-.32,.317, .082,.164, .209,.289, .36,.367, .543,.331, .636,.148, .72,-.096, .852,-.319],
+    [-.241,.153, .017,.341, .219,.573, .381,.669, .573,.68, .687,.541, .791,.391, 1.271,.291],
+    [-.31,.159, .097,.149, .319,.397, .459,.377, .691,.167, .731,.267, .811,.439, 1.213,.581],
   ],
 ] as const;
 
@@ -37,6 +37,8 @@ const GROUPS = 2 * STEPS / 8;
 const INDEX_ROWS = Math.ceil(GROUPS / 3);
 const ROWS = 1 + 2 * STEPS + INDEX_ROWS;
 const NIGHT = GUSTS + glsl`
+  float skyTravel(){return 1.0+gustChange();}
+  vec2 skyWind(float t,float start){return gustOrbit(t,start);}
   float skyline(){
     if(place==0)return 0.946;
     if(place==1)return 1.047;
@@ -47,9 +49,12 @@ const NIGHT = GUSTS + glsl`
   // converge toward one point well beyond the lens.
   vec2 pole(){
     if(place==4) return vec2(0.117,0.658);
-    if(place==1) return vec2(-0.133,0.511);
+    // With the lens tilted up between the spruce tops, the rays
+    // converge close to the upper border. Keep the pole above even
+    // the highest corner of the film gate.
+    if(place==1) return vec2(0.137,0.793);
     if(place==2) return vec2(0.257,0.49);
-    if(place==3) return vec2(-0.179,0.562);
+    if(place==3) return vec2(-0.233,0.417);
     return vec2(0.173,0.433);
   }
   float relief(){
@@ -97,7 +102,7 @@ const NIGHT = GUSTS + glsl`
   }
 `;
 
-const PROJECTION = glsl`
+const projection = (reflections = '') => glsl`
   // The pole and the portrait crop are both off axis. Project the corners
   // of the film gate onto the current, including the directions sampled
   // by ripples in the inlet and room for the motion of the field itself.
@@ -109,6 +114,7 @@ const PROJECTION = glsl`
     if(place==4)top=max(top,0.737);
     float up=top*rise(aspect);
     float water=place==4?0.117:(place==0?0.043:0.0);
+    ${reflections}
     float pad=water+up*(0.023+0.032*up);
     vec2 edge=(centre.x-0.5)*gate+vec2(-1,1)*(pitch*aspect+pad);
     vec2 high=(edge-up*pole().x)/(1.0-up*pole().y);
@@ -120,8 +126,14 @@ const PROJECTION = glsl`
 // A view can bend the two current paths and change their angular width.
 // The radiance pass and the visibility test must sample the same curve
 // and the same beam width, including for glancing intersections.
-type Curtain = { bend: string; spreadAngle: string; wind: string; profileWind?: string };
-const profiler = (curtain?: Curtain) => `  uniform float u_frameAspect;
+type Curtain = {
+  bend?: string;
+  spreadAngle?: string;
+  reflections?: string;
+  // A second sheet can carry a different mix of atmospheric emission.
+  counterArc?: { density: number; spectrum: string };
+};
+const profiler = (curtain: Curtain) => `  uniform float u_frameAspect;
 #ifdef WF_RGBA8
   float rangeLow=0.0;
   #define WF_PROFILE_ALPHA rangeLow
@@ -136,10 +148,14 @@ const profiler = (curtain?: Curtain) => `  uniform float u_frameAspect;
     // The sea and distant snow are twilight blue like the sky. Keep
     // the natural skyline and extinguish the rays above the mist.
     if(place==4)return 0.921;
-    vec3 clear=landscapeAt(vec2(x,start),1.31);
+    // A profile is only a few rows high. Infer the visible height
+    // from its full-width columns when matching the landscape mip.
+    float pixel=max(u_frameAspect/u_resolution.x,(1.0+0.097*u_cameraSafe)/u_outputRes.y);
+    float footprint=place==0?clamp(pixel*941.0/lens(u_frameAspect),1.0,4.1):1.31;
+    vec3 clear=landscapeAt(vec2(x,start),footprint);
     float y=start;
     for(int i=0;i<137;i++){
-      vec3 v=landscapeAt(vec2(x,y),1.31);
+      vec3 v=landscapeAt(vec2(x,y),footprint);
       vec3 jump=clear-v;
       if(max(jump.r,jump.g)>max(0.011,0.131*clear.g)||y>=stop)break;
       clear=mix(clear,v,0.61);
@@ -147,7 +163,7 @@ const profiler = (curtain?: Curtain) => `  uniform float u_frameAspect;
     }
     float dt=0.001265;
     for(int i=0;i<4;i++){
-      vec3 v=landscapeAt(vec2(x,y),1.0);
+      vec3 v=landscapeAt(vec2(x,y),place==0?footprint:1.0);
       y+=max(clear.r-v.r,clear.g-v.g)>0.156*clear.g?-dt:dt;
       dt*=0.5;
     }
@@ -165,16 +181,23 @@ const profiler = (curtain?: Curtain) => `  uniform float u_frameAspect;
     vec2 q=mix(p1,p2,x*x*(3.0-2.0*x));
     q+=x*(1.0-x)*((1.0-x)*b-x*c);
     float layer=float(index);
-    float storm=time+0.23*u_seed.x+3.77*layer;
+    // During a slow or short loop the whole sheet follows the same
+    // partial excursion as the small folds and the light they carry.
+    float start=0.23*u_seed.x+3.77*layer;
+    float storm=time+start;
+    float travel=skyTravel();
     float intensity=(0.64+0.49*u_complexity)*(place==3 ? 0.671 : (place==2?0.79:(place==4?0.731:0.91)));
     float w=sin(storm+8.7*s)+0.23*sin(2.0*storm-14.83*s);
-    vec2 wind=${curtain?.profileWind ?? 'orbit(time+u_seed.z*0.13+layer)'};
+    float initial=sin(start+8.7*s)+0.23*sin(2.0*start-14.83*s);
+    w=initial+travel*(w-initial);
+    float lift=mix(cos(start+6.08*s),cos(storm+6.08*s),travel);
+    vec2 wind=skyWind(time,u_seed.z*0.13+layer);
     float eddy=brush(vec2(s*6.87*spread(),1.31*layer)+u_seed.xy+wind*0.68);
     float second=brush(vec2(s*13.24,2.17*layer)+u_seed.wz-0.41*wind);
     float turbulence=place==2?0.55:1.0;
     q.x+=intensity*spread()*(0.051*w+turbulence*0.031*eddy);
-    q.y+=intensity*(turbulence*(0.031*eddy+0.014*second)+0.041*cos(storm+6.08*s));
-${curtain?.bend ?? ''}    if(place==2){
+    q.y+=intensity*(turbulence*(0.031*eddy+0.014*second)+0.041*lift);
+${curtain.bend ?? ''}    if(place==2){
       q.y+=0.461-0.719*u_p.y;
       float lower=max(q.y-0.624,0.0);
       q.y=min(q.y,0.624)+0.081*lower/(0.081+lower);
@@ -186,7 +209,7 @@ ${curtain?.bend ?? ''}    if(place==2){
     return vec2((q.x-0.5)*gate,1.0)*inv-pole();
   }
   float halfWidth(float dist,float aa){
-    float spreadAngle=${curtain?.spreadAngle ?? 'place==2 ? 0.018 : (place==3 ? 0.015 : 0.019)'};
+    float spreadAngle=${curtain.spreadAngle ?? 'place==2 ? 0.018 : (place==3 ? 0.015 : 0.019)'};
     return 0.017+0.817*spreadAngle*dist+aa;
   }
   float angularPixel(float dist){
@@ -215,7 +238,7 @@ ${curtain?.bend ?? ''}    if(place==2){
     int n=int(gl_FragCoord.y);
 `;
 
-const field = (curtain?: Curtain) => `    if(n==0){
+const field = (curtain: Curtain) => `    if(n==0){
       float x=axis(u_frameAspect).x+(fn.x-0.5)*u_frameAspect/(gate*lens(u_frameAspect));
       // Broad irradiance reflected in the snow comes from this same
       // arc, including the width and position changes during a loop.
@@ -280,15 +303,16 @@ const field = (curtain?: Curtain) => `    if(n==0){
     float radial=dot(mix(a,b,u),dir);
     if(radial<=0.38)return vec3(0);
     float s=t+u/float(segments);
-    vec2 wind=${curtain ? curtain.wind + '(time,0.138*u_seed.z)' : 'orbit(time+0.138*u_seed.z)'};
+    vec2 wind=skyWind(time,0.138*u_seed.z);
     vec2 p=vec2(s*9.1+u_seed.x,1.76*float(layer)+u_seed.w);
     float storm=brush(p+wind*0.52);
     float folds=brush(p*3.86+0.47*wind);
     float band=brush(p*8.03-0.56*wind);
     float at=0.73*storm+0.19*folds+0.08*band;
     float light=0.092+1.48*smoothstep(-0.473,0.768,at);
-    float blast=sin(12.71*s+time+u_seed.w+3.12*float(layer));
-${curtain?.profileWind ? '    blast=windBend(blast,sin(12.71*s+u_seed.w+3.12*float(layer)),min(0.0,gustChange()));\n' : ''}    light*=0.728+0.389*blast+0.43*bell((s-0.57)*6.74);
+    float phase=12.71*s+u_seed.w+3.12*float(layer);
+    float blast=mix(sin(phase),sin(phase+time),min(1.0,skyTravel()));
+    light*=0.728+0.389*blast+0.43*bell((s-0.57)*6.74);
     // Fields of precipitating electrons travel with the arc. Filter
     // out fine structure projected into less than a few pixels.
     float pixels=abs(span)*float(segments)/max(aa,0.00001);
@@ -301,11 +325,11 @@ ${curtain?.profileWind ? '    blast=windBend(blast,sin(12.71*s+u_seed.w+3.12*flo
     float flare=exp2(exposure*(0.19*folds+0.11*band+rays));
     float density=1.0;
     density*=smoothstep(0.0,0.151,min(s,1.0-s))*smoothstep(0.38,0.704,radial);
-    if(place==0)density*=layer==0 ? 1.126 : 0.261;
-    if(place==1)density*=layer==0 ? 1.08 : 0.183;
-    if(place==2)density*=layer==0 ? 1.21 : 0.124;
-    if(place==3)density*=layer==0 ? 1.19 : 0.159;
-    if(place==4)density*=layer==0 ? 1.014 : 0.281;
+    if(place==0)density*=layer==0 ? 1.219 : 0.397;
+    if(place==1)density*=layer==0 ? 1.08 : ${curtain.counterArc?.density ?? 0.183};
+    if(place==2)density*=layer==0 ? 1.41 : 1.137*bell((s-0.317)*5.31);
+    if(place==3)density*=layer==0 ? 1.57 : 0.073;
+    if(place==4)density*=layer==0 ? 1.173 : 0.563;
     // The red component persists longer. Integrate a wider transverse
     // range, without the fast fine rays that animate the lower green arc.
     float lower=0.123*density*light*flare*min(3.96,length(a-b)*path);
@@ -329,7 +353,7 @@ ${curtain?.profileWind ? '    blast=windBend(blast,sin(12.71*s+u_seed.w+3.12*flo
   }
 `;
 
-const emission = (curtain?: Curtain) => STARLIGHT + `  vec3 currentLight(vec2 q,float t){
+const emission = (curtain: Curtain) => AURORA_STARS + `  vec3 currentLight(vec2 q,float t){
     float up=skyline()-q.y;
     if(up<0.0)return vec3(0);
     // For a wide fjord view place the arc farther out over the inlet
@@ -338,7 +362,7 @@ const emission = (curtain?: Curtain) => STARLIGHT + `  vec3 currentLight(vec2 q,
     up*=rise(aspect);
     vec2 az=vec2((q.x-0.5)*gate,1.0)-pole()*up;
     // The direction of magnetic north changes across the field of view.
-    vec2 storm=${curtain ? curtain.wind + '(t,0.14*u_seed.z)' : 'orbit(t+0.14*u_seed.z)'};
+    vec2 storm=skyWind(t,0.14*u_seed.z);
     float arc=brush(q*vec2(3.13,2.71)+0.24*storm+u_seed.zy);
     float wave=brush(q*vec2(5.71,3.77)+arc*0.427-0.23*storm+u_seed.zw);
     az.x+=up*((0.029*up+0.011)*arc+0.0091*wave);
@@ -364,7 +388,7 @@ const emission = (curtain?: Curtain) => STARLIGHT + `  vec3 currentLight(vec2 q,
     float streak=1.369*beam+stripe*(0.59+0.923*activity);
     float ray=exp2(streak*(0.244+u_complexity*0.24)*(place==3?1.34:1.0));
     vec4 pulse=vec4(0.0);
-    float curtain=0.257+1.956*height();
+    float curtain=place==2 ? 0.433 : 0.257+1.956*height();
     for(int r=0;r<prefix;r++){
       vec3 visibility=textureLod(u_lightField,vec2(path,(float(r)+1.5)/rows),0.0).rgb;
       for(int j=0;j<3;j++){
@@ -384,23 +408,38 @@ const emission = (curtain?: Curtain) => STARLIGHT + `  vec3 currentLight(vec2 q,
           float nearHeight=0.343*h/depth+0.016*wave+0.005*threads;
           float vertical=curtain*(0.731+0.146*beam+0.156*arc+0.057*pencil);
           float altitude=(nearHeight-1.0)/max(0.071,vertical);
-          float falloff=i<=segments?(place==3?0.071:0.086):0.21;
+          float falloff=i<=segments?(place==3?0.071:0.086):(place==2?0.117:0.21);
           float green=smoothstep(-falloff,falloff,altitude)*exp2(-2.843*max(0.0,altitude));
           green+=0.13*bell((altitude-0.123)*4.23)+0.097*bell((altitude-0.334)*1.61);
           float crimson=bell((altitude-1.184)*0.843)*smoothstep(-0.36,0.53,altitude);
           float skirt=bell((altitude-0.079)*6.21);
+          if(place==0){
+            // A brief band of pink nitrogen light follows the
+            // low edge of the brightest folds above the lake.
+            float strike=i>segments ? 0.0 : smoothstep(0.053,0.497,beam+0.43*pencil+0.377*arc);
+            skirt=bell((altitude-0.031)*14.71)*(0.037+1.131*strike);
+          }
           float floorLight=smoothstep(-0.091,0.134,altitude);
           float bloom=bell((altitude-0.183)*1.49)*floorLight;
+          // At the pass, the distant red storm lights the air
+          // between the observer and the base of the curtain.
+          if(place==3){
+            // The nearest active layer is seen nearly edge-on,
+            // through red light from a wide range of distances.
+            bloom=bell((altitude+0.813)*0.47);
+            crimson=bell((altitude-0.631)*0.691);
+            green=bell((altitude-0.271)*1.91);
+          }
           green*=smoothstep(-1.46*falloff,0.0,altitude);
-          pulse+=vec4(f.g*green,f.b*crimson,f.g*skirt,f.b*bloom);
+${curtain.counterArc?.spectrum ?? ''}          pulse+=vec4(f.g*green,f.b*crimson,f.g*skirt,f.b*bloom);
         }
       }
     }
-    float cloud=brush(vec2(angle*3.21,q.y*1.1)+u_seed.xy+0.32*${curtain?.profileWind ? 'gustOrbit(t,0.0)' : 'orbit(t)'});
+    float cloud=brush(vec2(angle*3.21,q.y*1.1)+u_seed.xy+0.32*skyWind(t,0.0));
     float brights=exp2(1.51*cloud+0.98*arc+0.34*wave)*ray;
     vec3 polar=mix(vec3(0.186,1.0,0.154),gel(u_pal[1]),0.109);
     vec3 coral=mix(vec3(1.0,0.166,0.401),gel(u_pal[2]),0.103);
-    float transmission=smoothstep(0.006,place==3?0.132:0.193,up);
+    float transmission=place==3?1.0:smoothstep(0.006,0.193,up);
     float body=brights*pulse.x;
     // A long exposure integrates the high-energy red light over a
     // broader patch than the lower, rapidly reacting green layer.
@@ -408,15 +447,25 @@ const emission = (curtain?: Curtain) => STARLIGHT + `  vec3 currentLight(vec2 q,
     float highAir=pulse.y*exp(-0.593*body)*0.739*wash;
     float base=pulse.z*mix(0.691,brights,0.63);
     float fog=pulse.w*wash*0.79;
+    if(place==4||place==1){
+      // A grazing ray crosses several short spans of the same
+      // fold. Limit their combined glare before adding white light.
+      body/=1.0+0.469*body;
+      base/=1.0+0.391*base;
+    }
     vec3 c;
     if(place==0){
-      float current=0.78+0.73*bell((q.x-0.661)*3.9);
-      float high=bell((q.y-0.216+0.147*cloud)*2.31);
-      c=polar*(1.41*body+0.419*fog)*current;
-      c+=vec3(0.394,1.0,0.073)*base*1.423;
-      c+=vec3(0.513,0.893,0.861)*0.849*body*high;
-      c+=coral*highAir*high*1.294;
-      c+=vec3(0.107,0.053,0.231)*high*wash*0.091;
+      float plume=bell((q.x-0.263+0.117*cloud)*4.73);
+      float heat=bell((q.x-0.837+0.113*arc)*6.27);
+      vec3 mint=mix(vec3(0.031,1.0,0.297),polar,0.233);
+      vec3 pink=mix(vec3(1.0,0.039,0.457),coral,0.297);
+      float detail=exp2(0.39*streak);
+      float ribbon=(0.77+0.63*plume+0.573*heat)*detail;
+      c=mint*(1.927*body*ribbon+0.227*fog);
+      c+=pink*base*(0.791+1.391*plume+0.931*heat)*detail;
+      c+=vec3(0.43,1.0,0.57)*0.71*body;
+      c+=vec3(0.327,0.131,0.769)*highAir*0.879;
+      c+=vec3(0.097,0.047,0.317)*wash*0.019;
     }else if(place==1){
       vec3 ice=mix(vec3(0.24,1.0,0.753),gel(u_pal[1]),0.18);
       float high=0.383+0.681*smoothstep(0.137,0.761,up);
@@ -425,26 +474,53 @@ const emission = (curtain?: Curtain) => STARLIGHT + `  vec3 currentLight(vec2 q,
       c+=mix(vec3(0.691,1.0,0.197),ice,smoothstep(0.39,0.911,q.x))*1.47*base;
       c+=vec3(0.049,0.51,0.712)*0.43*body*high;
     }else if(place==2){
-      float fire=bell((q.x-0.657+0.14*arc)*2.179);
-      c=vec3(0.267,1.0,0.211)*(2.27*body+1.657*base);
-      c+=vec3(1.0,0.879,0.442)*0.746*fog;
-      c+=coral*(1.132*highAir+0.047*fog)*(0.967+0.936*fire);
-      c+=vec3(0.671,0.056,0.286)*fire*0.0079*exp2(1.17*arc);
+      // Thin, low arc over the ridge. In quiet air the emission
+      // from the upper layer is barely visible. Green rays briefly
+      // flare in the folds and light a narrow veil above the snow.
+      float fan=bell((q.x-0.681+0.091*arc)*3.971);
+      vec3 green=mix(vec3(0.071,1.0,0.319),gel(u_pal[1]),0.103);
+      vec3 lime=mix(vec3(0.573,1.0,0.147),green,0.491);
+      c=green*(1.663*body+0.29*fog)*(0.791+0.47*fan);
+      c+=lime*base*(1.813+1.31*fan);
+      c+=vec3(0.131,0.46,1.0)*highAir*0.493;
+      c+=coral*highAir*0.39*fan;
     }else if(place==4){
-      vec3 edge=vec3(0.347,1.0,0.211);
-      vec3 sea=mix(vec3(0.041,0.971,0.529),gel(u_pal[2]),0.159);
-      c=sea*(1.734*body+0.39*fog)+edge*1.87*base;
-      c+=vec3(0.217,0.386,1.0)*highAir*(1.16+0.36*arc);
-      c+=vec3(1.0,0.261,0.273)*0.491*base*smoothstep(0.17,0.43,body);
+      // Blue hour over open water. Long cobalt and lilac rays
+      // fan out from the cooler, more active lower curtain.
+      float plume=bell((q.x-0.691+0.139*wave)*3.379);
+      vec3 sea=mix(vec3(0.079,0.617,1.0),gel(u_pal[2]),0.131);
+      vec3 iris=mix(vec3(0.51,0.131,1.0),gel(u_pal[1]),0.137);
+      vec3 blue=mix(sea,iris,smoothstep(0.143,0.721,up));
+      float column=exp2(0.741*streak+0.369*threads);
+      float glow=0.637+0.51*column+0.317*plume;
+      float white=smoothstep(0.051,0.537,body+base);
+      vec3 edge=mix(vec3(0.063,0.941,0.931),vec3(0.513,1.0,0.931),white);
+      c=blue*(1.741*body*glow+0.313*fog)+edge*base*2.317*glow;
+      c+=iris*highAir*1.413*glow;
+      c+=vec3(1.0,0.257,0.419)*0.319*plume*highAir*column;
     }else{
-      float rose=0.46+0.72*bell((q.x-0.709)*5.16);
-      c=vec3(0.161,1.0,0.221)*(1.917*body+1.096*base+0.293*fog);
-      c+=vec3(0.987,0.103,0.376)*rose*highAir*1.837;
-      c+=vec3(0.131,0.264,0.367)*fog;
+      // Distant oxygen glow over the pass. Most of the sharp green
+      // lower edge is below the summit. A few brighter columns of
+      // light extend up from the diffuse, long-lived red emission.
+      float flare=0.143+1.27*bell((q.x-0.391+0.139*arc)*4.119);
+      float column=exp2(1.47*beam+1.191*pencil+0.731*threads+0.39*resolved*ribs);
+      vec3 crimson=mix(vec3(1.0,0.0091,0.079),coral,0.117);
+      vec3 violet=mix(vec3(0.297,0.109,1.0),gel(u_pal[2]),0.101);
+      float glow=pulse.w*(0.51+0.431*wash)+pulse.y*0.391;
+      float upper=bell((up-0.313+0.071*cloud)*3.39);
+      float beams=(0.59*pulse.y+0.39*pulse.w)*column;
+      float shoot=bell((up-0.239-0.137*beam)*4.37);
+      float highlight=bell(7.31*(pencil+0.371*threads-0.517))*shoot;
+      beams+=highlight*column*pulse.y*0.571;
+      c=crimson*flare*(0.93*glow+0.61*beams);
+      c+=violet*(0.29*highAir+0.139*beams)*upper;
+      c+=mix(crimson,vec3(1.0,0.417,0.319),0.107)*0.231*body*flare;
+      c+=vec3(0.113,0.137,0.379)*base*0.053;
     }
     // A bright field line scatters into all three channels. The thin
     // luminous edges remain visible after the projection exposure.
     float hot=smoothstep(0.133,1.347,body+0.27*base);
+    if(place==3)hot*=0.023;
     c+=vec3(0.87,1.0,0.68)*(body+base)*0.387*hot;
     return c*brightness()*transmission;
   }
@@ -484,23 +560,39 @@ const SKY = glsl`
     // from the first snow sample under the skyline to avoid copying
     // the daylight sky into the edge. Blend once, in the final step.
     if(place==4){
-      float headland=0.797+0.081*smoothstep(0.097,0.346,q.x);
-      horizon=1.0-smoothstep(headland-0.121,headland,q.y);
+      float openSea=smoothstep(0.097,0.341,q.x);
+      float headland=mix(0.829,0.919,openSea);
+      float haze=mix(0.133,0.049,openSea);
+      // The original coastal sky is brighter than its silhouette.
+      // Recover a little more of the sky between the dark summits.
+      float rock=smoothstep(0.007,0.035,luma709(photo));
+      float clear=mix(rock,1.0,openSea);
+      horizon=1.0-smoothstep(headland-haze,headland,q.y);
+      horizon+=(1.0-horizon)*clear*(1.0-smoothstep(0.841,0.919,q.y));
     }
     if(place!=1&&place!=4&&abs(drop)<0.006+2.0*aa){
-      vec2 inside=vec2(q.x,max(q.y,ridge.r+0.00149+aa));
+      float stepIn=place==0?0.003+1.63*aa:0.00149+aa;
+      vec2 inside=vec2(q.x,max(q.y,ridge.r+stepIn));
       vec3 rock=landscapeAt(inside,941.0*aa);
       photo=min(photo,rock*1.18+0.0031);
     }
     float ice=place==3 ? u_p.w : (place==1 ? 0.417 : 0.743);
     float snow=smoothstep(0.004,0.073,photo.g);
+    // Let the sky illuminate the snow face below the mixed edge.
+    if(place==0)snow*=smoothstep(0.0,0.003+aa,drop);
     vec3 glacier=mix(vec3(0.31,0.62,0.921),gel(u_pal[1]),0.167);
     if(place==3)glacier=vec3(0.691,0.704,0.637);
     float incident=ice*brightness()*(0.52+1.23*ridge.g);
     float cover=place==1?1.0:1.0-horizon;
     vec3 land=skylight(photo,0.213)*(0.37+0.39*incident);
     land+=glacier*snow*incident*0.034;
-    if(place==1)land*=0.741;
+    if(place==1){
+      // Snow lying on the footholds of the lower branches sees a
+      // broad area of sky. The fine wet tips stay in silhouette.
+      float cone=0.341+0.731*smoothstep(0.479,0.991,q.y);
+      land*=vec3(0.723,0.811,0.993)*cone;
+      land+=photo*vec3(0.139,0.557,1.037)*incident*cone;
+    }
     if(place==0){
       float water=smoothstep(0.939,0.953,q.y);
       if(water>0.01){
@@ -515,19 +607,24 @@ const SKY = glsl`
     vec3 fill=place<2 ? bounced : mix(iceLight,bounced,0.576);
     land+=fill*(0.139*incident*ridge.g*snow*cover);
     land+=photo*fill*incident*0.78*cover;
+    if(place==0){
+      float wall=snow*(1.0-smoothstep(0.917,0.953,q.y));
+      land+=vec3(0.061,1.0,0.36)*0.043*wall*incident*ridge.g;
+      land+=vec3(1.0,0.097,0.417)*wall*0.0081*incident;
+    }
     if(place==3){
-      // Snow scatters the diffuse sky. Neutralise the blue daylight
-      // cast before adding wide crimson and narrow green illumination.
-      float spill=bell((q.x-0.624)*3.12);
+      // Retain the cold sky fill in crevices. The brighter plateau
+      // picks up the warmest light directly below the moving arc.
+      float spill=bell((q.x-0.369)*3.19);
       vec3 grey=vec3(luma709(land));
-      vec3 tint=mix(vec3(1.231,0.931,0.994),vec3(0.864,1.046,0.901),spill);
-      land=mix(land,grey,0.773)*tint*vec3(0.444,0.431,0.389);
-      land+=snow*incident*tint*(0.006+0.009*spill);
+      vec3 tint=mix(vec3(0.671,0.793,1.219),vec3(1.27,0.651,0.97),spill);
+      land=mix(land,grey,0.591)*tint*vec3(0.579,0.517,0.63);
+      land+=snow*incident*tint*(0.007+0.019*spill);
     }
     if(place==2||place==3){
-      if(place==2)land*=vec3(1.071,0.964,0.819);
+      if(place==2)land*=vec3(0.821,0.941,1.119);
       float bounce=incident*snow*(0.237+ridge.g*1.61);
-      land+=vec3(0.297,0.697,0.523)*bounce*(place==3?0.017:0.033);
+      land+=(place==3?vec3(0.023,0.006,0.009):vec3(0.0098,0.023,0.0173))*bounce;
     }
     if(place==4){
       land=skylight(photo,0.093)*vec3(0.683,0.763,0.681);
@@ -546,10 +643,16 @@ const SKY = glsl`
         vec2 hit=vec2(q.x+0.25*face*shift,0.849-0.42*depth+face*shift);
         vec3 reflected=currentLight(hit,t);
         float silver=exp2(1.73*face);
-        vec3 water=skylight(photo,0.137)*(0.811+0.431*silver);
+        vec3 water=skylight(photo,0.137)*(0.657+0.391*silver);
         water+=vec3(0.021,0.131,0.347)*(0.027+0.019*silver);
-        reflected/=1.0+1.63*luma709(reflected);
-        water+=reflected*(0.033+0.027*silver)*smoothstep(0.021,0.346,depth);
+        // A low, fast train of wind ripples picks out broken
+        // slivers of light between the broad swells. Fade to the
+        // average return as those ripples fall below a pixel.
+        float gloss=1.0-smoothstep(0.29,1.313,aa*417.0);
+        float ripple=brush(far*vec2(1.739,2.119)+0.437*chop+gustOrbit(t,0.71));
+        float glint=1.0+gloss*(exp2(1.43*ripple-0.119)-1.0);
+        reflected/=1.0+1.79*luma709(reflected);
+        water+=reflected*(0.081+0.091*silver)*glint*smoothstep(0.021,0.346,depth);
         land=mix(land,water,sea);
       }else{
         land+=glacier*photo*0.217*incident;
@@ -570,14 +673,43 @@ const SKY = glsl`
       +photographStars(p+vec2(-0.29,0.61),t,aa,79.31,0.103);
     float extinction=smoothstep(0.0,0.261,skyline()-q.y);
     vec3 aurora=currentLight(q,t);
+    if(place==1){
+      // A cool crown curls out from the zenith. The thinner part
+      // of the arc is bluer than the brilliant fold at its edge.
+      float line=0.51+0.49*brush(p*vec2(5.71,1.91)+0.71*gustOrbit(t,u_seed.y));
+      float activity=luma709(aurora);
+      vec3 violet=vec3(0.117,0.381,1.191);
+      vec3 jade=vec3(0.219,0.993,0.713);
+      vec3 edge=mix(violet,jade,smoothstep(0.053,0.271,activity+0.101*line));
+      aurora=0.379*aurora+edge*activity*0.83;
+      aurora+=vec3(0.351,0.351,0.939)*0.19*activity;
+    }
     if(place==2){
-      // A faint, edge-on band of unresolved stars. Preserve the empty
-      // dark between the curtains instead of filling it with a nebula.
-      vec2 dust=turn(0.681)*(p-vec2(0.063,0.086));
-      float ribbon=bell((dust.y+0.039*brush(dust*7.21))*5.14);
-      float sparkle=exp2(1.91*brush(dust*vec2(7.14,26.7)+u_seed.xy));
-      stars+=photographStars(p+0.392,t,aa,87.31,0.79)*ribbon;
-      stars+=vec3(0.0115,0.0124,0.0179)*sparkle*ribbon;
+      // A distant spiral arm, projected along the summit. Extinction
+      // breaks the band into clusters. Small, unresolved stars form a
+      // soft background behind the bright ones in the same field.
+      vec2 dust=turn(-0.893)*(p-vec2(-0.397,-0.271));
+      dust.y+=0.117*dust.x*dust.x;
+      vec2 halo=dust*vec2(3.71,8.27)+u_seed.xw;
+      float knots=brush(halo);
+      float billow=brush(halo.yx*2.93+0.891*knots+u_seed.zy);
+      float fine=brush(halo*7.53+0.739*billow)*smoothstep(0.29,0.79,1.0-aa*71.0);
+      float grit=brush(halo*vec2(43.1,17.3)+u_seed.yz);
+      float silk=brush(halo*vec2(83.1,39.3)+u_seed.wx);
+      float grain=grit*(1.0-smoothstep(0.47,1.71,aa*169.0));
+      grain+=0.73*silk*(1.0-smoothstep(0.47,1.71,aa*313.0));
+      float cloud=0.613*knots+0.39*billow+0.39*fine+0.317*grain;
+      float offset=dust.y+0.047*knots+0.017*billow;
+      float ribbon=bell(offset*8.31);
+      float core=bell((dust.x-0.311)*2.917)*bell((offset+0.021)*17.31);
+      float lane=bell((offset-0.021+0.051*cloud)*31.7);
+      float light=exp2(0.899*cloud+0.59*grain-1.513*lane);
+      stars+=photographStars(p+vec2(0.293,-0.663),t,aa,57.39,2.317)*ribbon;
+      stars+=photographStars(p+vec2(0.597,0.417),t,aa,37.13,1.419)*ribbon;
+      stars+=photographStars(p+0.392,t,aa,87.31,0.971)*ribbon;
+      stars+=photographStars(p-vec2(0.317,0.493),t,aa,44.21,0.471)*core;
+      stars+=vec3(0.0131,0.0177,0.0301)*ribbon*light;
+      stars+=vec3(0.039,0.0261,0.021)*core*light;
     }
     float exposure=1.0-0.237*wings(fn.x);
     vec3 c=night*0.274+photo*0.0069+glow*depth*0.067*spectral;
@@ -587,19 +719,31 @@ const SKY = glsl`
     float width=smoothstep(-0.061,0.348,q.x)*(1.0-smoothstep(0.771,1.211,q.x));
     if(place==4){
       c+=photo*0.247+vec3(0.091,0.217,0.836)*horizonRoll*0.109*color;
-      c+=bounced*bell((0.692-q.y)*4.927)*0.086*color;
+      vec3 air=mix(vec3(0.153,0.217,1.0),vec3(0.173,0.617,0.917),ridge.g);
+      c+=air*bell((0.631-q.y)*5.21)*0.063*color;
+      stars+=photographStars(p+vec2(-0.391,0.107),t,aa,38.57,0.791);
     }else if(place==3){
-      float oval=spot((q-vec2(0.744,0.478))*vec2(2.31,4.724));
-      c=night*0.321+vec3(0.631,0.063,0.313)*oval*color*0.011;
-      c+=vec3(0.031,0.123,0.871)*width*scatter*0.012;
-      c+=vec3(0.142,0.284,0.253)*horizonRoll*0.043*color;
+      float oval=spot((q-vec2(0.393,0.531))*vec2(2.87,5.724));
+      c=night*0.49+vec3(1.0,0.073,0.173)*oval*color*0.137;
+      c+=vec3(0.167,0.109,0.539)*width*scatter*0.031;
+      c+=vec3(0.617,0.131,0.149)*horizonRoll*0.109*color;
+      stars+=photographStars(p-0.271,t,aa,33.79,1.237)*(1.0-smoothstep(0.0,0.479,q.y));
     }else if(place==2){
       float oval=spot((q-vec2(0.671,0.29))*vec2(2.53,2.27));
-      c+=vec3(0.791,0.126,0.367)*oval*color*0.0131;
-      c+=vec3(0.246,0.37,0.613)*horizonRoll*0.034;
+      c+=vec3(0.131,0.321,0.671)*oval*color*0.011;
+      c+=vec3(0.246,0.37,0.613)*horizonRoll*0.039;
+      c+=vec3(0.319,0.247,0.291)*depth*0.071*exp2(0.93*column);
     }else{
       vec3 halo=place==1 ? vec3(0.113,0.321,0.596):vec3(0.195,0.064,0.396);
       c+=halo*width*scatter*0.028;
+      if(place==0){
+        stars+=photographStars(p-vec2(0.719,0.631),t,aa,43.13,0.953);
+        c+=vec3(0.213,0.073,0.617)*0.051*width*exp2(1.317*column);
+      }
+      if(place==1){
+        stars+=photographStars(p+vec2(0.61,-0.19),t,aa,42.71,1.313);
+        c+=vec3(0.061,0.129,0.533)*0.041*exp2(1.71*column);
+      }
       c+=vec3(0.142,0.247,0.183)*horizonRoll*0.051*color;
     }
     // Distant stars merge into the background airglow. Dusk is
@@ -621,7 +765,7 @@ const SKY = glsl`
       mist*=mist*bell((steppe-altitude+0.059*column)*(place==3?11.1:6.47));
       // A soft veil attenuates the whole sky and scatters a fraction of
       // the aurora back towards the lens. Avoid outlining the cloud.
-      float opacity=1.0-exp(-(place==4?0.263:0.647)*mist);
+      float opacity=1.0-exp(-(place==4?0.263:(place==3?0.391:0.647))*mist);
       vec3 veil=0.477*night+0.233*aurora+0.0091*fill;
       c=mix(c,veil,opacity);
       stars*=exp(-6.791*mist);
@@ -637,6 +781,7 @@ const SKY = glsl`
     exposure*=(place<2 ? 1.091 : 1.16)*(1.0-0.144*cropped);
     // In a vertical crop of the pines the brightest fold passes
     // directly through the title area. Retain the edge light overhead.
+    if(place==3)exposure*=1.19;
     if(place==1)exposure*=0.741+0.259*smoothstep(0.391,1.03,aspect);
     float side=smoothstep(0.211,0.414,abs(fn.x-0.5));
     float top=1.0-smoothstep(0.097,0.273,1.0-fn.y);
@@ -644,11 +789,25 @@ const SKY = glsl`
     // highlights for a small number of nearly tangent field lines.
     float light=luma709(c);
     float narrow=max(0.0,aurora.g-0.391*aurora.b);
+    if(place==3)narrow=0.239*aurora.r;
+    if(place==1)narrow=0.73*aurora.g+0.171*aurora.b;
+    if(place==4)narrow=0.679*aurora.g+0.137*aurora.b;
     float core=1.0-exp(-0.612*narrow);
     float limit=(place==0?1.347:1.537)*(1.0-0.51*cropped);
     float diffuse=place==0?0.096:0.109;
     float shoulder=place==0?core:sqrt(core);
-    float headroom=diffuse+0.013*side+0.137*top+0.056*core+limit*core*core*shoulder;
+    // A nearly parallel ray may put a full exposure in a tiny
+    // patch of the centre. Roll off its highlights with a smooth
+    // shoulder, leaving the dark sky untouched. The upper and
+    // outside arcs still have room to flare above the words.
+    float rim=smoothstep(0.113,0.387,abs(fn.y-0.5));
+    float margin=0.897*smoothstep(0.201,0.457,abs(fn.x-0.5));
+    float reach=rim+margin*(1.0-rim);
+    float reserve=0.051+0.413*reach;
+    float glint=0.056*core+limit*core*core*shoulder;
+    float weight=0.041+0.959*reach*reach;
+    float peak=mix(glint*reserve/(glint+reserve),glint,weight);
+    float headroom=diffuse+0.013*side+0.137*top+peak;
     float high=smoothstep(0.51,1.41,light);
     c=mix(c,vec3(light),0.146*high);
     c*=exposure*headroom*(1.0-exp(-light*0.947/headroom))/max(0.00001,light);
@@ -668,13 +827,13 @@ type Track = readonly [
 // copying the two-pass integration of the magnetic field.
 export function auroraView(
   place: Style, tracks: readonly [Track, Track], camera: string, foreground: string, phase: string,
-  curtain?: Curtain,
+  curtain: Curtain,
 ): Sky {
   const knots = tracks.flatMap(track => Array.from({ length: 8 }, (_, i) =>
     'vec2(' + track[2*i]!.toFixed(4) + ',' + track[2*i+1]!.toFixed(4) + ')')).join(',');
   const header = 'const int place=' + place + ';\n'
     + 'const int segments=' + STEPS + ';\nconst float rows=' + ROWS + '.0;\n'
-    + 'const int groups=' + GROUPS + ';\nconst int prefix=' + INDEX_ROWS + ';\n' + camera + PROJECTION;
+    + 'const int groups=' + GROUPS + ';\nconst int prefix=' + INDEX_ROWS + ';\n' + camera + projection(curtain.reflections);
   return {
     lightSource: header + '\nconst vec2 points[16]=vec2[16](' + knots + ');\n'
       + profiler(curtain) + '    float time=' + phase + ';\n' + field(curtain),
@@ -685,15 +844,7 @@ export function auroraView(
 
 function sky(place: Style): Sky {
   return auroraView(place, arcs[place], NIGHT, SKY, 'TAU*cycle()', {
-    wind: 'gustOrbit',
-    profileWind: 'gustOrbit(time,u_seed.z*0.13+layer)',
-    spreadAngle: 'place==2 ? 0.018 : (place==3 ? 0.015 : 0.019)',
-    bend: glsl`
-      float start=0.23*u_seed.x+3.77*layer;
-      float initial=sin(start+8.7*s)+0.23*sin(2.0*start-14.83*s);
-      q.x+=intensity*spread()*0.051*gustChange()*(w-initial);
-      q.y+=intensity*0.041*gustChange()*(cos(storm+6.08*s)-cos(start+6.08*s));
-    `,
+    spreadAngle: 'place==2 ? 0.013 : (place==3 || place==1 ? 0.015 : 0.019)',
   });
 }
 

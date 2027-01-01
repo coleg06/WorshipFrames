@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 import { glsl } from './shared.js';
-import { SILK_LIGHT } from './spectral-light.js';
+import { EDGE_FILTER, SILK_LIGHT } from './spectral-light.js';
 
 // Broad light reflected in three looped silks. The bows flex in
 // different directions. A fold facing away loses the white highlight
@@ -109,39 +109,81 @@ export const LIQUID_PRISM = SILK_LIGHT + glsl`
   }
 `;
 
-// Light entering a darkroom from the edges of two velvet curtains.
-// One window is tall and cool. A narrower, warmer light leak rolls
-// across the bottom of the frame, softened by a dusted filter.
-export const VELVET_CORNERS = SILK_LIGHT + glsl`
+// Opposite corners of a velvet proscenium. The pile goes dark as
+// the cloth turns away, then catches a thin strip of light as it
+// folds back into the beam. A gold reflection skims the near edge.
+export const VELVET_CORNERS = SILK_LIGHT + EDGE_FILTER + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
     float t=lightPhase(),travel=boundedTravel(1.419,1.071);
     vec2 m=lampOrbit(u_seed.x+0.613,t,travel);
     vec2 n=lampOrbit(u_seed.z+2.137,2.0*t,travel);
     vec2 p=fn-0.5;
-    float spread=u_p.x;
-    float height=u_p.y;
-    float breath=u_p.z;
-    float surface=brush(vec2(2.91,1.713)*p+u_seed.wz+0.193*n);
-    vec2 s=p+breath*vec2(0.71*m.x,0.53*m.y)+surface*0.041;
-    vec2 farWindow=(s+vec2(0.481,-0.313))/vec2(spread,height);
-    vec2 slit=turn(-0.61-0.23*n.y)*(s-vec2(0.441,-0.419)-0.113*n);
-    vec2 nearGlass=slit/vec2(spread,height);
-    float longSide=spot(farWindow*vec2(1.319,0.791));
-    float softEdge=spot(nearGlass*vec2(0.69,1.713));
-    float rim=bell((nearGlass.y+0.163*nearGlass.x*nearGlass.x)*3.73);
-    float corner=spot((s-vec2(0.513,0.493))*vec2(4.31,3.97));
-    float glow=exp2(breath*(2.73*surface+2.113*n.x));
-    vec3 amber=gel(u_pal[3]),rose=gel(u_pal[2]),wine=dispersed(u_pal[1],-0.401);
-    vec3 shade=dispersed(u_pal[1],-1.057);
-    vec3 c=shade*(0.013+0.079*spot((p+0.311*m)*vec2(1.39,3.47)));
-    c+=wine*longSide*(0.153+0.257*glow);
-    c+=rose*(0.091+0.31*softEdge)*softEdge;
-    c+=gel(u_pal[1])*corner*glow*0.411;
-    float filterLight=bell((farWindow.x+0.213*surface)*2.791)*longSide;
-    vec3 hot=rose*filterLight*(0.057+0.13*glow);
-    hot+=amber*rim*softEdge*softEdge*(0.091+0.417*glow);
-    hot+=lampColour()*corner*corner*0.257;
-    c*=1.0+0.131*u_complexity*grainField(p*vec2(2.31,1.37),47.13);
-    return silkPrint(c*(0.41+0.73*u_p.w),hot*u_p.w,fn);
+    float spread=u_p.x,height=u_p.y,breath=u_p.z;
+    vec3 amber=gel(u_pal[3]),rose=gel(u_pal[2]),wine=gel(u_pal[1]);
+    vec3 plum=dispersed(wine,-0.631);
+    float corner=spot((p-vec2(0.531,0.471)-breath*0.43*n)*vec2(4.73,5.17));
+    float bounce=spot((p+vec2(0.391,0.53)+breath*0.41*m)*vec2(4.91,4.37));
+    float grain=grainField(framePoint(fn),373.0);
+    vec3 c=plum*(0.019+0.057*spot(p*vec2(1.73,1.09)+0.31*n));
+    c+=wine*(0.231*corner+0.113*bounce);
+    vec3 hot=rose*0.217*corner*corner;
+    for(int i=0;i<2;i++){
+      float side=float(i);
+      vec2 wind=mix(m,n,side);
+      vec2 centre=mix(vec2(-0.397,0.327),vec2(0.419,-0.359),side);
+      vec2 q=(p-centre)/vec2(spread,height);
+      q-=breath*wind*0.641;
+      q=turn(mix(-0.431,-0.917,side)+0.097*wind.y)*q;
+      float x=mix(q.x,q.y,side);
+      float y=mix(q.y,-q.x,side);
+      float roll=sin(2.317*y+0.717*wind.y+1.319*side);
+      float turnIn=sin(4.47*y+1.73*roll+0.53*wind.x);
+      float gentle=brush(q*vec2(0.791,1.33)+u_seed.zw+0.31*wind);
+      float bend=x-0.147*roll-0.131*y-0.071*y*y+0.019*turnIn+0.037*gentle;
+      float stretch=0.89+0.217*cos(2.19*y+0.53*wind.x);
+      float lobe=bell(1.17*y+0.37*wind.x);
+      float light=bell((y+0.29*wind.x-0.171)*2.139);
+      vec3 shade=mix(plum,wine,side);
+      vec3 wash=mix(wine,rose,side);
+      vec3 face=mix(rose,amber,side);
+      float room=spot(vec2(1.79*x,1.31*y));
+      c+=shade*room*0.191;
+      // Fine comb marks track the nap rather than the display.
+      vec2 st=vec2(bend*stretch,y);
+      float pile=projectedGrain(st*vec2(1.17,0.419),107.0);
+      float tuft=projectedGrain(st*vec2(0.39,0.71),379.0);
+      float rough=exp2((0.471*pile+0.617*tuft+0.217*grain+0.19*gentle)*u_complexity);
+      float gleam=0.37+0.571*light+0.131*roll;
+      float key=bend+0.031+0.057*wind.y;
+      float rimLight=bell(2.79*(y-0.239+0.217*wind.y));
+      float scale=surfaceScale(key);
+      float body=edgeBloom(key,0.371,0.239*stretch,scale);
+      float rim=edgeBloom(key-0.131,0.177,0.107,scale);
+      float sheen=edgeBloom(key-0.147,0.071,0.113,scale);
+      float seam=edgeCore(key-0.13+0.031*roll,0.017+0.057*(1.0-light));
+      float fall=edgeBloom(key+0.371*stretch,0.331,0.091);
+      c+=wash*(0.217*body+0.183*fall)*rough*lobe;
+      c+=mix(wash,face,0.47)*rim*0.113*lobe*rough;
+      hot+=face*(0.23*sheen+0.11*seam)*light*gleam*rough;
+      hot+=mix(shade,face,0.49)*fall*lobe*lobe*0.073*rough;
+      // Source partly hidden behind the front return.
+      float cut=bend-0.173*roll-0.397+0.117*side*y+0.077*gentle;
+      float shadow=0.731*smoothstep(-0.391,0.079,cut)*lobe;
+      c*=1.0-shadow;
+      hot*=1.0-shadow;
+      float spill=bell((y+0.29*wind.y-0.217)*3.91);
+      float shine=edgeBloom(key-0.093-0.031*gentle,0.057,0.17);
+      hot+=mix(face,lampColour(),0.371)*shine*spill*0.391*rough;
+      float sideScale=surfaceScale(cut);
+      float lip=edgeBloom(cut,0.049,0.29,sideScale);
+      float rimEdge=edgeBloom(cut-0.057,0.029*stretch,0.137+0.113*(1.0-light),sideScale);
+      float thin=edgeCore(cut,0.009+0.023*(1.0-rimLight),sideScale);
+      c+=shade*lip*lobe*0.257*rough;
+      hot+=mix(wash,face,0.39)*lip*lobe*gleam*0.047;
+      c+=wash*rimEdge*light*0.31;
+      hot+=face*(0.047*rimEdge+0.161*thin)*rimLight*rough;
+    }
+    float feel=1.0+grain*0.217*u_complexity;
+    return negativeLight(c*feel*(0.109+0.637*u_p.w),hot*1.37*u_p.w,fn);
   }
 `;

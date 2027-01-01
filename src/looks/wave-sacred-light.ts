@@ -254,7 +254,7 @@ export const WAVE_SACRED_LIGHT_LOOKS: readonly LookManifest[] = Object.freeze([
   }, 'moorbow', 'landscape'),
   stillLife({
     id: 46, slug: 'sanctuary-aurora', name: 'Sanctuary Aurora', family: 'haze',
-    version: 2, composition: 'horizon', channels: ['E', 'W'],
+    version: 3, composition: 'horizon', channels: ['E', 'W'],
     nativeRate: 0.05, nativeWinding: 1, nativeOsc: 0,
     breatheThreshold: 0.15, boilThreshold: 1.4, bitrateBoost: 1.2,
     defaultPaletteId: 47, defaultFinishId: 0,

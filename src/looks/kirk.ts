@@ -2,14 +2,19 @@
 import { auroraView } from './borealis.js';
 import { glsl } from './shared.js';
 import { LOCATION } from './location.js';
-import { LIGHT_MOTION } from './light-motion.js';
+import { BOUNDED_LIGHT } from './light-motion.js';
 
 // A low view across snow, looking nearly due north. Hold the church to
 // the right of centre in the narrow gate. In the widest gate the arc
 // must be farther away to keep the roof and the lower edge in shot.
-const CAMERA = LOCATION + LIGHT_MOTION + glsl`
-  float skyTime(){
-    return lightPhase()+0.413*(lightTravel(1.0)-1.0)*sin(u_theta);
+const CAMERA = LOCATION + BOUNDED_LIGHT + glsl`
+  float skyTravel(){
+    return u_phase==0.0?0.0:boundedTravel(1.23,1.087);
+  }
+  vec2 skyWind(float t,float start){
+    float travel=skyTravel();
+    vec2 initial=orbit(start);
+    return initial+travel*(orbit(t+start)-initial);
   }
   vec2 pole(){
     float tilt=1.0+1.777*smoothstep(1.87,5.317,u_outputRes.x/u_outputRes.y);
@@ -18,7 +23,7 @@ const CAMERA = LOCATION + LIGHT_MOTION + glsl`
   float skyline(){ return 0.893; }
   float height(){ return 0.471-0.973*u_p.y; }
   float spread(){ return 0.937; }
-  float brightness(){ return 0.657*u_p.x; }
+  float brightness(){ return 0.831*u_p.x; }
   float lens(float aspect){ return coverage(aspect)*(1.0+0.117*u_p.z); }
   vec2 axis(float aspect){
     float scale=lens(aspect);
@@ -37,7 +42,7 @@ const SNOW = glsl`
   vec3 renderLook(vec2 uv,vec2 fn) {
     float aspect=u_resolution.x/u_resolution.y;
     float scale=lens(aspect);
-    float t=skyTime();
+    float t=lightPhase();
     float pixel=filmPixel()/scale;
     vec2 q=filmGate(fn,scale,axis(aspect));
     vec2 p=metres(q-0.5);
@@ -67,7 +72,11 @@ const SNOW = glsl`
     float ground=smoothstep(0.783,0.839,q.y);
     float ice=smoothstep(0.023,0.193,village.b)*ground;
     vec3 land=mix(village,snow*luma709(village),0.337)*(0.209+0.377*u_p.z);
-    land+=vec3(0.237,1.0,0.651)*ice*spill*0.101;
+    land+=vec3(0.191,0.967,0.617)*ice*spill*0.133;
+    // Snow facing the church picks up the window light. Long
+    // shadows from the fence and exposed rocks stay in blue shade.
+    float pool=spot((q-vec2(0.861,0.843))*vec2(16.93,26.39));
+    land+=amber*(ice*0.119*pool);
     // Broad secondary scatter is driven by the small incandescent
     // windows, including the light already falling on the snow.
     float warmth=max(0.0,village.r-0.917*village.b)*smoothstep(0.027,0.151,village.g);
@@ -76,29 +85,39 @@ const SNOW = glsl`
     vec3 wide=landscapeAt(q-vec2(0.0,0.0093),41.73+pixel*941.0);
     float bloom=max(0.0,wide.r-0.761*wide.b);
     float bounce=(1.0-clear)*ground*(0.641+0.417*u_p.z);
-    land+=amber*(1.269*warmth+(0.991*glow+0.691*bloom)*bounce);
+    land+=amber*(1.707*warmth+(1.731*glow+0.879*bloom)*bounce);
     vec3 c=land;
     if(clear>0.0){
-      vec3 current=currentLight(q,t)*vec3(0.813,1.109,0.911);
+      vec3 current=currentLight(q,t)*vec3(0.589,1.191,0.843);
+      vec2 wind=skyWind(t,0.0)*vec2(0.567,0.119);
+      float cloud=hazePatch(p*vec2(2.57,11.79)+u_seed.xw+wind);
+      float vapour=hazePatch(p*vec2(4.93,31.03)+u_seed.zy+0.731*wind);
+      float fog=exp2(1.491*cloud+0.779*vapour);
+      float altitude=skyline()-q.y;
+      float mist=bell((altitude-0.117+0.017*cloud)*9.71)*fog;
       float east=bell((q.x-0.887)*3.417);
       float low=bell((q.y-0.851)*6.37);
       float arc=luma709(current);
       vec3 base=mix(vec3(0.0031,0.0061,0.023),blue*0.019,0.277);
-      base+=mix(jade,snow,0.771)*0.051*low;
-      base+=amber*(0.0073+0.033*east)*low;
+      base+=mix(jade,snow,0.863)*0.043*low;
+      base+=amber*(0.0031+0.079*east)*low*low*(0.717+0.393*mist);
+      base+=vec3(0.121,0.419,0.309)*(0.019+0.037*spill)*mist;
+      base+=amber*(0.021*mist*east+0.029*pool);
       vec3 stars=photographStars(p,t,pixel,24.73,0.751)
                 +photographStars(p+vec2(-0.19,0.31),t,pixel,54.71,0.437);
       float transmission=exp(-4.01*arc)*smoothstep(0.057,0.299,skyline()-q.y);
-      c+=clear*(base+stars*transmission+current);
+      stars+=photographStars(p-vec2(0.59,0.17),t,pixel,38.21,0.671);
+      c+=clear*(base+stars*transmission*exp(-1.71*mist-2.81*low)+current*exp(-0.191*mist));
     }
     c+=u_pal[0]*0.291+vec3(0.00061,0.00091,0.00113);
     float y=luma709(c);
-    float knee=0.143+0.557*smoothstep(0.263,1.011,y);
-    return c*inversesqrt(1.0+pow(y/knee,2.0));
+    float knee=0.111+0.497*warmth+0.033*smoothstep(0.13,0.479,abs(fn.x-0.5))+0.173*smoothstep(0.239,1.317,y);
+    float d=y/knee;
+    return c*inversesqrt(1.0+d*d);
   }
 `;
 
 export const KIRK = auroraView(1, [
-  [-.21,.677, .107,.489, .267,.31, .533,.371, .781,.581, .599,.517, .883,.269, 1.131,.063],
-  [-.173,.714, .121,.641, .177,.571, .36,.639, .481,.697, .691,.623, .814,.469, 1.17,.367],
-], CAMERA, SNOW, 'skyTime()');
+  [-.211,.159, .052,.263, .221,.371, .363,.321, .541,.476, .737,.693, .909,.501, 1.247,.097],
+  [-.167,.341, .057,.531, .223,.547, .419,.637, .637,.717, .811,.611, .94,.407, 1.241,.193],
+], CAMERA, SNOW, 'lightPhase()', {});

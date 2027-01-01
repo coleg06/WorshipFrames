@@ -79,9 +79,14 @@ try {
   assert.equal(findings.presetCount, 140);
   assert.equal(findings.presetChecks, 420);
   assert.equal(findings.framingChecks, 12);
-  assert.equal(findings.gradientContrast.length, 264);
+  assert.equal(findings.gradientContrast.length, 266);
   for (const sample of findings.gradientContrast) {
     assert.ok(sample.contrastRatio >= 4.5, 'Portrait gradient contrast ' + JSON.stringify(sample));
+  }
+  assert.equal(findings.auroraContrast.length, 8);
+  assert.equal(findings.fallback.auroraContrast.length, 8);
+  for (const sample of [...findings.auroraContrast, ...findings.fallback.auroraContrast]) {
+    assert.ok(sample.contrastRatio >= 4.5, 'Landscape aurora contrast ' + JSON.stringify(sample));
   }
   assert.equal(findings.bulbContrast.length, 3);
   for (const value of findings.bulbContrast) assert.ok(value >= 4.5, 'Portrait bokeh contrast ' + value);
@@ -298,7 +303,13 @@ async function browserChecks(native1080) {
   const recovered = new Promise(resolve => { restored = resolve; });
   const renderer = new WF.WorshipFramesRenderer(canvas, { preserveDrawingBuffer: true, onContextLost: () => { lost = true; }, onContextRestored: () => restored() });
   const fps = WF.RATIONAL_FPS_MAP['30'];
-  const read = () => { const a = new Uint8Array(canvas.width * canvas.height * 4); renderer.gl.readPixels(0, 0, canvas.width, canvas.height, renderer.gl.RGBA, renderer.gl.UNSIGNED_BYTE, a); return a; };
+  const read = (target = renderer) => {
+    const { gl } = target;
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return pixels;
+  };
   const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   // Presets combine a palette, Finish and Lyric Room strength that the
   // default Look audit never sees. Check the reading displayed by Studio.
@@ -349,7 +360,7 @@ async function browserChecks(native1080) {
   findings.gradientContrast = [];
   for (const [id, frames] of [
     [101, [193, 289, 393]], [106, [206, 483]], [156, [455]],
-    [170, [165, 251]], [305, [388, 423, 458]], [309, [130, 136, 142]],
+    [170, [165, 251]], [305, [375, 388, 423, 458]], [309, [130, 136, 142]],
     [381, [178, 276, 296]],
     // The brightest folds and glass edges pass the centre at these phases.
     [121, [105]], [124, [458]], [128, [282]], [132, [70]], [140, [317]],
@@ -390,6 +401,20 @@ async function browserChecks(native1080) {
       }
     }
   }
+  // Sample bright folds close to the centre of the frame and the
+  // skyline. The default exposure must work without extra shading.
+  const auroras = [[46, 300], [73, 50], [119, 150], [190, 150], [276, 500], [288, 150], [296, 0], [324, 153]];
+  function auroraContrast(target) {
+    target.resize(384, 216);
+    return auroras.map(([id, frame]) => {
+      const design = WF.createDefaultDesign(WF.getLookById(id));
+      target.setScene({ design, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 });
+      target.render(frame);
+      const { contrastRatio } = target.measureContrast('center');
+      return { id, frame, contrastRatio, floatFbo: target.supportsFloatFbo };
+    });
+  }
+  findings.auroraContrast = auroraContrast(renderer);
   renderer.resize(160, 90);
   // The silhouettes stay put as the light moves on cut paper and
   // relief. Reuse the height texture until an edit or reallocation,
@@ -837,24 +862,39 @@ async function browserChecks(native1080) {
   // Both speeds snap to one winding on a two-second loop. These Looks
   // also model continuous travel. Editing speed must leave the paused
   // first frame alone, while producing different motion after it.
-  for (const id of [
-    12, 29, 33, 50, 71, 72, 74, 76, 82, 83, 91, 110, 118, 152, 153, 154, 155, 190,
-    199, 211, 213, 215, 221, 222, 223, 225, 238, 273, 292, 322, 327, 332, 333, 335,
-  ]) {
+  function checkShortLoop(target, id) {
     const look = WF.getLookById(id);
     const design = WF.createDefaultDesign(look);
     const short = { design, loopSeconds: 2, fps, outputWidth: 1920, outputHeight: 1080 };
-    renderer.setScene(short); renderer.render(0); const start = read();
-    renderer.render(11); const normal = read();
+    target.setScene(short); target.render(0); const start = read(target);
+    target.render(11); const normal = read(target);
     design.speed = 64;
-    renderer.setScene(short); renderer.render(0);
-    if (!same(start, read())) throw new Error('Short loop moved its anchor: ' + look.slug);
-    renderer.render(11);
-    if (same(normal, read())) throw new Error('Short loop ignored speed: ' + look.slug);
+    target.setScene(short); target.render(0);
+    if (!same(start, read(target))) throw new Error('Short loop moved its anchor: ' + look.slug);
+    target.render(11);
+    if (same(normal, read(target))) throw new Error('Short loop ignored speed: ' + look.slug);
+    if ([46, 288, 324].includes(id)) {
+      // A full exchange of two parcels used to continue underneath
+      // a nearly stationary ray texture. Compare the change across
+      // the whole image, leaving two code values for display dither.
+      const travel = pixels => {
+        let sum = 0;
+        for (let i = 0; i < start.length; i++) sum += Math.max(0, Math.abs(pixels[i] - start[i]) - 2);
+        return sum;
+      };
+      design.speed = 1;
+      target.setScene(short); target.render(11);
+      if (!(travel(read(target)) < 0.35 * travel(normal))) throw new Error('Sky speed floor: ' + look.slug);
+    }
     design.speed = 0;
-    renderer.setScene(short); renderer.render(11);
-    if (!same(start, read())) throw new Error('Paused loop moved its anchor: ' + look.slug);
+    target.setScene(short); target.render(11);
+    if (!same(start, read(target))) throw new Error('Paused loop moved its anchor: ' + look.slug);
   }
+  for (const id of [
+    12, 29, 33, 50, 71, 72, 74, 76, 82, 83, 91, 110, 118, 152, 153, 154, 155,
+    199, 211, 213, 215, 221, 222, 223, 225, 238, 273, 292, 322, 327, 332, 333, 335,
+  ]) checkShortLoop(renderer, id);
+  for (const [id] of auroras) checkShortLoop(renderer, id);
 
   for (const look of WF.LOOKS) {
     const d = WF.createDefaultDesign(look), scene = { design: d, loopSeconds: 20, fps, outputWidth: 1920, outputHeight: 1080 };
@@ -1020,7 +1060,14 @@ async function browserChecks(native1080) {
   fallback.render(182);
   const fallbackPixels = new Uint8Array(32 * 18 * 4);
   gl.readPixels(0, 0, 32, 18, gl.RGBA, gl.UNSIGNED_BYTE, fallbackPixels);
+  // A moving, quantized light field can shimmer even when the
+  // floating-point path stays still. Check the same scenes on both.
+  reportSmoke('RGBA8 aurora contrast and motion');
+  const fallbackAuroras = auroraContrast(fallback);
+  fallback.resize(160, 90);
+  for (const [id] of auroras) checkShortLoop(fallback, id);
   findings.fallback = {
+    auroraContrast: fallbackAuroras,
     floatFbo: fallback.supportsFloatFbo, glError: gl.getError(), lampLevels: [...lamp.slice(0, 3)],
     visible: fallbackPixels.some((v, i) => i % 4 !== 3 && v > 35),
   };

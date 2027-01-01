@@ -422,7 +422,7 @@ const OSCILLATING_LOOK = {
 export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = Object.freeze([
   {
     ...OSCILLATING_LOOK,
-    id: 101, version: 3, slug: 'linear-drift-gradient', name: 'Linear Drift Gradient',
+    id: 101, version: 4, slug: 'linear-drift-gradient', name: 'Linear Drift Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 48,
     params: [
       param('angle', 'Angle', -180, 180, 38, true, { unit: '°' }),
@@ -435,7 +435,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 102, version: 3, slug: 'liquid-mesh-gradient', name: 'Liquid Mesh Gradient',
+    id: 102, version: 4, slug: 'liquid-mesh-gradient', name: 'Liquid Mesh Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 46,
     params: [
       param('drift-radius', 'Drift Radius', 0, 0.24, 0.135, true),
@@ -448,7 +448,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 103, version: 4, slug: 'radial-halo-gradient', name: 'Radial Halo Gradient',
+    id: 103, version: 5, slug: 'radial-halo-gradient', name: 'Radial Halo Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 43,
     params: [
       param('center-height', 'Center Height', 0.12, 0.88, 0.62, true),
@@ -461,7 +461,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 104, version: 3, slug: 'aurora-silk-gradient', name: 'Aurora Silk Gradient',
+    id: 104, version: 4, slug: 'aurora-silk-gradient', name: 'Aurora Silk Gradient',
     family: 'current', composition: 'field', defaultPaletteId: 47,
     params: [
       param('tilt-angle', 'Tilt Angle', -65, 65, 20, true, { unit: '°' }),
@@ -474,7 +474,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 105, version: 3, slug: 'conic-prism-gradient', name: 'Conic Prism Gradient',
+    id: 105, version: 4, slug: 'conic-prism-gradient', name: 'Conic Prism Gradient',
     family: 'pane', composition: 'field', defaultPaletteId: 38,
     params: [
       param('sweep-spread', 'Sweep Spread', 34, 224, 128, true, { unit: '°' }),
@@ -487,7 +487,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 106, version: 3, slug: 'horizon-band-gradient', name: 'Horizon Band Gradient',
+    id: 106, version: 4, slug: 'horizon-band-gradient', name: 'Horizon Band Gradient',
     family: 'haze', composition: 'horizon', defaultPaletteId: 42,
     params: [
       param('horizon-height', 'Horizon Height', 0.14, 0.74, 0.24, true),
@@ -500,7 +500,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 107, version: 4, slug: 'velvet-vignette-gradient', name: 'Velvet Vignette Gradient',
+    id: 107, version: 5, slug: 'velvet-vignette-gradient', name: 'Velvet Vignette Gradient',
     family: 'haze', composition: 'field', defaultPaletteId: 39,
     params: [
       param('vignette-depth', 'Vignette Depth', 0.10, 1, 0.75, true),
@@ -513,7 +513,7 @@ export const WAVE_GRADIENTS_GLITTER_MOUNTAINS_LOOKS: readonly LookManifest[] = O
   },
   {
     ...OSCILLATING_LOOK,
-    id: 108, version: 3, slug: 'chromatic-wave-gradient', name: 'Chromatic Wave Gradient',
+    id: 108, version: 4, slug: 'chromatic-wave-gradient', name: 'Chromatic Wave Gradient',
     family: 'current', composition: 'field', defaultPaletteId: 48,
     params: [
       param('band-count', 'Band Count', 1, 8, 4, true, { integer: true }),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 import { glsl } from './shared.js';
-import { SILK_LIGHT } from './spectral-light.js';
+import { EDGE_FILTER, SILK_LIGHT } from './spectral-light.js';
 
 // Two rolls of interference film. Follow the turning face of each
 // strip across the frame. Its reflection sees the studio through
@@ -141,44 +141,95 @@ export const IRIDESCENT_CURTAIN = SILK_LIGHT + glsl`
   }
 `;
 
-// An auroral sheet seen at a grazing angle. Work along a single
-// crest, fold the far side under, and diffuse into the space above.
-// Colour and thickness vary with the turn of the sheet, keeping the
-// profile continuous across the whole width of a panoramic display.
-export const AURORA_SILK = SILK_LIGHT + glsl`
+// A translucent sheet of shot silk turns its edge towards the light.
+// Follow the threads down from the crest. They fan out as the fabric
+// opens, disappear into the turn and pick up the light again below.
+export const AURORA_SILK = SILK_LIGHT + EDGE_FILTER + glsl`
+  // The projected width of a thread can change quickly at the fold.
+  // Integrate across the projected image, including supersampling.
+  float gauze(float u,float rate,float seed){
+    float pixel=length(vec2(dFdx(u),dFdy(u)))*u_resolution.y*opticalPixel();
+    float visible=1.0-smoothstep(0.39,1.61,pixel*rate);
+    return visible*brush(vec2(rate*u+seed,seed+0.319));
+  }
   vec3 renderLook(vec2 uv,vec2 fn){
-    float t=lightPhase(),travel=boundedTravel(1.47,1.021);
-    vec2 m=lampOrbit(u_seed.w+1.191,t,travel);
-    vec2 n=lampOrbit(u_seed.x+0.173,-t,travel);
+    float phase=lightPhase(),travel=boundedTravel(1.367,1.051);
+    vec2 m=lampOrbit(u_seed.w+1.191,phase,travel);
+    vec2 n=lampOrbit(u_seed.x+0.173,phase*2.0,travel);
+    float bend=u_p.x,throwLen=u_p.y,height=u_p.z;
+    float aspect=u_resolution.x/u_resolution.y;
     vec2 p=gelPoint(fn);
-    vec3 blue=dispersed(u_pal[1],-0.671);
-    vec3 iris=gel(u_pal[1]),pink=gel(u_pal[2]);
-    float x=p.x+u_p.y*(0.937*m.x+0.31*n.y);
-    float ripple=brush(vec2(x*1.79+u_seed.y,0.153*n.y+u_seed.x));
-    float a=3.131*x-0.913+0.473*m.y+0.237*ripple;
-    float high=0.53+0.439*cos(a);
-    float side=sin(a+0.73*m.x);
-    float bend=u_p.x*(0.251*side+0.113*cos(1.79*a+0.719*n.y));
-    float y=p.y+0.259*p.x-bend-0.209+0.141*m.y+0.031*ripple;
-    float depth=0.591+0.369*sin(0.69*a+0.473*n.y);
-    float width=u_p.z*(0.43+depth);
-    float fall=width*(0.51+0.719*high);
-    float filament=brush(vec2(11.7*x+1.73*y+u_seed.x,y+0.137*m.y));
-    float skirt=grazing(y,0.381*fall,2.131*width);
-    float fold=y+fall*(0.231+0.731*depth+0.097*ripple)+0.097*x*(0.519+0.619*n.x);
-    float core=grazing(fold,width*0.371,0.531*fall);
-    vec3 drape=mix(iris,pink,0.31+0.47*high);
-    vec3 c=blue*(0.011+0.073*spot((p-0.291*n)*1.711));
-    c+=drape*skirt*(0.169+0.413*depth)*(1.0+0.289*filament*u_complexity);
-    c+=blue*grazing(fold,2.47*width,0.431*fall)*(0.051+0.141*high);
-    c+=iris*core*(0.057+0.179*high);
-    float key=bell(1.79*x-0.31+0.391*n.y);
-    float hem=grazing(y+0.111*width,0.137*fall,0.73*fall);
-    vec3 hot=mix(pink,lampColour(),0.219)*hem*(0.061+0.71*key*high);
-    hot+=mix(blue,pink,0.431)*core*(0.231+0.39*(1.0-key));
-    float lift=bell(2.91*x+0.57*n.y-0.731);
-    hot+=lampColour()*penumbra(fold-0.071*width,0.13*width)*0.491*depth*lift;
-    c+=pink*grazing(y-0.73*width,0.73*width,0.23*width)*0.219*(1.0-key);
+    float span=mix(1.183,aspect,smoothstep(0.51,1.271,aspect));
+    p.x=(fn.x-0.5)*(span-0.63*max(0.0,span-1.913));
+    float x=p.x+throwLen*(0.79*m.x+0.197*n.y);
+    float twist=0.317*sin(2.91*x+0.43*n.x);
+    float warp=3.01*x-0.613+0.517*m.y+twist;
+    float tension=0.5+0.47*cos(warp+0.419*n.x);
+    float wave=bend*(0.231*sin(warp)+0.091*sin(2.41*warp+0.73+0.39*n.y));
+    float crest=0.127-0.293*p.x+wave+0.081*m.y;
+    float y=p.y-crest;
+    float shoulder=0.531+0.413*sin(warp-0.471+0.471*m.x);
+    float width=height*(0.289+0.939*shoulder);
+    float tilt=-0.19+0.67*sin(warp-0.711+0.179*n.y);
+    float slant=x+y*tilt-0.43*y*y;
+    float fold=gauze(slant,9.137,u_seed.y);
+    float grain=gauze(slant,39.137,u_seed.x);
+    float filament=gauze(slant,171.0,u_seed.z);
+    // On a thumbnail the individual filaments merge. Keep the
+    // contrast of the larger pleats under the same control.
+    float relief=0.213+0.641*u_complexity;
+    float nap=exp2(relief*fold+(0.21+0.33*u_complexity)*grain+0.51*filament*u_complexity);
+    float weave=(0.079+0.19*u_complexity)*fold+0.061*grain;
+    float run=y/width;
+    float flare=bell(3.79*(x-0.41+0.219*n.y));
+    float key=bell(3.17*(x+0.471-0.29*m.x));
+    float hour=0.5+0.47*sin(warp-0.531+0.313*run);
+    vec3 iris=gel(u_pal[1]),pink=gel(u_pal[2]),pearl=gel(u_pal[3]);
+    vec3 blue=dispersed(iris,-0.741);
+    vec3 body=dye(iris,pink,hour);
+    vec3 c=blue*(0.023+0.043*spot((p-0.31*n)*2.71));
+    vec3 hot=vec3(0);
+    // Far side. A broad counterlight breaks into fine rays.
+    float skirt=grazing(y,0.53*width,2.173*width);
+    float rays=skirt*nap*(0.019+0.411*key+0.161*flare);
+    c+=body*(0.043*skirt+rays);
+    c+=blue*grazing(y-0.89*width,1.79*width,width*0.31)*(0.031+0.179*flare);
+    // A softer lip where the fabric turns back under the source.
+    float lip=y+height*(0.141+1.09*tension)+height*twist+0.093*p.x;
+    float facing=0.331+0.67*smoothstep(-0.23,0.67,cos(warp+0.371*n.y));
+    float returnLight=edgeBloom(lip,0.101*width,0.419*width);
+    c+=blue*grazing(lip,1.531*width,0.113)*(0.037+0.161*facing);
+    hot+=mix(blue,iris,0.43)*returnLight*(0.017+0.073*facing)*nap;
+    // The front curtain occludes both the body and the rim behind it.
+    float edge=y+0.131*width*weave+0.007*sin(17.13*x+1.19*m.y);
+    float shade=1.0-0.571*bell((edge+0.031)/0.087);
+    c*=shade;
+    hot*=shade;
+    c+=mix(blue,pink,0.39)*grazing(edge,0.339*height,0.149*width)*0.073;
+    vec3 tip=dye(pink,pearl,0.071+0.191*tension);
+    float highlight=edgeBloom(edge,0.097*width,0.419*width);
+    float thread=edgeBloom(edge,0.009*width,0.013*width);
+    float light=0.077+0.421*key+0.339*flare;
+    hot+=tip*highlight*light*nap;
+    hot+=mix(iris,pearl,0.717)*thread*(0.023+0.319*flare+0.19*key)*nap;
+    // A longer fold swings in front of the light on its return.
+    float reach=p.x+0.31*throwLen*n.y;
+    float curl=p.y+0.219+0.331*p.x+0.129*m.y;
+    curl+=bend*(0.29*cos(reach*3.93-0.79*m.x)+0.063*sin(warp));
+    float veil=grazing(curl,0.191*height,1.31*height);
+    float slip=0.47+0.391*sin(3.07*reach-0.319*n.x);
+    float contact=1.0-0.53*(1.0-smoothstep(-0.019,0.131,curl))*slip;
+    hot*=contact;
+    c*=contact;
+    vec3 silk=dye(blue,pink,slip*slip);
+    c+=silk*veil*slip*0.273;
+    float washed=edgeBloom(curl,0.057*height,0.371*height);
+    float sheen=edgeBloom(curl,0.017*width,0.023*width);
+    float edgeLight=bell(3.07*(reach-0.427+0.131*m.x));
+    c+=silk*washed*(0.079+0.247*edgeLight);
+    hot+=mix(silk,pearl,0.227)*sheen*(0.017+0.531*edgeLight);
+    float throat=grazing(y-0.381*width,0.43*width,0.971*width);
+    c+=body*throat*(0.011+0.131*flare)*nap;
     return silkPrint(c*(0.241+0.731*u_p.w),hot*u_p.w,fn);
   }
 `;

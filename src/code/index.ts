@@ -7,6 +7,7 @@ import { PALETTES } from '../palettes/index.js';
 import { assertOverlay, type OverlayConfig } from '../overlays.js';
 import { videoColorSpace } from '../export/color.js';
 import { ENGINE_VERSION } from '../version.js';
+import { firstMaterialRevision } from './material-history.js';
 
 const SAFE_SLUG_RE = /^[a-z0-9._-]{1,64}$/i;
 const SAFE_FILENAME_RE = /^[a-z0-9._ -]{1,180}$/i;
@@ -285,13 +286,6 @@ material you add (fonts, copyrighted song lyrics, logos, photographs) keeps its
 own license and terms. Future revisions never narrow rights already granted.
 Engine source code is licensed under Apache-2.0. Trademarks are reserved.
 https://worshipframes.com/license/output-v1`;
-
-// First revision using the current disclosed material for Looks that
-// have since been relit. Earlier procedural renders keep their receipts.
-const firstMaterialRevision = new Map<number, number>([
-  [12, 3], [33, 3], [50, 3], [74, 3], [110, 4], [199, 4], [211, 3],
-  [215, 4], [221, 3], [223, 4], [292, 3], [298, 3],
-]);
 
 export async function buildRightsReceiptText(
   recipe: RecipeV1,

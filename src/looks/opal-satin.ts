@@ -1,56 +1,133 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Beam Networks — Worship Frames Engine
 import { glsl } from './shared.js';
-import { SILK_LIGHT } from './spectral-light.js';
+import { EDGE_FILTER, SILK_LIGHT } from './spectral-light.js';
 import { WOVEN_LIGHT } from './woven-light.js';
 
-// A shallow opal pool. Deflect light over a continuous surface.
-// A tangential current turns the flow fastest near the centre of
-// the eddy. The caustics wrap round the perimeter without a cutout.
-export const LIQUID_POOL = SILK_LIGHT + glsl`
+// Viewed through a moving surface, one light traces two different
+// paths. The rim stays in focus, the second image travels through
+// the milky layer below and spreads into coloured fringes.
+export const LIQUID_POOL = SILK_LIGHT + EDGE_FILTER + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
-    float t=lightPhase(),travel=boundedTravel(1.479,1.039);
+    float t=lightPhase(),travel=boundedTravel(1.419,1.033);
     vec2 m=lampOrbit(u_seed.x+0.349,t,travel);
     vec2 n=lampOrbit(u_seed.w+1.791,t*2.0,travel);
-    float tall=1.0-smoothstep(0.57,1.43,u_resolution.x/u_resolution.y);
-    vec2 field=mix(gelPoint(fn)*vec2(0.79,1.0),fn-0.5,tall);
-    vec2 p=turn(0.37+0.23*m.y+0.23*tall)*field;
-    vec2 pivot=vec2(0.317*m.x,-0.17+0.137*m.y);
+    float depth=u_p.x,curl=u_p.y,ripples=u_p.z;
+    float aspect=u_resolution.x/u_resolution.y;
+    float span=mix(1.131,aspect,smoothstep(0.561,1.71,aspect));
+    span-=max(0.0,span-1.91)*0.571;
+    vec2 p=(fn-0.5)*vec2(span,1.0);
+    p=turn(-0.131+0.117*m.y)*p;
+    vec2 pivot=vec2(0.531+0.107*m.x,-0.151+0.079*n.y);
     vec2 r=p-pivot;
-    float angle=u_p.y*(0.593+0.39*n.y)*spot(r*vec2(1.879,2.41));
-    vec2 q=turn(angle)*r+pivot;
-    float a=brush(q*1.917+u_seed.wz+0.371*m);
-    float b=brush(q.yx*2.531+u_seed.xy+0.191*n);
-    float c=brush(4.331*q-0.191*m+vec2(a,b)*0.43+u_seed.yw);
-    vec2 flow=vec2(a+0.19*c,b-0.13*c)*u_p.z;
-    vec2 slope=vec2(sin(3.971*q.y+0.39*m.x),cos(3.31*q.x+0.71*n.x));
-    vec2 normal=q+flow*0.531+u_p.x*slope;
-    float deep=normal.y+(0.531-0.541*tall)*u_p.x+0.047*a;
-    float tide=dot(normal,vec2(0.831,-0.59))-0.341+0.181*tall-0.127*m.y;
-    float pen=0.073+0.069*bell(3.713*tide+0.71*b);
-    float edge=0.5+0.5*sin(3.731*normal.x+1.313*b-1.31*m.y);
-    float bank=grazing(deep,1.51*u_p.x,pen);
-    float glow=grazing(tide,0.271,0.119);
-    vec3 cobalt=gel(u_pal[1]);
-    vec3 amethyst=gel(u_pal[2]);
-    vec3 cyan=dispersed(u_pal[1],-0.391);
-    // A darker transition preserves separation between opposing
-    // colours, even on a split green and magenta gel like Opal Water.
-    float face=smoothstep(-0.279,0.43,normal.x+0.131*m.y);
-    vec3 ink=mix(cobalt,amethyst,smoothstep(0.513,1.09,face));
-    vec3 colour=ink*(0.039+0.241*bank+0.059*spot(p+0.41*n));
-    colour+=mix(ink,amethyst,face)*glow*(0.139+0.251*edge);
-    float pool=spot(vec2(1.719*normal.x-0.671*m.y,deep*3.173));
-    float meniscus=deep-0.041*b+0.63*pen;
-    float ripple=grazing(meniscus,pen*0.461,pen*0.983);
-    float refraction=tide+0.089*a-0.041*c;
-    vec3 hot=mix(cyan,ink,0.831*face)*ripple*(0.147+0.47*pool);
-    hot+=gel(u_pal[3])*penumbra(refraction,pen*0.63)*(0.091+0.49*edge);
-    float opal=deep+0.21*flow.x+0.053*n.y;
-    hot+=mix(cobalt,dispersed(u_pal[2],0.413),face)*grazing(opal,0.971*pen,0.39*pen)*(0.113+0.173*edge);
-    hot+=lampColour()*penumbra(refraction,0.371*pen)*bank*0.341;
-    hot+=lampColour()*penumbra(meniscus,pen*0.439)*pool*edge*0.419*u_complexity;
-    return silkPrint(colour*(0.291+0.81*u_p.w),hot*u_p.w,fn);
+    float eddy=spot(r*vec2(1.91,2.19));
+    float pull=0.53+0.219*n.x;
+    vec2 q=pivot+turn(pull*eddy*curl)*r;
+    vec2 back=q+vec2(0.617,-0.091)+0.13*m;
+    float counter=spot(back*vec2(2.13,3.71));
+    q+=turn(-0.59*counter*curl)*back-back;
+    // Project ripples running across the current in two directions.
+    // Use the slope rather than the wave height for the refraction.
+    vec2 vane=vec2(0.719,0.695);
+    vec2 slope=vec2(0.0);
+    float crest=0.0;
+    float k=6.19;
+    float weight=0.43;
+    // Integrate the shortest waves over the projected surface.
+    // The eddies stretch the same wavelength by different amounts.
+    float stepSize=max(length(dFdx(q)),length(dFdy(q)))*u_resolution.y*opticalPixel();
+    for(int i=0;i<6;i++){
+      float z=float(i);
+      float a=dot(q,vane)*k+dot(vec2(1.311,0.719),m);
+      a+=z*1.73+u_seed.y+dot(vane,n)*(0.39+0.29*z);
+      float bend=cos(a);
+      float visible=weight*(1.0-smoothstep(0.57,2.13,k*stepSize));
+      slope+=vane*bend*visible;
+      crest+=sin(a)*visible;
+      vane=turn(1.731+0.17*z)*vane;
+      k*=1.519;
+      weight*=0.631;
+    }
+    float floe=brush(q*1.391+u_seed.xz+0.213*m);
+    vec2 projected=q+0.173*depth*floe+ripples*slope*0.237;
+    float ground=projected.y+depth*1.337-0.61*projected.x*projected.x;
+    float bank=ground+0.047*cos(4.91*projected.x+0.631*m.x)+0.091*floe;
+    float shoal=0.5+0.47*sin(projected.x*4.17+0.71*n.y+1.71*crest);
+    float seam=bank-depth*0.341+0.019*crest;
+    float bed=bank+depth*(0.531+0.419*crest);
+    float sandy=projectedBrush(7.3*projected+u_seed.xw+0.367*slope);
+    float edge=bell(6.73*seam);
+    float grain=grainField(framePoint(fn),231.0);
+    vec3 blue=gel(u_pal[1]),iris=gel(u_pal[2]),opal=gel(u_pal[3]);
+    vec3 cyan=dispersed(blue,-0.91);
+    float blend=projected.x+0.59*projected.y+0.131*m.y+0.147*crest;
+    float mixAt=smoothstep(-0.213,0.339,blend);
+    // Opposing pigments overlap in transmission. Let them absorb
+    // light where they meet so green and magenta stay distinct.
+    float opposition=smoothstep(0.43,1.29,length(blue-iris));
+    float overlap=opposition*mixAt*(1.0-mixAt);
+    float absorption=1.0-2.429*overlap;
+    vec3 tint=mix(dye(blue,iris,mixAt),opal,overlap*0.731);
+    vec3 surf=mix(dye(cyan,iris,mixAt),opal,0.117*mixAt+overlap*0.913);
+    float spark=bell(4.11*(projected.x-0.63+0.19*m.x));
+    float lamp=bell(4.73*(projected.x+0.619-0.17*n.y));
+    float shine=0.197+1.147*lamp+1.119*spark;
+    float lift=exp2(0.97*floe+0.997*sandy+0.631*crest);
+    vec3 body=tint*(0.017+0.013*floe);
+    float shelf=edgeBloom(-bank,0.113,depth*0.917);
+    float drop=edgeBloom(bed,depth*0.419,0.073);
+    body+=tint*(0.137*shelf+0.137*drop)*lift;
+    body+=surf*drop*lift*(0.037+0.131*shoal)*shine;
+    body+=cyan*edgeBloom(bank,0.037,0.137)*0.097*lift*(1.0-mixAt);
+    vec3 hot=vec3(0.0);
+    // Diffraction through a thin film. Break the colour up with
+    // the same flow that lifts the far bank of the pool.
+    float offset=bank+0.017*sandy-0.041*crest;
+    float wave=offset-depth*(0.33+0.337*slope.x);
+    float shift=1.37*shoal-0.691+0.51*sandy;
+    vec3 oil=dispersed(surf,shift);
+    body+=oil*edgeBloom(wave,0.011,0.053)*lift*shine*0.237;
+    hot+=oil*edgeCore(wave+0.013,0.0043)*shine*0.471;
+    float line=edgeBloom(seam,0.0037,0.019);
+    float caustic=edgeCore(seam-0.009,0.00191);
+    hot+=mix(tint,opal,0.491)*line*shine*lift*0.473;
+    hot+=mix(surf,vec3(1.0),0.57)*caustic*shine*lift*0.813;
+    // The soft source is reflected in the surface above the pool.
+    vec2 light=slope+vec2(0.21*n.x,0.073*m.y);
+    float lobe=spot(light*vec2(5.37,3.719));
+    float hull=bell((bank-0.019)*4.13);
+    float glint=edgeCore(light.y-0.093,0.013);
+    float core=bell((light.x+0.071)*3.91);
+    hot+=mix(iris,opal,0.53)*lobe*(0.079*hull+0.117*drop)*shine*lift;
+    hot+=mix(surf,lampColour(),0.631)*glint*core*(0.319*hull+0.73*edge)*shine;
+    // Pale iridescence between the two paths. Pearly flakes
+    // follow the local current, fading in and out with the depth.
+    vec2 st=projected+0.11*ripples*vec2(crest,sandy);
+    vec2 face=st*vec2(7.13,11.17)+u_seed.xz;
+    float trace=brush(face)*groundDetail(face,1.0);
+    vec2 dust=21.91*st+u_seed.yw+0.37*trace;
+    float fleck=brush(dust)*groundDetail(dust,1.0);
+    float field=trace+0.431*fleck+0.317*slope.x;
+    float veins=edgeBloom(field,0.137,0.083);
+    float shard=edgeCore(trace+0.169*sandy,0.083);
+    float lightWater=(0.377*drop+0.217*shelf+0.173*hull)*smoothstep(0.07,0.69,shine);
+    float scale=0.27+0.93*u_complexity;
+    body+=mix(surf,oil,0.77)*veins*lightWater*0.21;
+    body*=exp2((0.731*trace+0.397*fleck)*scale);
+    hot+=mix(opal,vec3(1.0),0.319)*shard*lift*shine*lightWater*0.137;
+    hot+=mix(oil,opal,0.37)*veins*lightWater*lift*shine*0.131*scale;
+    float glimmer=edgeCore(bank+0.019*crest,0.0023);
+    hot+=mix(tint,lampColour(),0.47)*glimmer*shine*shine*0.931;
+    // Small patches of opalescence flash at the grazing angle.
+    float frost=projectedGrain(q,113.0);
+    float cut=smoothstep(0.097,0.47,trace+0.313*fleck-0.137*crest);
+    float flash=cut*cut*edgeCore(light.y+0.173*trace,1.0/5.31);
+    float flakes=exp2(1.27*fleck+0.793*frost);
+    hot+=mix(surf,lampColour(),0.41)*flash*flakes*lightWater*0.61*scale;
+    body*=(1.0+0.173*grain*u_complexity)*absorption;
+    hot*=0.331+0.669*absorption;
+    hot+=opal*glimmer*overlap*0.719;
+    return negativeLight(body*(0.317+0.731*u_p.w),hot*1.31*u_p.w,fn);
   }
 `;
 

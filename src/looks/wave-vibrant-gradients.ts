@@ -64,7 +64,7 @@ export const WAVE_VIBRANT_GRADIENTS_LOOKS: readonly LookManifest[] = Object.free
       ['horizon','Horizon height',-0.78,0.78,-0.52], ['bleed','Light bleed',0.06,0.25,0.16],
       ['bow','Horizon bow',0.02,0.16,0.085],
     ]),
-  gradient(159, 3, 'velvet-corner-glows', 'Velvet Corner Glows', 'haze', 'field', 42,
+  gradient(159, 4, 'velvet-corner-glows', 'Velvet Corner Glows', 'haze', 'field', 42,
     ['velvet', 'coral', 'warm'], velvetCorners, [
       ['reach','Wash reach',0.30,0.84,0.49], ['height','Wash height',0.25,0.70,0.42],
       ['breath','Breath depth',0.04,0.24,0.17],
@@ -89,7 +89,7 @@ export const WAVE_VIBRANT_GRADIENTS_LOOKS: readonly LookManifest[] = Object.free
       ['tilt','Split diagonal',0.28,1.20,0.74], ['split','Gel separation',0.22,0.81,0.57],
       ['spread','Beam spread',0.22,0.62,0.43],
     ]),
-  gradient(164, 3, 'aurora-silk-fold', 'Aurora Silk Fold', 'current', 'field', 53,
+  gradient(164, 4, 'aurora-silk-fold', 'Aurora Silk Fold', 'current', 'field', 53,
     ['aurora', 'orchid', 'silk'], auroraSilk, [
       ['bend','Arc curvature',0.18,0.95,0.63], ['sweep','Crest sweep',0.10,0.44,0.30],
       ['skirt','Silk skirt',0.08,0.27,0.15],
@@ -109,7 +109,7 @@ export const WAVE_VIBRANT_GRADIENTS_LOOKS: readonly LookManifest[] = Object.free
       ['radius','Halo radius',0.62,1.38,0.97], ['width','Halo width',0.045,0.20,0.12],
       ['offset','Halo offset',-0.64,0.64,-0.26],
     ]),
-  gradient(168, 3, 'liquid-opal-pool', 'Liquid Opal Pool', 'current', 'field', 46,
+  gradient(168, 4, 'liquid-opal-pool', 'Liquid Opal Pool', 'current', 'field', 46,
     ['liquid', 'opal', 'violet'], liquidPool, [
       ['depth','Pool depth',0.12,0.29,0.20], ['curl','Swirl angle',0.25,2.30,1.54],
       ['ripples','Ripple strength',0.04,0.50,0.29],

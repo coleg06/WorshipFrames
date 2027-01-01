@@ -3,93 +3,140 @@
 import { glsl } from './shared.js';
 import { LANTERN_WASH } from './colour-wash.js';
 
-// Pull the focus through two planes of airborne colour. A pair of
-// raking lights skims a folded scatterer. Its lip catches a thin line
-// of lime before the second light falls away into the haze.
+// Two crossed fans of coloured light in haze. At the aperture the
+// leaves remain separate. Further from the source the divergent light
+// pools in a single cloud, with a narrow streak of chromatic spill.
 export const NEON_HAZE = LANTERN_WASH + glsl`
   float stageAir(vec2 p) {
     float a=brush(p);
     float b=brush(2.137*turn(1.07)*p+0.513*a+u_seed.wz);
-    return a+0.277*b+u_complexity*0.071*brush(4.29*p+0.53*b);
+    return a+0.43*b+(0.071+u_complexity*0.217)*brush(4.29*p+0.53*b);
   }
   vec3 renderLook(vec2 uv,vec2 fn){
-    float t=lightPhase(),span=boundedTravel(1.437,1.053);
+    float t=lightPhase(),span=boundedTravel(1.317,1.037);
     vec2 m=lampOrbit(u_seed.y+0.419,t,span);
     vec2 n=lampOrbit(u_seed.z+0.91,2.0*t,span);
     float breath=u_p.z,flow=u_p.y;
     vec2 p=lanternField(fn);
-    vec2 q=turn(-0.631+0.093*m.x)*p;
-    vec2 fog=vec2(q.x*1.793,q.y*3.171)+u_seed.xw+flow*m;
+    vec2 q=turn(-0.269+0.091*m.x)*p;
+    vec2 fog=vec2(q.x*2.19,q.y*3.113)+u_seed.xw+flow*m;
     float haze=stageAir(fog);
-    float edge=stageAir(1.891*fog+0.39*haze-1.39*flow*n);
+    float edge=stageAir(1.91*fog+0.431*haze-0.913*flow*n);
+    float dust=grainField(framePoint(fn)+0.071*flow*m,213.0);
+    float scatter=exp2(1.391*haze+0.937*edge+0.41*dust*u_complexity);
     vec3 violet=gel(u_pal[1]),cyan=gel(u_pal[2]),lime=gel(u_pal[3]);
-    vec3 blue=dispersed(u_pal[2],0.739);
-    float sweep=q.x-1.13*flow*m.x;
-    float key=bell((sweep-0.191)*2.53);
-    float wash=bell((sweep+0.193+0.239*n.x)*2.13);
-    float layer=q.y+0.031*haze+0.049*sin(q.x*3.0+0.371*m.x);
-    float nearSide=layer+0.319-0.39*flow*n.y-0.039*sin(4.73*q.x+0.79*m.x);
-    float top=0.219+0.19*q.x*q.x+0.51*flow*m.y;
-    float farSide=layer-top;
-    float pulse=exp2(0.713*breath*n.x+0.791*haze-0.317*edge);
-    float cove=bell((farSide+0.171)*6.73);
-    float beam=grazing(nearSide-0.021,0.153,0.073);
-    vec3 c=blue*(0.011+0.067*cove)*exp2(0.631*haze);
-    c+=violet*beam*(0.267+0.737*wash)*pulse;
-    c+=cyan*grazing(farSide,0.071,0.259)*(0.179+0.331*key);
-    float sharp=0.041+0.049*(0.5+0.43*n.x)+0.031*(1.0-key);
-    float lip=farSide-0.089+0.033*sin(3.971*q.x+0.31*n.y);
-    vec3 hot=cyan*penumbra(farSide+0.013,sharp)*(0.171+0.43*key);
-    vec3 edgeTint=dye(cyan,lime,0.419);
-    float lipFocus=penumbra(lip,0.091+0.039*(1.0-key));
-    hot+=edgeTint*lipFocus*key*key*pulse*0.319;
-    float glide=nearSide+0.061-0.069*q.x-0.013*edge;
-    vec3 pink=dispersed(u_pal[1],0.691);
-    hot+=pink*penumbra(glide,0.041)*wash*0.531;
-    hot+=mix(blue,violet,0.47)*grazing(glide-0.11,0.051,0.19)*pulse*0.193;
-    float point=bell((sweep-0.191)*8.17)*penumbra(lip,0.027);
-    return lanternPrint(c*exp2(0.719*haze+0.193*edge),hot,fn)+glintExposure(edgeTint*point*0.139,fn);
+    vec3 blue=dispersed(u_pal[2],0.591);
+    vec3 c=blue*(0.0017+0.0077*scatter);
+    vec3 hot=vec3(0.0);
+    for(int j=0;j<2;j++){
+      float side=1.0-2.0*float(j);
+      vec2 r=q*side;
+      float reach=0.87-r.x;
+      float swing=0.137*flow*n.x+0.137*breath*m.x*side;
+      float position=0.317+0.197*flow*m.y+0.047*side*m.x;
+      float core=r.y-position+(0.031+swing)*reach;
+      float spread=0.077+0.017*side+0.043*m.y;
+      float cone=0.069+0.431*abs(reach);
+      float beam=core/(0.119+cone);
+      float fall=bell((reach-0.23)*1.773);
+      float pulse=exp2(0.47*breath*(side*m.x+0.53*n.y));
+      float vapour=sqrt(scatter)*pulse;
+      vec3 gelA=j==0?cyan:violet;
+      vec3 gelB=j==0?lime:dispersed(u_pal[1],0.691);
+      c+=gelA*bell(2.61*beam)*(0.009+0.173*fall)*scatter;
+      c+=mix(blue,gelA,0.47)*bell(3.31*(core+0.173*side))*0.047*fall*vapour;
+      for(int i=0;i<4;i++){
+        float z=float(i)-1.5;
+        float blade=core+reach*z*spread+0.053*z;
+        float width=0.0031+0.029*cone+0.0043*abs(z);
+        float focus=bell(0.91*z+1.137*m.x+0.69*side*n.y);
+        float line=penumbra(blade,width);
+        float leak=penumbra(blade+width*1.371,width*2.19);
+        float power=(0.041+0.53*fall)*(0.237+1.71*focus);
+        float density=mix(1.0,vapour,0.71);
+        vec3 tint=mix(gelA,gelB,0.037+0.061*focus);
+        hot+=tint*line*power*density;
+        hot+=gelA*leak*power*scatter*0.29;
+        float cut=penumbra(blade-0.573*width,0.31*width);
+        hot+=mix(tint,vec3(1.0),0.61)*cut*focus*fall*density*0.71;
+        float bleed=penumbra(blade+1.19*width,0.47*width);
+        hot+=gelB*bleed*focus*fall*0.139;
+      }
+    }
+    return lanternPrint(c,hot,fn);
   }
 `;
 
-// Prism on a curved, brushed mirror. Sample its two wide reflections
-// and their narrower spectral edges at different distances from the
-// focus. The reflected source bends back into the bottom corner.
+// View a spectrum through a shallow pool of moving glass. Different
+// wavelengths trace slightly different curves around the lip. Weigh
+// the four lamps in Cartesian space to avoid a cut in the reflection.
 export const SPECTRUM = LANTERN_WASH + glsl`
   vec3 renderLook(vec2 uv,vec2 fn){
-    float t=lightPhase(),span=boundedTravel(1.479,1.043);
+    float t=lightPhase(),span=boundedTravel(1.379,1.041);
     vec2 m=lampOrbit(u_seed.w+0.791,t,span);
     vec2 n=lampOrbit(u_seed.y+0.379,2.0*t,span);
     float flow=u_p.y,breath=u_p.z;
-    vec2 p=turn(-0.681+0.17*breath*m.y)*lanternField(fn);
-    vec2 q=p+flow*vec2(0.79*n.x,m.y*0.63);
-    float cloud=brush(q*2.41+u_seed.xy+flow*m);
-    float dapple=brush(q*vec2(2.7,4.71)+u_seed.zw+0.59*cloud-flow*n);
-    float mid=q.y+0.287*q.x*q.x+0.63*flow*m.x*q.x+0.051*cloud;
-    float spanY=0.273+0.119*cos(4.71*q.x+breath*n.x)+0.031*dapple;
-    float top=mid-spanY;
-    float bottom=mid+spanY;
-    float window=bell((q.x+0.31*m.y-0.119)*2.93);
-    float low=bell((q.x+0.37*n.x+0.317)*2.47);
+    vec2 p=lanternField(fn);
+    vec2 drift=flow*vec2(0.217*n.x,0.237*m.y);
+    float angle=0.29+0.31*breath*m.x;
+    vec2 q=turn(angle)*(p-drift);
+    float cloud=brush(q*2.41+u_seed.xy+0.31*flow*m);
+    float dapple=brush(q*vec2(2.7,4.71)+u_seed.zw+0.39*cloud-flow*n);
+    vec2 w=q+vec2(0.157*cos(4.927*q.y+0.91*n.y),0.071*sin(4.17*q.x+0.93*m.y));
+    float narrow=1.0-smoothstep(0.67,1.63,u_resolution.x/u_resolution.y);
+    vec2 scale=vec2(0.793-0.361*narrow+0.113*breath*n.x,0.319+0.033*breath*m.x);
+    vec2 a=w/scale;
+    float r=sqrt(dot(a,a)+0.093);
+    vec2 axis=a/r;
+    float depth=sourceRadius();
+    float d=(r-1.051)*0.371+0.017*cloud;
+    float neck=bell(4.17*(axis.x-0.49*m.x+0.13*axis.y));
+    float phase=dot(axis,vec2(1.61+0.347*n.x,0.713*m.y));
+    float turnIn=sin(phase+0.371*cloud);
+    float seam=d+0.043*turnIn+0.009*dapple;
+    float aperture=0.013+0.053*neck+0.029*breath*(0.71+0.29*n.y);
+    float lift=bell(3.11*(axis.y+0.61*m.y-0.117));
     vec3 jade=gel(u_pal[1]),pink=gel(u_pal[2]),orange=gel(u_pal[3]);
-    vec3 blue=dispersed(u_pal[1],1.187);
-    vec3 red=dispersed(u_pal[2],0.739);
-    vec3 c=blue*(0.009+0.061*bell((mid-0.147)*6.71));
-    c+=jade*grazing(top,0.111,0.31)*(0.113+0.731*low);
-    c+=pink*grazing(bottom,0.37,0.081)*(0.113+0.579*window);
-    float key=bell((q.x-0.579+0.67*flow*m.y)*3.911);
-    float split=top+0.081+0.039*dapple;
-    float bar=bottom-0.113+0.053*cloud;
-    float glint=0.017+0.039*(0.53+0.39*m.y);
-    float returnPath=bottom+0.041-0.103*q.x*q.x-0.139*q.x+0.039*dapple;
-    float glimmer=exp2(1.179*cloud+0.379*dapple);
-    vec3 hot=mix(orange,red,0.591)*grazing(bar,0.071,0.135)*low*0.371;
-    hot+=red*penumbra(bar-0.051,glint+0.043)*window*0.279;
-    hot+=blue*penumbra(split,0.059)*low*glimmer*0.571;
-    hot+=jade*penumbra(split-0.053,glint)*low*low*(0.131+0.484*u_complexity);
-    hot+=mix(orange,red,0.541)*grazing(returnPath,0.073,0.139)*key*0.617;
-    hot+=orange*penumbra(returnPath-0.037,0.041)*key*key*(0.223+0.712*u_complexity);
-    float lines=grainField(vec2(q.x*0.151,mid),91.0);
-    return lanternPrint(c*exp2(0.639*dapple),hot*(1.0+0.139*u_complexity*lines),fn);
+    vec3 blue=dispersed(u_pal[1],1.73);
+    float horizontal=smoothstep(-0.31,0.59,axis.x+0.41*m.y);
+    float vertical=smoothstep(-0.31,0.247,axis.y+0.29*n.x);
+    vec3 top=dye(jade,blue,horizontal);
+    vec3 low=dye(orange,pink,horizontal);
+    vec3 tint=gel(dye(low,top,vertical));
+    float roughness=smoothstep(-0.59,0.61,cloud-0.13*dapple);
+    float energy=exp2(0.817*cloud-0.47*dapple);
+    float film=grainField(framePoint(fn),133.0);
+    vec3 c=blue*0.013;
+    c+=tint*edgeBloom(seam,0.071,0.191)*(0.069+0.079*neck+0.091*lift)*energy;
+    c+=dispersed(tint,0.567)*edgeCore(d-0.231,0.129)*(0.031+0.071*neck);
+    // A second reflection travels along the outer wall of the glass.
+    float bevel=seam-0.153-0.071*turnIn-0.041*dapple;
+    float rake=bell(2.93*(axis.x+0.63*axis.y+0.43*n.y));
+    c+=dispersed(tint,-0.843)*edgeBloom(-bevel,0.009,0.081)*(0.029+0.219*rake);
+    vec3 hot=vec3(0);
+    // On the thinner side of the meniscus the colours meet in a
+    // single bright reflection. The thicker side spreads them apart.
+    for(int i=0;i<3;i++){
+      float z=float(i)-1.0;
+      float path=seam+z*aperture;
+      float glow=bell(3.13*(axis.y+0.39*z+0.71*m.x));
+      float width=0.0043+0.009*roughness+0.009*abs(z);
+      float split=0.33+4.39*aperture;
+      vec3 spectral=dispersed(tint,z*split*(0.391+0.61*u_complexity));
+      float ray=edgeBloom(path,width,width+0.033+0.073*roughness);
+      float lip=0.0021*depth+0.009*(1.0-glow);
+      float line=edgeCore(path,lip);
+      c+=spectral*ray*(0.061+0.209*glow);
+      hot+=spectral*line*(0.113+1.571*glow)*energy;
+    }
+    float edge=bell(4.13*(axis.x+0.53*n.y+0.291*axis.y));
+    float focus=0.0013+0.0037*roughness;
+    float rim=edgeBloom(seam+0.007,focus,1.43*focus);
+    float hook=bell(5.17*(axis.x-0.39*axis.y+0.23*n.x));
+    float flash=edgeBloom(seam+aperture,0.003,0.0047);
+    hot+=mix(tint,vec3(1.0),0.69)*flash*(0.037+2.317*hook*hook);
+    hot+=mix(tint,vec3(1.0),0.37)*edgeBloom(bevel,0.0027+0.007*neck,0.013)*rake*rake*0.897;
+    hot+=mix(tint,vec3(1.0),0.529)*rim*(0.123+1.717*edge*edge+1.139*lift*lift);
+    return lanternPrint(c*(1.0+0.17*film*u_complexity),hot,fn);
   }
 `;

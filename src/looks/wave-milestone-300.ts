@@ -32,12 +32,13 @@ function stage(
   composition: LookManifest['composition'], defaultPaletteId: number,
   tags: readonly string[], sliders: Sliders,
   geometry: Pick<LookManifest, 'fragmentSource' | 'lightSource' | 'lightProfileRows'>,
+  bitrateBoost = family === 'haze' ? 1.2 : 1,
 ): LookManifest {
   return {
     id, slug, name, family, composition, defaultPaletteId, version: 2,
     tags: [family, ...tags], channels: ['O'], nativeRate: 0, nativeOsc: 1,
     nativeWinding: 0, breatheThreshold: 0, boilThreshold: 1, defaultFinishId: 0,
-    bitrateBoost: tags.includes('gradient') || tags.includes('velvet') || family === 'haze' ? 1.2 : 1,
+    bitrateBoost,
     provenance: BEAM_SHADER_PROVENANCE, tier: 'supporter',
     params: sliders.map(([key, label, min, max, initial], i) => param(key, label, min, max, initial, i < 2)),
     ...geometry,
@@ -55,7 +56,7 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
     ['gradient','bold'], [
       ['bias','Ribbon bias',0.09,0.44,0.25], ['fold','Satin fold',0.04,0.23,0.14],
       ['width','Ribbon breadth',0.035,0.13,0.083], ['selvedge','Edge catchlight',0.25,1.45,0.90],
-    ], { fragmentSource: BIAS_CUT }), 'organdy', 'textile'),
+    ], { fragmentSource: BIAS_CUT }, 1.2), 'organdy', 'textile'),
   stillLife(stage(284, 'kinetic-orb-constellation', 'The Choir of Satellites', 'form', 'field', 63,
     ['modern','kinetic','constellation','opals'], [
       ['orbit','Orbital reach',0.54,0.94,0.76], ['radius','Sphere radius',0.033,0.099,0.067],
@@ -77,10 +78,10 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
       ['aspect','Pool elongation',0.56,1.55,1.1], ['glaze','Velvet glaze',0.12,0.70,0.43],
     ], { fragmentSource: CORNERS }), 'quadrangle', 'architecture'),
   stillLife(stage(288, 'aurora-ribbon-mesh', 'Braid of the Northern Lights', 'current', 'horizon', 68,
-    ['gradient','aurora','ice','night','sky','ocean','borealis'], [
+    ['aurora','ice','night','sky','ocean','borealis'], [
       ['lift','Braid lift',0.10,0.37,0.22], ['weave','Weave frequency',2.5,6.0,4.1],
       ['silk','Strand breadth',0.019,0.085,0.052], ['knots','Crossing glints',0.15,1.5,0.90],
-    ], AURORA_BRAID), 'jokul', 'landscape'),
+    ], AURORA_BRAID, 1.2), 'jokul', 'landscape', 4),
   stillLife(stage(289, 'opaline-veil-drift', 'The Organ Loft Sheers', 'haze', 'columns', 71,
     ['prayer','church','organ','curtain'], [
       ['wind','Pleat sway',0.018,0.15,0.077], ['gauze','Gauze width',0.018,0.075,0.038],
@@ -90,7 +91,7 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
     ['stage','theatre','velvet','curtain'], [
       ['rise','Crown rise',0.27,0.79,0.53], ['bow','Arch curvature',0.43,1.17,0.79],
       ['width','Halo width',0.032,0.13,0.078], ['echo','Inner reflection',0.11,0.72,0.43],
-    ], { fragmentSource: PROSCENIUM, lightSource: FOOTLIGHTS }), 'velour', 'textile'),
+    ], { fragmentSource: PROSCENIUM, lightSource: FOOTLIGHTS }, 1.2), 'velour', 'textile'),
   stillLife(stage(291, 'nave-stained-beams', 'The South Transept at Three', 'pane', 'columns', 69,
     ['stained-glass','sacred','rose-window','church','reflection'], [
       ['slant','Shaft angle',0.12,0.65,0.39], ['pitch','Lancet pitch',2.5,6.5,4.2],
@@ -120,7 +121,7 @@ export const WAVE_MILESTONE_300_LOOKS: readonly LookManifest[] = Object.freeze([
     ['mountain','nature'], [
       ['ridge','Ridge relief',0.09,0.31,0.20], ['curtain','Aurora height',0.12,0.43,0.28],
       ['width','Curtain spread',0.03,0.14,0.086], ['ice','Snowline light',0.16,1.17,0.72],
-    ], MIDNIGHT_PASS), 'tundra', 'landscape', 4),
+    ], MIDNIGHT_PASS), 'tundra', 'landscape', 5),
   stillLife(stage(297, 'starlit-sea-swell', 'Soundings under Starlight', 'current', 'horizon', 65,
     ['water','nature'], [
       ['swell','Swell height',0.035,0.15,0.090], ['fetch','Wave length',2.8,7.2,4.9],

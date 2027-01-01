@@ -61,7 +61,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
   }, { fragmentSource: VELVET_AURORA }), 'mohair', 'textile'),
   look({
-    id: 263, version: 3, slug: 'prism-corner-bloom', name: 'Prism Corner Bloom',
+    id: 263, version: 4, slug: 'prism-corner-bloom', name: 'Prism Corner Bloom',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
     tags: ['haze', 'gradient', 'modern'],
     params: [
@@ -83,7 +83,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
     ],
   }, { fragmentSource: GLISSANDO, lightSource: SATIN_RELIEF }), 'sateen', 'textile'),
   look({
-    id: 265, version: 3, slug: 'halo-mesh-field', name: 'Halo Mesh Field',
+    id: 265, version: 4, slug: 'halo-mesh-field', name: 'Halo Mesh Field',
     family: 'haze', composition: 'field', defaultPaletteId: 61,
     tags: ['haze', 'gradient', 'worship'],
     params: [
@@ -203,7 +203,7 @@ export const WAVE_SIGNATURE_280_LOOKS: readonly LookManifest[] = Object.freeze([
       param('sweep', 'Aurora sweep', 0.04, 0.21, 0.13, false),
       param('stars', 'Starlight', 0.2, 1.4, 0.81, false),
     ],
-  }, STARLIT_ALPINE), 'bivouac', 'landscape', 4),
+  }, STARLIT_ALPINE), 'bivouac', 'landscape', 5),
   stillLife(look({
     id: 277, slug: 'moonbeam-lake-ripples', name: 'Moonbeam Lake Ripples',
     family: 'current', composition: 'horizon', defaultPaletteId: 65,

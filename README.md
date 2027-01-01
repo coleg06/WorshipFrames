@@ -17,6 +17,25 @@ npm run test
 npm run test:browser
 ```
 
+## Version 0.23.0 and light in motion
+
+Eight aurora scenes now have distinct skies. In Sanctuary Aurora,
+the arc dips toward the church above the snow. On the black sand
+beach, the two arcs of Braid of the Northern Lights cross high above
+the water and light the faces of the ice. Starlit Alpine Peaks pairs
+a faint band of stars with a green arc above the ridge. Boreal Curtain
+Veil looks straight up between the walls of an ice cave.
+
+The 21 revised gradients use light passing through glass, layered
+colour and soft reflections. Their finer details fade as they approach
+the size of a screen pixel. In Horizon Glow Melt, the narrow gold
+reflection stays strongest near the bottom of the frame.
+
+The 29 Looks and 17 Sunday presets keep their existing controls,
+palette choices and Frame Codes. Opening a saved design renders the
+new artwork. Rights receipts track the first revision that used each
+AI-assisted material so that older recipes keep their disclosures.
+
 ## Version 0.22.0 and motion speed
 
 Fine speed adjustments now change the reach of the wind across wheat,

@@ -115,7 +115,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
     'haze',
     'horizon',
     68,
-    ['haze', 'aurora', 'nature', 'gradient', 'multicolor', 'northern-lights', 'ice', 'cave'],
+    ['haze', 'aurora', 'nature', 'multicolor', 'northern-lights', 'ice', 'cave'],
     0.25,
     [
       ['height', 'Curtain height', 0.38, 1.15, 0.76],
@@ -123,7 +123,7 @@ export const WAVE_NEON_FLUID_SILK: readonly LookManifest[] = Object.freeze([
       ['shimmer', 'Ray shimmer', 0.28, 1.3, 0.88],
       ['veil', 'Sky luminance', 0.55, 1.35, 1.0],
     ],
-    BOREAL_VEIL, 2, BOREAL_FIELD,
+    BOREAL_VEIL, 3, BOREAL_FIELD,
   ), 'fissure', 'landscape'),
   stillLife(fluidLook(
     325,
